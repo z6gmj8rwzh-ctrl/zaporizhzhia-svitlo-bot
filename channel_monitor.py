@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import html
 import logging
 import re
@@ -242,8 +243,11 @@ class ChannelMonitor:
     async def fetch_all(self) -> dict[str, list[ChannelPost]]:
         results: dict[str, list[ChannelPost]] = {}
         async with httpx.AsyncClient(headers={"User-Agent": "Mozilla/5.0"}) as client:
-            for channel, label in self.channels:
-                posts = await self.fetch_channel_posts(client, channel, label)
-                if posts:
-                    results[channel] = posts
+            fetched = await asyncio.gather(
+                *(self.fetch_channel_posts(client, channel, label) for channel, label in self.channels),
+                return_exceptions=True,
+            )
+        for (channel, _), posts in zip(self.channels, fetched):
+            if isinstance(posts, list) and posts:
+                results[channel] = posts
         return results

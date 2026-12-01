@@ -468,13 +468,26 @@ async def _prewarm_cards_for_user(app: Application, user: UserConfig) -> None:
     if not user.show_schedule_card or not user.queue:
         return
     fetcher: ScheduleFetcher = app.bot_data["fetcher"]
+    storage: Storage = app.bot_data["storage"]
     data = fetcher.data
     if not data:
         return
     today = datetime.now(KYIV_TZ)
     tomorrow = today + timedelta(days=1)
-    for dt, title_key in ((today, "today_title"), (tomorrow, "tomorrow_title")):
-        await _get_or_render_card_bytes(app, data, dt, user.queue, t(user.lang, title_key), user.lang)
+    places = storage.list_places(user.chat_id)
+    targets: list[tuple[str, str | None]] = [(user.queue, None)]
+    matched = _find_matching_place(places, user.queue)
+    if matched:
+        targets = [(user.queue, matched.name)]
+    for p in places:
+        if (p.queue, p.name) not in targets:
+            targets.append((p.queue, p.name))
+
+    for q, p_name in targets:
+        for dt, title_key in ((today, "today_title"), (tomorrow, "tomorrow_title")):
+            base_title = t(user.lang, title_key)
+            full_title = f"{html.escape(p_name)} · {base_title}" if p_name else base_title
+            await _get_or_render_card_bytes(app, data, dt, q, full_title, user.lang)
 
 
 async def _prewarm_active_cards(app: Application) -> None:
@@ -625,6 +638,13 @@ async def cmd_incidents(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     )
 
 
+async def _answer_query_safe(query: Any) -> None:
+    try:
+        await query.answer()
+    except TelegramError:
+        pass
+
+
 async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     if not query or not query.data or not query.message:
@@ -641,7 +661,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         if len(places) >= 8:
             await query.answer(t(user.lang, "place_limit_reached"), show_alert=True)
             return
-        await query.answer()
+        asyncio.create_task(_answer_query_safe(query))
         context.user_data["awaiting_place_name"] = True
         await query.edit_message_text(
             t(user.lang, "place_ask_name"),
@@ -652,7 +672,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         )
         return
 
-    await query.answer()
+    # Acknowledge callback concurrently so message edits are not delayed by an extra round-trip.
+    asyncio.create_task(_answer_query_safe(query))
 
     if action == "q":
         normalized = normalize_queue(payload)
@@ -1172,9 +1193,9 @@ async def post_init(app: Application) -> None:
     fetcher: ScheduleFetcher = app.bot_data["fetcher"]
     await _register_bot_commands(app)
     await fetcher.refresh()
-    await _prewarm_active_cards(app)
     await _process_channel_updates(app, seed_only=True)
     app.bot_data["tasks"] = [
+        asyncio.create_task(_prewarm_active_cards(app), name="prewarm_cards"),
         asyncio.create_task(_fetch_loop(app, config), name="fetch_loop"),
         asyncio.create_task(_alert_loop(app, config), name="alert_loop"),
         asyncio.create_task(_channel_loop(app, config), name="channel_loop"),
@@ -1205,6 +1226,10 @@ def build_application(config: Config) -> Application:
     app = (
         Application.builder()
         .token(config.bot_token)
+        .concurrent_updates(True)
+        .connection_pool_size(20)
+        .get_updates_connection_pool_size(4)
+        .pool_timeout(10.0)
         .post_init(post_init)
         .post_shutdown(post_shutdown)
         .build()
