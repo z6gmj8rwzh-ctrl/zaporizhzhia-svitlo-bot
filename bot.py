@@ -8,7 +8,7 @@ import logging
 from datetime import datetime, timedelta
 
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update
-from telegram.constants import ChatAction, ParseMode
+from telegram.constants import ParseMode
 from telegram.error import Forbidden, TelegramError
 from telegram.ext import (
     Application,
@@ -245,6 +245,67 @@ async def cmd_now(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(msg, parse_mode=ParseMode.HTML, reply_markup=build_main_keyboard(user.lang))
 
 
+def _card_cache_key(
+    data: dict,
+    day_dt: datetime,
+    queue: str,
+    title: str,
+    lang: str,
+) -> tuple[str, str, str, str, str, str] | None:
+    day_ts = day_timestamp_for(day_dt)
+    sig = schedule_signature(data, day_ts, queue)
+    if not sig:
+        return None
+    updated_tag = str(data.get("schedule_updates", {}).get(day_ts) or data.get("fact", {}).get("update") or "")
+    return (day_ts, queue, title, lang, sig, updated_tag)
+
+
+async def _get_or_render_card_bytes(
+    app: Application,
+    data: dict,
+    day_dt: datetime,
+    queue: str,
+    title: str,
+    lang: str,
+) -> tuple[tuple[str, str, str, str, str, str], bytes] | None:
+    key = _card_cache_key(data, day_dt, queue, title, lang)
+    if not key:
+        return None
+    bytes_cache: dict[tuple[str, str, str, str, str, str], bytes] = app.bot_data.setdefault("card_bytes", {})
+    cached = bytes_cache.get(key)
+    if cached is not None:
+        return key, cached
+    png_bytes = await asyncio.to_thread(
+        render_schedule_card_png, data, day_dt, queue, title, lang=lang
+    )
+    if not png_bytes:
+        return None
+    if len(bytes_cache) > 128:
+        bytes_cache.clear()
+    bytes_cache[key] = png_bytes
+    return key, png_bytes
+
+
+async def _prewarm_cards_for_user(app: Application, user: UserConfig) -> None:
+    if not user.show_schedule_card or not user.queue:
+        return
+    fetcher: ScheduleFetcher = app.bot_data["fetcher"]
+    data = fetcher.data
+    if not data:
+        return
+    today = datetime.now(KYIV_TZ)
+    tomorrow = today + timedelta(days=1)
+    for dt, title_key in ((today, "today_title"), (tomorrow, "tomorrow_title")):
+        await _get_or_render_card_bytes(app, data, dt, user.queue, t(user.lang, title_key), user.lang)
+
+
+async def _prewarm_active_cards(app: Application) -> None:
+    storage: Storage = app.bot_data["storage"]
+    for user in storage.list_active_users():
+        if user.show_schedule_card:
+            await _prewarm_cards_for_user(app, user)
+
+
 async def _reply_day_schedule(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -259,15 +320,12 @@ async def _reply_day_schedule(
     msg = format_day_schedule(data, target_dt, queue, title, lang=user.lang)
     markup = build_schedule_keyboard(data, target_dt, queue, mode="off", lang=user.lang)
     if user.show_schedule_card and len(msg) <= 1024:
-        day_ts = day_timestamp_for(target_dt)
-        sig = schedule_signature(data, day_ts, queue)
-        if sig:
-            updated_tag = str(data.get("schedule_updates", {}).get(day_ts) or data.get("fact", {}).get("update") or "")
-            cache_key = (day_ts, queue, title, user.lang, sig, updated_tag)
+        key = _card_cache_key(data, target_dt, queue, title, user.lang)
+        if key:
             card_cache: dict[tuple[str, str, str, str, str, str], str] = context.application.bot_data.setdefault(
                 "card_file_ids", {}
             )
-            cached_file_id = card_cache.get(cache_key)
+            cached_file_id = card_cache.get(key)
             if cached_file_id:
                 try:
                     await update.message.reply_photo(
@@ -278,13 +336,13 @@ async def _reply_day_schedule(
                     )
                     return
                 except TelegramError:
-                    card_cache.pop(cache_key, None)
+                    card_cache.pop(key, None)
 
-            await context.bot.send_chat_action(chat_id=update.message.chat_id, action=ChatAction.UPLOAD_PHOTO)
-            png_bytes = await asyncio.to_thread(
-                render_schedule_card_png, data, target_dt, queue, title, lang=user.lang
+            rendered = await _get_or_render_card_bytes(
+                context.application, data, target_dt, queue, title, user.lang
             )
-            if png_bytes:
+            if rendered:
+                _, png_bytes = rendered
                 sent = await update.message.reply_photo(
                     photo=png_bytes,
                     caption=msg,
@@ -294,7 +352,7 @@ async def _reply_day_schedule(
                 if sent.photo:
                     if len(card_cache) > 128:
                         card_cache.clear()
-                    card_cache[cache_key] = sent.photo[-1].file_id
+                    card_cache[key] = sent.photo[-1].file_id
                 return
     await update.message.reply_text(msg, parse_mode=ParseMode.HTML, reply_markup=markup)
 
@@ -447,6 +505,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             parse_mode=ParseMode.HTML,
             reply_markup=build_settings_keyboard(user),
         )
+        if payload == "show_schedule_card" and user.show_schedule_card:
+            asyncio.create_task(_prewarm_cards_for_user(context.application, user))
         return
 
     if action == "action" and payload == "choose_queue":
@@ -532,6 +592,7 @@ async def _fetch_loop(app: Application, config: Config) -> None:
             new_data = await fetcher.refresh()
             if new_data is not None and new_data.get("lastUpdated") != prev_updated:
                 await _run_alert_pass(app)
+                await _prewarm_active_cards(app)
             cutoff = int((datetime.now(KYIV_TZ) - timedelta(days=3)).timestamp())
             storage.cleanup_old_notifications(cutoff)
         except asyncio.CancelledError:
@@ -671,6 +732,7 @@ async def post_init(app: Application) -> None:
     fetcher: ScheduleFetcher = app.bot_data["fetcher"]
     await _register_bot_commands(app)
     await fetcher.refresh()
+    await _prewarm_active_cards(app)
     await _process_channel_updates(app, seed_only=True)
     app.bot_data["tasks"] = [
         asyncio.create_task(_fetch_loop(app, config), name="fetch_loop"),
