@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,7 @@ _FALLBACK_FONTS = (
 )
 
 
+@lru_cache(maxsize=32)
 def _load_font(size: int, weight: int = 400) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     for path in _FALLBACK_FONTS:
         if path.is_file():
@@ -264,5 +266,5 @@ def render_schedule_card_png(
         draw.text((inner_x1 - uw, stat_y + 4), upd_label, font=f_foot, fill="#64748B")
 
     buf = BytesIO()
-    img.save(buf, format="PNG", optimize=True)
+    img.save(buf, format="PNG", compress_level=1)
     return buf.getvalue()

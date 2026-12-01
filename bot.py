@@ -8,7 +8,7 @@ import logging
 from datetime import datetime, timedelta
 
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update
-from telegram.constants import ParseMode
+from telegram.constants import ChatAction, ParseMode
 from telegram.error import Forbidden, TelegramError
 from telegram.ext import (
     Application,
@@ -39,10 +39,12 @@ from notifier import evaluate_user_alerts, seed_user_snapshots
 from schedule import (
     QUEUES,
     day_has_schedule_toggle,
+    day_timestamp_for,
     format_day_schedule,
     format_now_status,
     format_queue,
     normalize_queue,
+    schedule_signature,
 )
 from storage import Storage, UserConfig
 
@@ -245,6 +247,7 @@ async def cmd_now(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def _reply_day_schedule(
     update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
     data: dict,
     target_dt: datetime,
     user: UserConfig,
@@ -256,15 +259,43 @@ async def _reply_day_schedule(
     msg = format_day_schedule(data, target_dt, queue, title, lang=user.lang)
     markup = build_schedule_keyboard(data, target_dt, queue, mode="off", lang=user.lang)
     if user.show_schedule_card and len(msg) <= 1024:
-        png_bytes = render_schedule_card_png(data, target_dt, queue, title, lang=user.lang)
-        if png_bytes:
-            await update.message.reply_photo(
-                photo=png_bytes,
-                caption=msg,
-                parse_mode=ParseMode.HTML,
-                reply_markup=markup,
+        day_ts = day_timestamp_for(target_dt)
+        sig = schedule_signature(data, day_ts, queue)
+        if sig:
+            updated_tag = str(data.get("schedule_updates", {}).get(day_ts) or data.get("fact", {}).get("update") or "")
+            cache_key = (day_ts, queue, title, user.lang, sig, updated_tag)
+            card_cache: dict[tuple[str, str, str, str, str, str], str] = context.application.bot_data.setdefault(
+                "card_file_ids", {}
             )
-            return
+            cached_file_id = card_cache.get(cache_key)
+            if cached_file_id:
+                try:
+                    await update.message.reply_photo(
+                        photo=cached_file_id,
+                        caption=msg,
+                        parse_mode=ParseMode.HTML,
+                        reply_markup=markup,
+                    )
+                    return
+                except TelegramError:
+                    card_cache.pop(cache_key, None)
+
+            await context.bot.send_chat_action(chat_id=update.message.chat_id, action=ChatAction.UPLOAD_PHOTO)
+            png_bytes = await asyncio.to_thread(
+                render_schedule_card_png, data, target_dt, queue, title, lang=user.lang
+            )
+            if png_bytes:
+                sent = await update.message.reply_photo(
+                    photo=png_bytes,
+                    caption=msg,
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=markup,
+                )
+                if sent.photo:
+                    if len(card_cache) > 128:
+                        card_cache.clear()
+                    card_cache[cache_key] = sent.photo[-1].file_id
+                return
     await update.message.reply_text(msg, parse_mode=ParseMode.HTML, reply_markup=markup)
 
 
@@ -278,7 +309,7 @@ async def cmd_today(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text(t(user.lang, "fetch_error"))
         return
     today = datetime.now(KYIV_TZ)
-    await _reply_day_schedule(update, data, today, user, t(user.lang, "today_title"))
+    await _reply_day_schedule(update, context, data, today, user, t(user.lang, "today_title"))
 
 
 async def cmd_tomorrow(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -291,7 +322,7 @@ async def cmd_tomorrow(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await update.message.reply_text(t(user.lang, "fetch_error"))
         return
     tomorrow = datetime.now(KYIV_TZ) + timedelta(days=1)
-    await _reply_day_schedule(update, data, tomorrow, user, t(user.lang, "tomorrow_title"))
+    await _reply_day_schedule(update, context, data, tomorrow, user, t(user.lang, "tomorrow_title"))
 
 
 async def cmd_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
