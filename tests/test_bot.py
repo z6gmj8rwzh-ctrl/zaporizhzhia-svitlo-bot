@@ -7,6 +7,7 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from card_renderer import render_schedule_card_png
 from channel_monitor import (
     format_emergency_alert,
     is_emergency_power_post,
@@ -222,6 +223,21 @@ class NotifierTests(unittest.TestCase):
         user = self.storage.toggle_field(999, "paused")
         alerts = evaluate_user_alerts(user, self.data, datetime(2026, 11, 25, 8, 50, tzinfo=KYIV_TZ), self.storage)
         self.assertEqual(alerts, [])
+
+    def test_schedule_card_default_off_and_png_render(self) -> None:
+        user = self.storage.ensure_user(555)
+        self.assertFalse(user.show_schedule_card)
+        toggled = self.storage.toggle_field(555, "show_schedule_card")
+        self.assertTrue(toggled.show_schedule_card)
+
+        png_bytes = render_schedule_card_png(self.data, self.today_dt, "GPV1.1", "Сьогодні", lang="uk")
+        self.assertIsNotNone(png_bytes)
+        assert png_bytes is not None
+        self.assertTrue(png_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertGreater(len(png_bytes), 5000)
+
+        # Unpublished day returns None
+        self.assertIsNone(render_schedule_card_png(self.data, self.tomorrow_dt, "GPV1.1", "Завтра", lang="uk"))
 
 
 class ChannelMonitorTests(unittest.TestCase):

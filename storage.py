@@ -22,6 +22,7 @@ class UserConfig:
     notify_on_emergency: bool
     paused: bool
     lang: str = DEFAULT_LANG
+    show_schedule_card: bool = False
 
 
 class Storage:
@@ -50,6 +51,7 @@ class Storage:
                     notify_on_emergency INTEGER NOT NULL DEFAULT 1,
                     paused INTEGER NOT NULL DEFAULT 0,
                     lang TEXT NOT NULL DEFAULT 'uk',
+                    show_schedule_card INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -85,6 +87,10 @@ class Storage:
                 self._conn.execute(
                     "ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT 'uk'"
                 )
+            if "show_schedule_card" not in cols:
+                self._conn.execute(
+                    "ALTER TABLE users ADD COLUMN show_schedule_card INTEGER NOT NULL DEFAULT 0"
+                )
             snap_cols = {
                 r["name"] for r in self._conn.execute("PRAGMA table_info(schedule_snapshots)").fetchall()
             }
@@ -101,6 +107,7 @@ class Storage:
     def _row_to_user(row: sqlite3.Row) -> UserConfig:
         keys = row.keys()
         lang_val = row["lang"] if "lang" in keys else DEFAULT_LANG
+        card_val = bool(row["show_schedule_card"]) if "show_schedule_card" in keys else False
         return UserConfig(
             chat_id=int(row["chat_id"]),
             queue=row["queue"],
@@ -110,6 +117,7 @@ class Storage:
             notify_on_emergency=bool(row["notify_on_emergency"]),
             paused=bool(row["paused"]),
             lang=normalize_lang(lang_val),
+            show_schedule_card=card_val,
         )
 
     def ensure_user(self, chat_id: int) -> UserConfig:
@@ -183,7 +191,7 @@ class Storage:
         return user
 
     def toggle_field(self, chat_id: int, field: str) -> UserConfig:
-        if field not in ("notify_on_restore", "notify_on_change", "notify_on_emergency", "paused"):
+        if field not in ("notify_on_restore", "notify_on_change", "notify_on_emergency", "paused", "show_schedule_card"):
             raise ValueError(f"Unsupported toggle field: {field}")
         user = self.ensure_user(chat_id)
         new_val = 0 if getattr(user, field) else 1

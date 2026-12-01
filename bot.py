@@ -19,6 +19,7 @@ from telegram.ext import (
     filters,
 )
 
+from card_renderer import render_schedule_card_png
 from channel_monitor import (
     ChannelMonitor,
     ChannelPost,
@@ -118,11 +119,13 @@ def build_settings_keyboard(user: UserConfig) -> InlineKeyboardMarkup:
         )
         for code, label in LANG_BUTTONS
     ]
+    card_label = t(lang, "toggle_card_on" if user.show_schedule_card else "toggle_card_off")
 
     return InlineKeyboardMarkup(
         [
             lead_row,
             lang_row,
+            [InlineKeyboardButton(card_label, callback_data="toggle:show_schedule_card")],
             [InlineKeyboardButton(t(lang, "btn_change_queue"), callback_data="action:choose_queue")],
         ]
     )
@@ -240,6 +243,31 @@ async def cmd_now(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(msg, parse_mode=ParseMode.HTML, reply_markup=build_main_keyboard(user.lang))
 
 
+async def _reply_day_schedule(
+    update: Update,
+    data: dict,
+    target_dt: datetime,
+    user: UserConfig,
+    title: str,
+) -> None:
+    if not update.message:
+        return
+    queue = user.queue or ""
+    msg = format_day_schedule(data, target_dt, queue, title, lang=user.lang)
+    markup = build_schedule_keyboard(data, target_dt, queue, mode="off", lang=user.lang)
+    if user.show_schedule_card and len(msg) <= 1024:
+        png_bytes = render_schedule_card_png(data, target_dt, queue, title, lang=user.lang)
+        if png_bytes:
+            await update.message.reply_photo(
+                photo=png_bytes,
+                caption=msg,
+                parse_mode=ParseMode.HTML,
+                reply_markup=markup,
+            )
+            return
+    await update.message.reply_text(msg, parse_mode=ParseMode.HTML, reply_markup=markup)
+
+
 async def cmd_today(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = await _require_queue(update, context)
     if not user or not update.message:
@@ -250,16 +278,7 @@ async def cmd_today(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text(t(user.lang, "fetch_error"))
         return
     today = datetime.now(KYIV_TZ)
-    queue = user.queue or ""
-    msg = format_day_schedule(
-        data,
-        today,
-        queue,
-        t(user.lang, "today_title"),
-        lang=user.lang,
-    )
-    markup = build_schedule_keyboard(data, today, queue, mode="off", lang=user.lang)
-    await update.message.reply_text(msg, parse_mode=ParseMode.HTML, reply_markup=markup)
+    await _reply_day_schedule(update, data, today, user, t(user.lang, "today_title"))
 
 
 async def cmd_tomorrow(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -272,16 +291,7 @@ async def cmd_tomorrow(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await update.message.reply_text(t(user.lang, "fetch_error"))
         return
     tomorrow = datetime.now(KYIV_TZ) + timedelta(days=1)
-    queue = user.queue or ""
-    msg = format_day_schedule(
-        data,
-        tomorrow,
-        queue,
-        t(user.lang, "tomorrow_title"),
-        lang=user.lang,
-    )
-    markup = build_schedule_keyboard(data, tomorrow, queue, mode="off", lang=user.lang)
-    await update.message.reply_text(msg, parse_mode=ParseMode.HTML, reply_markup=markup)
+    await _reply_day_schedule(update, data, tomorrow, user, t(user.lang, "tomorrow_title"))
 
 
 async def cmd_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -398,7 +408,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
 
     if action == "toggle":
-        if payload not in ("notify_on_restore", "notify_on_change", "notify_on_emergency", "paused"):
+        if payload not in ("notify_on_restore", "notify_on_change", "notify_on_emergency", "paused", "show_schedule_card"):
             return
         user = storage.toggle_field(chat_id, payload)
         await query.edit_message_text(
@@ -441,11 +451,18 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             title = target_dt.strftime("%d.%m")
         msg = format_day_schedule(data, target_dt, normalized_q, title, lang=user.lang, mode=mode)
         markup = build_schedule_keyboard(data, target_dt, normalized_q, mode=mode, lang=user.lang)
-        await query.edit_message_text(
-            msg,
-            parse_mode=ParseMode.HTML,
-            reply_markup=markup,
-        )
+        if getattr(query.message, "photo", None) and len(msg) <= 1024:
+            await query.edit_message_caption(
+                caption=msg,
+                parse_mode=ParseMode.HTML,
+                reply_markup=markup,
+            )
+        else:
+            await query.edit_message_text(
+                msg,
+                parse_mode=ParseMode.HTML,
+                reply_markup=markup,
+            )
 
 
 async def on_text_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

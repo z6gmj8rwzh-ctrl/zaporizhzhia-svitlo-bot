@@ -62,7 +62,17 @@ STRINGS: dict[str, dict[str, str]] = {
         "toggle_emergency_off": "🔕 Термінові перебої/обстріли: ВИМК",
         "toggle_pause_resume": "▶️ Відновити сповіщення",
         "toggle_pause_stop": "⏸ Пауза сповіщень",
+        "toggle_card_on": "🖼 Картка-графік: УВІМК",
+        "toggle_card_off": "🖼 Картка-графік: ВИМК",
         "btn_change_queue": "🔀 Змінити чергу",
+        "card_queue_badge": "Черга {q}",
+        "card_subtitle": "АТ «Запоріжжяобленерго»  •  Графік погодинних відключень",
+        "card_legend_on": "Світло є",
+        "card_legend_off": "Відключення",
+        "card_legend_maybe": "Можливо",
+        "card_no_outages": "На цей день відключення не заплановані",
+        "card_total_off": "Без світла: {total}",
+        "card_total_on": "Зі світлом: {total}",
         "settings_text": (
             "⚙️ <b>Налаштування сповіщень</b>\n\n"
             "• Черга: <b>{q}</b>\n"
@@ -183,7 +193,17 @@ STRINGS: dict[str, dict[str, str]] = {
         "toggle_emergency_off": "🔕 Срочные перебои/обстрелы: ВЫКЛ",
         "toggle_pause_resume": "▶️ Возобновить уведомления",
         "toggle_pause_stop": "⏸ Пауза уведомлений",
+        "toggle_card_on": "🖼 Карточка-график: ВКЛ",
+        "toggle_card_off": "🖼 Карточка-график: ВЫКЛ",
         "btn_change_queue": "🔀 Сменить очередь",
+        "card_queue_badge": "Очередь {q}",
+        "card_subtitle": "ПАО «Запоріжжяобленерго»  •  График почасовых отключений",
+        "card_legend_on": "Свет есть",
+        "card_legend_off": "Отключение",
+        "card_legend_maybe": "Возможно",
+        "card_no_outages": "На этот день отключения не запланированы",
+        "card_total_off": "Без света: {total}",
+        "card_total_on": "Со светом: {total}",
         "settings_text": (
             "⚙️ <b>Настройки уведомлений</b>\n\n"
             "• Очередь: <b>{q}</b>\n"
@@ -304,7 +324,17 @@ STRINGS: dict[str, dict[str, str]] = {
         "toggle_emergency_off": "🔕 Urgent outage/attack alerts: OFF",
         "toggle_pause_resume": "▶️ Resume notifications",
         "toggle_pause_stop": "⏸ Pause notifications",
+        "toggle_card_on": "🖼 Schedule card image: ON",
+        "toggle_card_off": "🖼 Schedule card image: OFF",
         "btn_change_queue": "🔀 Change queue",
+        "card_queue_badge": "Queue {q}",
+        "card_subtitle": "Zaporizhzhiaoblenergo  •  Hourly Outage Schedule",
+        "card_legend_on": "Power ON",
+        "card_legend_off": "Outage",
+        "card_legend_maybe": "Possible",
+        "card_no_outages": "No scheduled outages for this day",
+        "card_total_off": "Without power: {total}",
+        "card_total_on": "With power: {total}",
         "settings_text": (
             "⚙️ <b>Notification Settings</b>\n\n"
             "• Queue: <b>{q}</b>\n"
