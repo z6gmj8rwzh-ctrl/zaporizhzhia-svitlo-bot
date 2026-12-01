@@ -10,7 +10,9 @@ from config import KYIV_TZ
 from i18n import t
 from schedule import (
     collect_timeline_intervals,
+    compute_hours_diff,
     day_timestamp_for,
+    extract_day_hours,
     format_day_schedule,
     format_duration,
     format_queue,
@@ -34,7 +36,8 @@ def seed_user_snapshots(storage: Storage, data: dict[str, Any] | None, chat_id: 
         day_ts = str(int((local_today + timedelta(days=offset)).timestamp()))
         sig = schedule_signature(data, day_ts, queue)
         if sig:
-            storage.set_snapshot(chat_id, day_ts, queue, sig)
+            hours = extract_day_hours(data, day_ts, queue)
+            storage.set_snapshot(chat_id, day_ts, queue, sig, hours=hours)
 
 
 def evaluate_user_alerts(
@@ -69,6 +72,7 @@ def evaluate_user_alerts(
             continue
         prev = storage.get_snapshot(user.chat_id, day_ts)
         label = t(lang, label_key)
+        new_hours = extract_day_hours(data, day_ts, queue)
         if prev is None:
             # First time seeing this day: notify if tomorrow just appeared and user already tracked today
             if day_ts == tomorrow_ts and storage.get_snapshot(user.chat_id, today_ts) is not None and user.notify_on_change:
@@ -79,11 +83,15 @@ def evaluate_user_alerts(
                         text=t(lang, "alert_tomorrow_published", body=body),
                     )
                 )
-            storage.set_snapshot(user.chat_id, day_ts, queue, sig)
+            storage.set_snapshot(user.chat_id, day_ts, queue, sig, hours=new_hours)
         elif prev != (queue, sig):
-            storage.set_snapshot(user.chat_id, day_ts, queue, sig)
+            prev_hours = storage.get_snapshot_hours(user.chat_id, day_ts) if prev[0] == queue else None
+            storage.set_snapshot(user.chat_id, day_ts, queue, sig, hours=new_hours)
             if user.notify_on_change:
+                diff_text = compute_hours_diff(prev_hours, new_hours, day_dt, lang=lang)
                 body = format_day_schedule(data, day_dt, queue, label, lang=lang)
+                if diff_text:
+                    body = f"{diff_text}\n\n{body}"
                 alerts.append(
                     PendingAlert(
                         chat_id=user.chat_id,

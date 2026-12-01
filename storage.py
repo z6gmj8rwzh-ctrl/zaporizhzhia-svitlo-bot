@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from i18n import DEFAULT_LANG, normalize_lang
 
@@ -64,6 +66,7 @@ class Storage:
                     day_ts TEXT NOT NULL,
                     queue TEXT NOT NULL,
                     signature TEXT NOT NULL,
+                    hours_json TEXT,
                     PRIMARY KEY (chat_id, day_ts)
                 );
 
@@ -81,6 +84,13 @@ class Storage:
             if "lang" not in cols:
                 self._conn.execute(
                     "ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT 'uk'"
+                )
+            snap_cols = {
+                r["name"] for r in self._conn.execute("PRAGMA table_info(schedule_snapshots)").fetchall()
+            }
+            if "hours_json" not in snap_cols:
+                self._conn.execute(
+                    "ALTER TABLE schedule_snapshots ADD COLUMN hours_json TEXT"
                 )
 
     @staticmethod
@@ -214,17 +224,39 @@ class Storage:
         ).fetchone()
         return (row["queue"], row["signature"]) if row else None
 
-    def set_snapshot(self, chat_id: int, day_ts: str, queue: str, signature: str) -> None:
+    def get_snapshot_hours(self, chat_id: int, day_ts: str) -> dict[str, Any] | None:
+        row = self._conn.execute(
+            "SELECT hours_json FROM schedule_snapshots WHERE chat_id = ? AND day_ts = ?",
+            (chat_id, day_ts),
+        ).fetchone()
+        if not row or not row["hours_json"]:
+            return None
+        try:
+            parsed = json.loads(row["hours_json"])
+            return parsed if isinstance(parsed, dict) else None
+        except json.JSONDecodeError:
+            return None
+
+    def set_snapshot(
+        self,
+        chat_id: int,
+        day_ts: str,
+        queue: str,
+        signature: str,
+        hours: dict[str, Any] | None = None,
+    ) -> None:
+        hours_json = json.dumps(hours, sort_keys=True) if isinstance(hours, dict) else None
         with self._conn:
             self._conn.execute(
                 """
-                INSERT INTO schedule_snapshots (chat_id, day_ts, queue, signature)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO schedule_snapshots (chat_id, day_ts, queue, signature, hours_json)
+                VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(chat_id, day_ts) DO UPDATE SET
                     queue = excluded.queue,
-                    signature = excluded.signature
+                    signature = excluded.signature,
+                    hours_json = excluded.hours_json
                 """,
-                (chat_id, day_ts, queue, signature),
+                (chat_id, day_ts, queue, signature, hours_json),
             )
 
     def get_channel_watermark(self, channel: str) -> int | None:

@@ -16,6 +16,8 @@ from config import KYIV_TZ
 from notifier import evaluate_user_alerts, seed_user_snapshots
 from schedule import (
     collect_timeline_intervals,
+    compute_hours_diff,
+    day_has_schedule_toggle,
     format_day_schedule,
     format_now_status,
     normalize_queue,
@@ -103,6 +105,26 @@ class ScheduleTests(unittest.TestCase):
         tomorrow_msg = format_day_schedule(self.sample_data, self.tomorrow_dt, "GPV1.1", "Завтра")
         self.assertIn("ще не опубліковано", tomorrow_msg)
 
+    def test_format_day_schedule_light_windows(self) -> None:
+        self.assertTrue(day_has_schedule_toggle(self.sample_data, self.today_dt, "GPV1.1"))
+        light_uk = format_day_schedule(self.sample_data, self.today_dt, "GPV1.1", "Сьогодні", mode="on")
+        self.assertIn("00:00 – 05:30", light_uk)
+        self.assertIn("07:30 – 23:30", light_uk)
+        self.assertIn("21.5 год", light_uk)
+        self.assertIn("найдовше вікно", light_uk)
+        self.assertIn("16 год", light_uk)
+
+    def test_compute_hours_diff_precise_slot_delta(self) -> None:
+        old_hours = _build_hours({"10": "no", "11": "no"})  # 09:00 - 11:00 off
+        # Extend by 1 hour (11:00 - 12:00) and cancel 09:00 - 09:30
+        new_hours = _build_hours({"10": "second", "11": "no", "12": "no"})  # 09:30 - 12:00 off
+        diff = compute_hours_diff(old_hours, new_hours, self.today_dt, lang="uk")
+        self.assertIsNotNone(diff)
+        assert diff is not None
+        self.assertIn("➕ Додано: <b>11:00 – 12:00</b>", diff)
+        self.assertIn("➖ Скасовано: <s>09:00 – 09:30</s>", diff)
+        self.assertIsNone(compute_hours_diff(old_hours, old_hours, self.today_dt, lang="uk"))
+
     def test_format_now_status(self) -> None:
         before_outage = datetime(2026, 11, 25, 5, 15, tzinfo=KYIV_TZ)
         msg_on = format_now_status(self.sample_data, before_outage, "GPV1.1")
@@ -188,6 +210,7 @@ class NotifierTests(unittest.TestCase):
         alerts = evaluate_user_alerts(user, self.data, datetime(2026, 11, 25, 12, 0, tzinfo=KYIV_TZ), self.storage)
         texts = "\n".join(a.text for a in alerts)
         self.assertIn("Outage schedule updated", texts)
+        self.assertIn("➕ Added: <b>14:00 – 15:00</b>", texts)
         self.assertIn("Tomorrow's schedule published", texts)
 
         # No duplicate alerts on next tick

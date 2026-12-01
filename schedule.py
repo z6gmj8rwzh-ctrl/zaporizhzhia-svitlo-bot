@@ -90,16 +90,18 @@ def _hour_to_half_states(raw_state: str) -> tuple[str, str]:
     return ("on", "on")
 
 
-def extract_day_slots(data: dict[str, Any], day_ts: str, queue: str) -> list[Slot] | None:
-    """Extract 48 half-hour slots for a single day timestamp and queue."""
+def extract_day_hours(data: dict[str, Any], day_ts: str, queue: str) -> dict[str, Any] | None:
+    """Return raw hourly schedule dictionary for day_ts and queue, or None."""
     fact_data = data.get("fact", {}).get("data", {})
     day_entry = fact_data.get(day_ts)
     if not isinstance(day_entry, dict):
         return None
     queue_hours = day_entry.get(queue)
-    if not isinstance(queue_hours, dict):
-        return None
+    return queue_hours if isinstance(queue_hours, dict) else None
 
+
+def _slots_from_hours(queue_hours: dict[str, Any], day_ts: str) -> list[Slot]:
+    """Build 48 half-hour slots for a single day timestamp from a raw hours dict."""
     day_start = datetime.fromtimestamp(int(day_ts), tz=KYIV_TZ)
     slots: list[Slot] = []
     for hour_idx in range(1, 25):
@@ -111,6 +113,14 @@ def extract_day_slots(data: dict[str, Any], day_ts: str, queue: str) -> list[Slo
         slots.append(Slot(start=h_start, end=h_mid, state=first_state))
         slots.append(Slot(start=h_mid, end=h_end, state=second_state))
     return slots
+
+
+def extract_day_slots(data: dict[str, Any], day_ts: str, queue: str) -> list[Slot] | None:
+    """Extract 48 half-hour slots for a single day timestamp and queue."""
+    queue_hours = extract_day_hours(data, day_ts, queue)
+    if queue_hours is None:
+        return None
+    return _slots_from_hours(queue_hours, day_ts)
 
 
 def merge_slots(slots: list[Slot], collapse_outage_types: bool = False) -> list[Interval]:
@@ -217,14 +227,72 @@ def _format_update_time(data: dict[str, Any], day_ts: str) -> str | None:
     return None
 
 
+def _format_interval_range(start: datetime, end: datetime, local_day: datetime) -> str:
+    start_s = start.strftime("%H:%M")
+    end_s = "24:00" if end.hour == 0 and end.date() > local_day.date() else end.strftime("%H:%M")
+    return f"{start_s} – {end_s}"
+
+
+def day_has_schedule_toggle(data: dict[str, Any], day_dt: datetime, queue: str) -> bool:
+    """Return True when a day's schedule is published and has outages worth toggling."""
+    local_day = day_dt.astimezone(KYIV_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+    day_ts = str(int(local_day.timestamp()))
+    if data.get("availability", {}).get(day_ts) == "unpublished":
+        return False
+    slots = extract_day_slots(data, day_ts, queue)
+    if not slots:
+        return False
+    return any(s.state in ("off", "maybe") for s in slots)
+
+
+def compute_hours_diff(
+    old_hours: dict[str, Any] | None,
+    new_hours: dict[str, Any] | None,
+    day_dt: datetime,
+    lang: str = DEFAULT_LANG,
+) -> str | None:
+    """Return a concise 1-2 line diff of added/cancelled outage slots between two versions."""
+    if not old_hours or not new_hours:
+        return None
+    local_day = day_dt.astimezone(KYIV_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+    day_ts = str(int(local_day.timestamp()))
+    old_slots = _slots_from_hours(old_hours, day_ts)
+    new_slots = _slots_from_hours(new_hours, day_ts)
+
+    added_slots: list[Slot] = []
+    removed_slots: list[Slot] = []
+    for old_s, new_s in zip(old_slots, new_slots):
+        was_off = old_s.state in ("off", "maybe")
+        is_off = new_s.state in ("off", "maybe")
+        if not was_off and is_off:
+            added_slots.append(Slot(start=new_s.start, end=new_s.end, state="off"))
+        elif was_off and not is_off:
+            removed_slots.append(Slot(start=old_s.start, end=old_s.end, state="off"))
+
+    if not added_slots and not removed_slots:
+        return None
+
+    lines: list[str] = []
+    if added_slots:
+        added_ivs = merge_slots(added_slots)
+        ranges = ", ".join(_format_interval_range(iv.start, iv.end, local_day) for iv in added_ivs)
+        lines.append(t(lang, "diff_added_inline", ranges=ranges))
+    if removed_slots:
+        removed_ivs = merge_slots(removed_slots)
+        ranges = ", ".join(_format_interval_range(iv.start, iv.end, local_day) for iv in removed_ivs)
+        lines.append(t(lang, "diff_removed_inline", ranges=ranges))
+    return "\n".join(lines)
+
+
 def format_day_schedule(
     data: dict[str, Any],
     day_dt: datetime,
     queue: str,
     title: str,
     lang: str = DEFAULT_LANG,
+    mode: str = "off",
 ) -> str:
-    """Format full schedule message for a given date and queue."""
+    """Format full schedule message for a given date and queue ('off' outages or 'on' light windows)."""
     local_day = day_dt.astimezone(KYIV_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
     day_ts = str(int(local_day.timestamp()))
     date_label = local_day.strftime("%d.%m.%Y")
@@ -239,26 +307,45 @@ def format_day_schedule(
         return t(lang, "sched_no_data", title=title, date=date_label, q=q_label)
 
     intervals = merge_slots(slots, collapse_outage_types=False)
-    outages = [iv for iv in intervals if iv.state in ("off", "maybe")]
-
     lines = [t(lang, "sched_header", title=title, date=date_label, q=q_label)]
     note = _availability_note(availability, lang)
     if note:
         lines.append(note)
 
-    if not outages:
-        if availability != "no_gpv":
-            lines.append(t(lang, "sched_no_outages"))
+    if mode == "on":
+        on_windows = merge_slots(slots, collapse_outage_types=True)
+        on_windows = [iv for iv in on_windows if iv.state == "on"]
+        if not on_windows:
+            lines.append(t(lang, "sched_no_light"))
+        else:
+            total_on_min = sum(iv.duration_minutes for iv in on_windows)
+            longest_min = max(iv.duration_minutes for iv in on_windows)
+            lines.append("")
+            for iv in on_windows:
+                span = _format_interval_range(iv.start, iv.end, local_day)
+                lines.append(f"🟢 <b>{span}</b> ({format_duration(iv.duration_minutes, lang)})")
+            longest_part = (
+                t(lang, "sched_longest_on", longest=format_duration(longest_min, lang))
+                if len(on_windows) > 1
+                else ""
+            )
+            lines.append(
+                t(lang, "sched_total_on", total=format_hours_total(total_on_min, lang), longest=longest_part)
+            )
     else:
-        total_off_min = sum(iv.duration_minutes for iv in outages)
-        lines.append("")
-        for iv in outages:
-            start_s = iv.start.strftime("%H:%M")
-            end_s = "24:00" if iv.end.hour == 0 and iv.end.date() > local_day.date() else iv.end.strftime("%H:%M")
-            icon = "🔴" if iv.state == "off" else "🟡"
-            suffix = t(lang, "sched_maybe_suffix") if iv.state == "maybe" else ""
-            lines.append(f"{icon} <b>{start_s} – {end_s}</b> ({format_duration(iv.duration_minutes, lang)}){suffix}")
-        lines.append(t(lang, "sched_total_off", total=format_hours_total(total_off_min, lang)))
+        outages = [iv for iv in intervals if iv.state in ("off", "maybe")]
+        if not outages:
+            if availability != "no_gpv":
+                lines.append(t(lang, "sched_no_outages"))
+        else:
+            total_off_min = sum(iv.duration_minutes for iv in outages)
+            lines.append("")
+            for iv in outages:
+                span = _format_interval_range(iv.start, iv.end, local_day)
+                icon = "🔴" if iv.state == "off" else "🟡"
+                suffix = t(lang, "sched_maybe_suffix") if iv.state == "maybe" else ""
+                lines.append(f"{icon} <b>{span}</b> ({format_duration(iv.duration_minutes, lang)}){suffix}")
+            lines.append(t(lang, "sched_total_off", total=format_hours_total(total_off_min, lang)))
 
     updated = _format_update_time(data, day_ts)
     if updated:

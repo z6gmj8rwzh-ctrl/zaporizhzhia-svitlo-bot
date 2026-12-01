@@ -37,6 +37,7 @@ from i18n import (
 from notifier import evaluate_user_alerts, seed_user_snapshots
 from schedule import (
     QUEUES,
+    day_has_schedule_toggle,
     format_day_schedule,
     format_now_status,
     format_queue,
@@ -77,6 +78,27 @@ def build_queue_keyboard(lang: str = DEFAULT_LANG) -> InlineKeyboardMarkup:
         rows.append(row)
     rows.append([InlineKeyboardButton(t(lang, "queue_lookup_btn"), url=ZOE_OUTAGE_URL)])
     return InlineKeyboardMarkup(rows)
+
+
+def build_schedule_keyboard(
+    data: dict,
+    day_dt: datetime,
+    queue: str,
+    mode: str,
+    lang: str = DEFAULT_LANG,
+) -> InlineKeyboardMarkup | None:
+    if not day_has_schedule_toggle(data, day_dt, queue):
+        return None
+    date_iso = day_dt.astimezone(KYIV_TZ).strftime("%Y-%m-%d")
+    if mode == "on":
+        label = t(lang, "btn_show_outages")
+        next_mode = "off"
+    else:
+        label = t(lang, "btn_show_light")
+        next_mode = "on"
+    return InlineKeyboardMarkup(
+        [[InlineKeyboardButton(label, callback_data=f"sched:{date_iso}:{next_mode}:{queue}")]]
+    )
 
 
 def build_settings_keyboard(user: UserConfig) -> InlineKeyboardMarkup:
@@ -227,14 +249,17 @@ async def cmd_today(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not data:
         await update.message.reply_text(t(user.lang, "fetch_error"))
         return
+    today = datetime.now(KYIV_TZ)
+    queue = user.queue or ""
     msg = format_day_schedule(
         data,
-        datetime.now(KYIV_TZ),
-        user.queue or "",
+        today,
+        queue,
         t(user.lang, "today_title"),
         lang=user.lang,
     )
-    await update.message.reply_text(msg, parse_mode=ParseMode.HTML, reply_markup=build_main_keyboard(user.lang))
+    markup = build_schedule_keyboard(data, today, queue, mode="off", lang=user.lang)
+    await update.message.reply_text(msg, parse_mode=ParseMode.HTML, reply_markup=markup)
 
 
 async def cmd_tomorrow(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -247,14 +272,16 @@ async def cmd_tomorrow(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await update.message.reply_text(t(user.lang, "fetch_error"))
         return
     tomorrow = datetime.now(KYIV_TZ) + timedelta(days=1)
+    queue = user.queue or ""
     msg = format_day_schedule(
         data,
         tomorrow,
-        user.queue or "",
+        queue,
         t(user.lang, "tomorrow_title"),
         lang=user.lang,
     )
-    await update.message.reply_text(msg, parse_mode=ParseMode.HTML, reply_markup=build_main_keyboard(user.lang))
+    markup = build_schedule_keyboard(data, tomorrow, queue, mode="off", lang=user.lang)
+    await update.message.reply_text(msg, parse_mode=ParseMode.HTML, reply_markup=markup)
 
 
 async def cmd_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -386,6 +413,38 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         await query.edit_message_text(
             t(user.lang, "choose_queue"),
             reply_markup=build_queue_keyboard(user.lang),
+        )
+        return
+
+    if action == "sched":
+        parts = payload.split(":", 2)
+        if len(parts) != 3:
+            return
+        date_iso, mode, cb_queue = parts
+        normalized_q = normalize_queue(cb_queue)
+        if mode not in ("on", "off") or not normalized_q:
+            return
+        try:
+            target_dt = datetime.strptime(date_iso, "%Y-%m-%d").replace(tzinfo=KYIV_TZ)
+        except ValueError:
+            return
+        user = storage.ensure_user(chat_id)
+        data = await _ensure_data(fetcher)
+        if not data:
+            return
+        today_date = datetime.now(KYIV_TZ).date()
+        if target_dt.date() == today_date:
+            title = t(user.lang, "today_title")
+        elif target_dt.date() == today_date + timedelta(days=1):
+            title = t(user.lang, "tomorrow_title")
+        else:
+            title = target_dt.strftime("%d.%m")
+        msg = format_day_schedule(data, target_dt, normalized_q, title, lang=user.lang, mode=mode)
+        markup = build_schedule_keyboard(data, target_dt, normalized_q, mode=mode, lang=user.lang)
+        await query.edit_message_text(
+            msg,
+            parse_mode=ParseMode.HTML,
+            reply_markup=markup,
         )
 
 
