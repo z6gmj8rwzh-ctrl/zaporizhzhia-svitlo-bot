@@ -131,13 +131,26 @@ class ScheduleTests(unittest.TestCase):
         msg_on = format_now_status(self.sample_data, before_outage, "GPV1.1")
         self.assertIn("Світло зараз є", msg_on)
         self.assertIn("05:30 – 07:30", msg_on)
-        self.assertIn("через 15 хв", msg_on)
+        self.assertIn("через <b>15 хв</b>", msg_on)
+        self.assertIn("23:30 – 24:00", msg_on)
+        self.assertIn("05:15", msg_on)
 
         during_outage = datetime(2026, 11, 25, 6, 40, tzinfo=KYIV_TZ)
         msg_off = format_now_status(self.sample_data, during_outage, "GPV1.1", lang="ru")
         self.assertIn("Света сейчас нет", msg_off)
+        self.assertIn("05:30 – 07:30", msg_off)
         self.assertIn("07:30", msg_off)
-        self.assertIn("через 50 мин", msg_off)
+        self.assertIn("50 мин", msg_off)
+        self.assertIn("%)", msg_off)
+        self.assertIn("Потом свет будет", msg_off)
+        self.assertIn("16 ч", msg_off)
+        self.assertIn("23:30 – 24:00", msg_off)
+
+        # Cross-midnight outage check (00:45 on Nov 26 should see 23:30 - 01:30 full span)
+        cross_midnight = datetime(2026, 11, 26, 0, 45, tzinfo=KYIV_TZ)
+        msg_cross = format_now_status(self.sample_data, cross_midnight, "GPV1.1", lang="uk")
+        self.assertIn("23:30 – 01:30", msg_cross)
+        self.assertIn("45 хв", msg_cross)
 
 
 class NotifierTests(unittest.TestCase):

@@ -108,9 +108,16 @@ STRINGS: dict[str, dict[str, str]] = {
         "now_off_planned": "Планове відключення",
         "now_off_maybe": "Можливе відключення",
         "now_off_detail": (
-            "🔴 <b>Світла зараз немає</b> ({kind}, черга {q})\n"
-            "🔌 Очікуване включення: {day_prefix}<b>{time}</b> (через {dur})"
+            "🔴 <b>Світла зараз немає</b> ({span}, черга {q})\n"
+            "⏳ До включення: {day_prefix}<b>{dur}</b> ({bar} {pct}%)\n"
+            "🔌 Включення за графіком: {day_prefix}<b>{time}</b>"
         ),
+        "now_after_on_until": "💡 Потім світло буде: <b>{dur}</b> (до {until})",
+        "now_rest_today": "📋 Далі сьогодні: {ranges}",
+        "now_rest_none_today": "✅ Більше відключень сьогодні не заплановано",
+        "now_checked_at": "🕒 Перевірено о {time}",
+        "btn_now_refresh": "🔄 Оновити",
+        "btn_now_today": "📅 На сьогодні",
         "now_on_clear": (
             "🟢 <b>Світло зараз є</b> (черга {q})\n"
             "✅ За опублікованим графіком відключень найближчим часом не очікується."
@@ -118,8 +125,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "now_on_kind_off": "відключення",
         "now_on_kind_maybe": "можливе відключення",
         "now_on_detail": (
-            "🟢 <b>Світло зараз є</b> (черга {q})\n"
-            "⚠️ Наступне {kind}: {day_prefix}<b>{start} – {end}</b> (через {dur})"
+            "🟢 <b>Світло зараз є</b> (черга {q})\n\n"
+            "⚠️ Наступне {kind}: {day_prefix}<b>{start} – {end}</b> (через <b>{dur}</b>)"
         ),
         "at_word": "о",
         "alert_tomorrow_published": "📢 <b>Опубліковано графік на завтра!</b>\n\n{body}",
@@ -239,9 +246,16 @@ STRINGS: dict[str, dict[str, str]] = {
         "now_off_planned": "Плановое отключение",
         "now_off_maybe": "Возможное отключение",
         "now_off_detail": (
-            "🔴 <b>Света сейчас нет</b> ({kind}, очередь {q})\n"
-            "🔌 Ожидаемое включение: {day_prefix}<b>{time}</b> (через {dur})"
+            "🔴 <b>Света сейчас нет</b> ({span}, очередь {q})\n"
+            "⏳ До включения: {day_prefix}<b>{dur}</b> ({bar} {pct}%)\n"
+            "🔌 Включение по графику: {day_prefix}<b>{time}</b>"
         ),
+        "now_after_on_until": "💡 Потом свет будет: <b>{dur}</b> (до {until})",
+        "now_rest_today": "📋 Далее сегодня: {ranges}",
+        "now_rest_none_today": "✅ Больше отключений сегодня не запланировано",
+        "now_checked_at": "🕒 Проверено в {time}",
+        "btn_now_refresh": "🔄 Обновить",
+        "btn_now_today": "📅 На сегодня",
         "now_on_clear": (
             "🟢 <b>Свет сейчас есть</b> (очередь {q})\n"
             "✅ По опубликованному графику отключений в ближайшее время не ожидается."
@@ -249,8 +263,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "now_on_kind_off": "отключение",
         "now_on_kind_maybe": "возможное отключение",
         "now_on_detail": (
-            "🟢 <b>Свет сейчас есть</b> (очередь {q})\n"
-            "⚠️ Следующее {kind}: {day_prefix}<b>{start} – {end}</b> (через {dur})"
+            "🟢 <b>Свет сейчас есть</b> (очередь {q})\n\n"
+            "⚠️ Следующее {kind}: {day_prefix}<b>{start} – {end}</b> (через <b>{dur}</b>)"
         ),
         "at_word": "в",
         "alert_tomorrow_published": "📢 <b>Опубликован график на завтра!</b>\n\n{body}",
@@ -370,9 +384,16 @@ STRINGS: dict[str, dict[str, str]] = {
         "now_off_planned": "Scheduled outage",
         "now_off_maybe": "Possible outage",
         "now_off_detail": (
-            "🔴 <b>Power is currently OFF</b> ({kind}, queue {q})\n"
-            "🔌 Expected restore: {day_prefix}<b>{time}</b> (in {dur})"
+            "🔴 <b>Power is currently OFF</b> ({span}, queue {q})\n"
+            "⏳ Until restore: {day_prefix}<b>{dur}</b> ({bar} {pct}%)\n"
+            "🔌 Scheduled restore: {day_prefix}<b>{time}</b>"
         ),
+        "now_after_on_until": "💡 Power will stay ON for: <b>{dur}</b> (until {until})",
+        "now_rest_today": "📋 Later today: {ranges}",
+        "now_rest_none_today": "✅ No more outages scheduled today",
+        "now_checked_at": "🕒 Checked at {time}",
+        "btn_now_refresh": "🔄 Refresh",
+        "btn_now_today": "📅 Today",
         "now_on_clear": (
             "🟢 <b>Power is currently ON</b> (queue {q})\n"
             "✅ No outages expected in the published schedule."
@@ -380,8 +401,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "now_on_kind_off": "outage",
         "now_on_kind_maybe": "possible outage",
         "now_on_detail": (
-            "🟢 <b>Power is currently ON</b> (queue {q})\n"
-            "⚠️ Next {kind}: {day_prefix}<b>{start} – {end}</b> (in {dur})"
+            "🟢 <b>Power is currently ON</b> (queue {q})\n\n"
+            "⚠️ Next {kind}: {day_prefix}<b>{start} – {end}</b> (in <b>{dur}</b>)"
         ),
         "at_word": "at",
         "alert_tomorrow_published": "📢 <b>Tomorrow's schedule published!</b>\n\n{body}",

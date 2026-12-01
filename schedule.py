@@ -229,7 +229,11 @@ def _format_update_time(data: dict[str, Any], day_ts: str) -> str | None:
 
 def _format_interval_range(start: datetime, end: datetime, local_day: datetime) -> str:
     start_s = start.strftime("%H:%M")
-    end_s = "24:00" if end.hour == 0 and end.date() > local_day.date() else end.strftime("%H:%M")
+    end_s = (
+        "24:00"
+        if end.hour == 0 and end.minute == 0 and end.date() > local_day.date()
+        else end.strftime("%H:%M")
+    )
     return f"{start_s} – {end_s}"
 
 
@@ -354,14 +358,67 @@ def format_day_schedule(
     return "\n".join(lines)
 
 
+def _progress_bar(elapsed_sec: float, total_sec: float, width: int = 10) -> tuple[str, int]:
+    """Return (unicode_bar, percent_int) for current interval progress."""
+    if total_sec <= 0:
+        return ("░" * width, 0)
+    ratio = max(0.0, min(1.0, elapsed_sec / total_sec))
+    pct = min(99, max(0, int(round(ratio * 100))))
+    filled = min(width, max(0, int(round(ratio * width))))
+    return ("▓" * filled + "░" * (width - filled), pct)
+
+
+def _true_interval_start(data: dict[str, Any], queue: str, cur_start: datetime, is_off: bool) -> datetime:
+    """Walk back into yesterday if current interval starts right at 00:00."""
+    if cur_start.hour != 0 or cur_start.minute != 0:
+        return cur_start
+    prev_day_ts = day_timestamp_for(cur_start - timedelta(days=1))
+    prev_slots = extract_day_slots(data, prev_day_ts, queue)
+    if not prev_slots:
+        return cur_start
+    prev_intervals = merge_slots(prev_slots, collapse_outage_types=True)
+    if not prev_intervals:
+        return cur_start
+    last_prev = prev_intervals[-1]
+    prev_is_off = last_prev.state in ("off", "maybe")
+    if prev_is_off == is_off and last_prev.end == cur_start:
+        return last_prev.start
+    return cur_start
+
+
+def _remaining_today_outages_line(
+    intervals: list[Interval],
+    after_dt: datetime,
+    local_day: datetime,
+    lang: str,
+) -> str:
+    """Format remaining outages on local_day starting at or after after_dt."""
+    day_end = local_day + timedelta(days=1)
+    # Merge adjacent off/maybe slots so ranges look clean
+    collapsed = merge_slots(
+        [Slot(start=iv.start, end=iv.end, state=iv.state) for iv in intervals],
+        collapse_outage_types=True,
+    )
+    later = [
+        iv
+        for iv in collapsed
+        if iv.state == "off" and iv.start >= after_dt and iv.start < day_end
+    ]
+    if not later:
+        return t(lang, "now_rest_none_today")
+    ranges = ", ".join(f"<b>{_format_interval_range(iv.start, min(iv.end, day_end), local_day)}</b>" for iv in later)
+    return t(lang, "now_rest_today", ranges=ranges)
+
+
 def format_now_status(
     data: dict[str, Any],
     now: datetime,
     queue: str,
     lang: str = DEFAULT_LANG,
 ) -> str:
-    """Format current power status and time until next transition."""
+    """Format current power status, progress, next window, and rest-of-day summary."""
     local_now = now.astimezone(KYIV_TZ)
+    local_day = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
     q_label = format_queue(queue)
     intervals = collect_timeline_intervals(data, queue, local_now, days_ahead=2, collapse_outage_types=False)
     if not intervals:
@@ -379,34 +436,76 @@ def format_now_status(
     cur = intervals[current_idx]
     is_off = cur.state in ("off", "maybe")
     at_word = t(lang, "at_word")
+    checked_line = t(lang, "now_checked_at", time=local_now.strftime("%H:%M"))
 
     if is_off:
+        off_start = _true_interval_start(data, queue, cur.start, is_off=True)
         restore_dt = cur.end
+        found_restore = False
         for nxt in intervals[current_idx + 1 :]:
             if nxt.state == "on":
                 restore_dt = nxt.start
+                found_restore = True
                 break
             restore_dt = nxt.end
-        else:
+        if not found_restore:
             end_label = restore_dt.strftime("%d.%m %H:%M")
-            return t(lang, "now_off_unknown_end", q=q_label, end=end_label)
+            return t(lang, "now_off_unknown_end", q=q_label, end=end_label) + f"\n{checked_line}"
 
         remaining_min = max(1, int((restore_dt - local_now).total_seconds() // 60))
         day_prefix = "" if restore_dt.date() == local_now.date() else f"{restore_dt.strftime('%d.%m')} {at_word} "
-        kind = t(lang, "now_off_planned") if cur.state == "off" else t(lang, "now_off_maybe")
-        return t(
-            lang,
-            "now_off_detail",
-            kind=kind,
-            q=q_label,
-            day_prefix=day_prefix,
-            time=restore_dt.strftime("%H:%M"),
-            dur=format_duration(remaining_min, lang),
+        end_str = (
+            "24:00"
+            if restore_dt.hour == 0 and restore_dt.minute == 0 and restore_dt.date() == local_day.date() + timedelta(days=1)
+            else restore_dt.strftime("%H:%M")
         )
+        span = f"{off_start.strftime('%H:%M')} – {end_str}"
+        bar, pct = _progress_bar(
+            (local_now - off_start).total_seconds(),
+            (restore_dt - off_start).total_seconds(),
+        )
+        lines = [
+            t(
+                lang,
+                "now_off_detail",
+                span=span,
+                q=q_label,
+                day_prefix=day_prefix,
+                time=restore_dt.strftime("%H:%M"),
+                dur=format_duration(remaining_min, lang),
+                bar=bar,
+                pct=pct,
+            ),
+            "",
+        ]
+
+        next_after_restore = next(
+            (iv for iv in intervals[current_idx + 1 :] if iv.start >= restore_dt and iv.state in ("off", "maybe")),
+            None,
+        )
+        if next_after_restore is not None:
+            on_dur_min = max(1, int((next_after_restore.start - restore_dt).total_seconds() // 60))
+            until_prefix = (
+                ""
+                if next_after_restore.start.date() == local_now.date()
+                else f"{next_after_restore.start.strftime('%d.%m')} {at_word} "
+            )
+            lines.append(
+                t(
+                    lang,
+                    "now_after_on_until",
+                    dur=format_duration(on_dur_min, lang),
+                    until=f"{until_prefix}{next_after_restore.start.strftime('%H:%M')}",
+                )
+            )
+
+        lines.append(_remaining_today_outages_line(intervals, restore_dt, local_day, lang))
+        lines.append(checked_line)
+        return "\n".join(lines)
 
     next_outage = next((iv for iv in intervals[current_idx + 1 :] if iv.state in ("off", "maybe")), None)
     if not next_outage:
-        return t(lang, "now_on_clear", q=q_label)
+        return t(lang, "now_on_clear", q=q_label) + f"\n{checked_line}"
 
     until_min = max(1, int((next_outage.start - local_now).total_seconds() // 60))
     day_prefix = "" if next_outage.start.date() == local_now.date() else f"{next_outage.start.strftime('%d.%m')} {at_word} "
@@ -417,15 +516,25 @@ def format_now_status(
             end_dt = nxt.end
         else:
             break
-    end_s = end_dt.strftime("%H:%M")
-    kind = t(lang, "now_on_kind_off") if next_outage.state == "off" else t(lang, "now_on_kind_maybe")
-    return t(
-        lang,
-        "now_on_detail",
-        q=q_label,
-        kind=kind,
-        day_prefix=day_prefix,
-        start=next_outage.start.strftime("%H:%M"),
-        end=end_s,
-        dur=format_duration(until_min, lang),
+    end_s = (
+        "24:00"
+        if end_dt.hour == 0 and end_dt.minute == 0 and end_dt.date() == next_outage.start.date() + timedelta(days=1)
+        else end_dt.strftime("%H:%M")
     )
+    kind = t(lang, "now_on_kind_off") if next_outage.state == "off" else t(lang, "now_on_kind_maybe")
+
+    lines = [
+        t(
+            lang,
+            "now_on_detail",
+            q=q_label,
+            kind=kind,
+            day_prefix=day_prefix,
+            start=next_outage.start.strftime("%H:%M"),
+            end=end_s,
+            dur=format_duration(until_min, lang),
+        ),
+        _remaining_today_outages_line(intervals, end_dt, local_day, lang),
+        checked_line,
+    ]
+    return "\n".join(lines)

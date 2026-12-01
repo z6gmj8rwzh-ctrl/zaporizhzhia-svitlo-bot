@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update
 from telegram.constants import ParseMode
-from telegram.error import Forbidden, TelegramError
+from telegram.error import BadRequest, Forbidden, TelegramError
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -81,6 +81,17 @@ def build_queue_keyboard(lang: str = DEFAULT_LANG) -> InlineKeyboardMarkup:
         rows.append(row)
     rows.append([InlineKeyboardButton(t(lang, "queue_lookup_btn"), url=ZOE_OUTAGE_URL)])
     return InlineKeyboardMarkup(rows)
+
+
+def build_now_keyboard(queue: str, lang: str = DEFAULT_LANG) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data=f"now:refresh:{queue}"),
+                InlineKeyboardButton(t(lang, "btn_now_today"), callback_data=f"now:today:{queue}"),
+            ]
+        ]
+    )
 
 
 def build_schedule_keyboard(
@@ -241,8 +252,13 @@ async def cmd_now(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not data:
         await update.message.reply_text(t(user.lang, "fetch_error"))
         return
-    msg = format_now_status(data, datetime.now(KYIV_TZ), user.queue or "", lang=user.lang)
-    await update.message.reply_text(msg, parse_mode=ParseMode.HTML, reply_markup=build_main_keyboard(user.lang))
+    queue = user.queue or ""
+    msg = format_now_status(data, datetime.now(KYIV_TZ), queue, lang=user.lang)
+    await update.message.reply_text(
+        msg,
+        parse_mode=ParseMode.HTML,
+        reply_markup=build_now_keyboard(queue, lang=user.lang),
+    )
 
 
 def _card_cache_key(
@@ -549,6 +565,39 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 reply_markup=markup,
             )
         else:
+            await query.edit_message_text(
+                msg,
+                parse_mode=ParseMode.HTML,
+                reply_markup=markup,
+            )
+        return
+
+    if action == "now":
+        subaction, _, cb_queue = payload.partition(":")
+        normalized_q = normalize_queue(cb_queue)
+        if not normalized_q:
+            return
+        user = storage.ensure_user(chat_id)
+        data = await _ensure_data(fetcher)
+        if not data:
+            return
+        now_dt = datetime.now(KYIV_TZ)
+        if subaction == "refresh":
+            msg = format_now_status(data, now_dt, normalized_q, lang=user.lang)
+            try:
+                await query.edit_message_text(
+                    msg,
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=build_now_keyboard(normalized_q, lang=user.lang),
+                )
+            except BadRequest as exc:
+                if "message is not modified" not in str(exc).lower():
+                    raise
+        elif subaction == "today":
+            msg = format_day_schedule(
+                data, now_dt, normalized_q, t(user.lang, "today_title"), lang=user.lang, mode="off"
+            )
+            markup = build_schedule_keyboard(data, now_dt, normalized_q, mode="off", lang=user.lang)
             await query.edit_message_text(
                 msg,
                 parse_mode=ParseMode.HTML,
