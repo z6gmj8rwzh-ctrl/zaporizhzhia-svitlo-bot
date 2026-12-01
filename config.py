@@ -47,6 +47,7 @@ class Config:
     alert_tick_seconds: int
     channel_check_interval_seconds: int
     log_level: str
+    database_url: str = ""
 
 
 def load_config(base_dir: Path | None = None) -> Config:
@@ -67,4 +68,5 @@ def load_config(base_dir: Path | None = None) -> Config:
         alert_tick_seconds=max(5, int(os.environ.get("ALERT_TICK_SECONDS", "10"))),
         channel_check_interval_seconds=max(20, int(os.environ.get("CHANNEL_CHECK_INTERVAL_SECONDS", "30"))),
         log_level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+        database_url=(os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or "").strip(),
     )

@@ -7,6 +7,7 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from bot import build_now_keyboard
 from card_renderer import render_schedule_card_png
 from channel_monitor import (
     format_emergency_alert,
@@ -281,6 +282,23 @@ class NotifierTests(unittest.TestCase):
         self.assertTrue(self.storage.delete_place(888, p2.id))
         self.assertEqual(len(self.storage.list_places(888)), 1)
         self.assertEqual(self.storage.get_place(888, p1.id), p1)
+
+    def test_username_persistence_and_back_button(self) -> None:
+        u = self.storage.set_queue(321, "GPV1.1", username="@maksim")
+        self.assertEqual(u.username, "@maksim")
+        self.assertEqual(u.queue, "GPV1.1")
+        p_friend = self.storage.add_place(321, "друзья", "GPV4.2")
+
+        # When viewing main queue (active_place_id=None), no Back button needed
+        kb_main = build_now_keyboard("GPV1.1", lang="ru", places=[p_friend], active_place_id=None, user_queue="GPV1.1")
+        main_texts = [btn.text for row in kb_main.inline_keyboard for btn in row]
+        self.assertFalse(any("Назад" in txt for txt in main_texts))
+
+        # When viewing 'друзья (4.2)', Back button for main queue (1.1) appears
+        kb_friend = build_now_keyboard("GPV4.2", lang="ru", places=[p_friend], active_place_id=p_friend.id, user_queue="GPV1.1")
+        friend_texts = [btn.text for row in kb_friend.inline_keyboard for btn in row]
+        self.assertIn("⬅️ Назад (1.1)", friend_texts)
+        self.assertIn("✅ друзья (4.2)", friend_texts)
 
 
 class ChannelMonitorTests(unittest.TestCase):

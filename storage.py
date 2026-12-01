@@ -1,9 +1,10 @@
-"""SQLite persistence for user preferences, deduplicated alerts, and schedule snapshots."""
+"""SQL persistence (PostgreSQL via DATABASE_URL or local SQLite) for user preferences, alerts, and snapshots."""
 
 from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +24,7 @@ class UserConfig:
     paused: bool
     lang: str = DEFAULT_LANG
     show_schedule_card: bool = False
+    username: str | None = None
 
 
 @dataclass(frozen=True)
@@ -34,26 +36,163 @@ class UserPlace:
 
 
 class Storage:
-    """Thread-safe SQLite storage wrapper for the Telegram bot."""
+    """Thread-safe SQL storage wrapper supporting both PostgreSQL and SQLite."""
 
-    def __init__(self, db_path: Path) -> None:
+    def __init__(self, db_path: Path, database_url: str = "") -> None:
         self.db_path = db_path
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
-        self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute("PRAGMA synchronous=NORMAL")
+        self.database_url = (database_url or "").strip()
+        self._is_pg = self.database_url.startswith(("postgres://", "postgresql://"))
+        self._lock = threading.Lock()
+        self._pg_conn: Any = None
+        self._sqlite_conn: sqlite3.Connection | None = None
+
+        if self._is_pg:
+            self._pg_connect()
+        else:
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
+            self._sqlite_conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+            self._sqlite_conn.row_factory = sqlite3.Row
+            self._sqlite_conn.execute("PRAGMA journal_mode=WAL")
+            self._sqlite_conn.execute("PRAGMA synchronous=NORMAL")
+
         self._init_schema()
 
+    def _pg_connect(self) -> None:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        url = self.database_url
+        if url.startswith("postgres://"):
+            url = "postgresql://" + url.removeprefix("postgres://")
+        self._pg_conn = psycopg.connect(url, row_factory=dict_row, autocommit=False)
+
     def close(self) -> None:
-        self._conn.close()
+        with self._lock:
+            if self._is_pg and self._pg_conn is not None:
+                self._pg_conn.close()
+                self._pg_conn = None
+            elif self._sqlite_conn is not None:
+                self._sqlite_conn.close()
+                self._sqlite_conn = None
+
+    def _run_tx(self, fn: Any) -> Any:
+        """Execute DB callback inside a transaction, auto-reconnecting Postgres if needed."""
+        with self._lock:
+            if not self._is_pg:
+                assert self._sqlite_conn is not None
+                with self._sqlite_conn:
+                    return fn(self._sqlite_conn)
+
+            import psycopg
+
+            for attempt in range(2):
+                try:
+                    if self._pg_conn is None or self._pg_conn.closed:
+                        self._pg_connect()
+                    res = fn(self._pg_conn)
+                    self._pg_conn.commit()
+                    return res
+                except (psycopg.OperationalError, psycopg.InterfaceError):
+                    if self._pg_conn is not None:
+                        try:
+                            self._pg_conn.close()
+                        except Exception:
+                            pass
+                        self._pg_conn = None
+                    if attempt == 1:
+                        raise
+
+    def _q(self, sql: str) -> str:
+        """Convert SQLite '?' placeholders to PostgreSQL '%s' when using Postgres."""
+        return sql.replace("?", "%s") if self._is_pg else sql
+
+    def _fetchone(self, sql: str, params: tuple[Any, ...] = ()) -> Any:
+        q = self._q(sql)
+        return self._run_tx(lambda conn: conn.execute(q, params).fetchone())
+
+    def _fetchall(self, sql: str, params: tuple[Any, ...] = ()) -> list[Any]:
+        q = self._q(sql)
+        return self._run_tx(lambda conn: conn.execute(q, params).fetchall())
+
+    def _execute(self, sql: str, params: tuple[Any, ...] = ()) -> int:
+        q = self._q(sql)
+
+        def _op(conn: Any) -> int:
+            cur = conn.execute(q, params)
+            return int(cur.rowcount or 0)
+
+        return self._run_tx(_op)
 
     def _init_schema(self) -> None:
-        with self._conn:
-            self._conn.executescript(
+        if self._is_pg:
+            ddl_statements = (
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    chat_id BIGINT PRIMARY KEY,
+                    username TEXT,
+                    queue TEXT,
+                    lead_minutes INTEGER NOT NULL DEFAULT 15,
+                    notify_on_restore INTEGER NOT NULL DEFAULT 1,
+                    notify_on_change INTEGER NOT NULL DEFAULT 1,
+                    notify_on_emergency INTEGER NOT NULL DEFAULT 1,
+                    paused INTEGER NOT NULL DEFAULT 0,
+                    lang TEXT NOT NULL DEFAULT 'uk',
+                    show_schedule_card INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """,
+                """
+                CREATE TABLE IF NOT EXISTS sent_notifications (
+                    chat_id BIGINT NOT NULL,
+                    event_key TEXT NOT NULL,
+                    created_ts BIGINT NOT NULL,
+                    PRIMARY KEY (chat_id, event_key)
+                )
+                """,
+                """
+                CREATE TABLE IF NOT EXISTS schedule_snapshots (
+                    chat_id BIGINT NOT NULL,
+                    day_ts TEXT NOT NULL,
+                    queue TEXT NOT NULL,
+                    signature TEXT NOT NULL,
+                    hours_json TEXT,
+                    PRIMARY KEY (chat_id, day_ts)
+                )
+                """,
+                """
+                CREATE TABLE IF NOT EXISTS channel_watermarks (
+                    channel TEXT PRIMARY KEY,
+                    last_post_id BIGINT NOT NULL
+                )
+                """,
+                """
+                CREATE TABLE IF NOT EXISTS user_places (
+                    id SERIAL PRIMARY KEY,
+                    chat_id BIGINT NOT NULL,
+                    name TEXT NOT NULL,
+                    queue TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+                """,
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS show_schedule_card INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE schedule_snapshots ADD COLUMN IF NOT EXISTS hours_json TEXT",
+            )
+
+            def _pg_init(conn: Any) -> None:
+                for stmt in ddl_statements:
+                    conn.execute(stmt)
+
+            self._run_tx(_pg_init)
+            return
+
+        def _sqlite_init(conn: sqlite3.Connection) -> None:
+            conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS users (
                     chat_id INTEGER PRIMARY KEY,
+                    username TEXT,
                     queue TEXT,
                     lead_minutes INTEGER NOT NULL DEFAULT 15,
                     notify_on_restore INTEGER NOT NULL DEFAULT 1,
@@ -96,36 +235,31 @@ class Storage:
                 );
                 """
             )
-            cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(users)").fetchall()}
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "username" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN username TEXT")
             if "notify_on_emergency" not in cols:
-                self._conn.execute(
-                    "ALTER TABLE users ADD COLUMN notify_on_emergency INTEGER NOT NULL DEFAULT 1"
-                )
+                conn.execute("ALTER TABLE users ADD COLUMN notify_on_emergency INTEGER NOT NULL DEFAULT 1")
             if "lang" not in cols:
-                self._conn.execute(
-                    "ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT 'uk'"
-                )
+                conn.execute("ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT 'uk'")
             if "show_schedule_card" not in cols:
-                self._conn.execute(
-                    "ALTER TABLE users ADD COLUMN show_schedule_card INTEGER NOT NULL DEFAULT 0"
-                )
-            snap_cols = {
-                r["name"] for r in self._conn.execute("PRAGMA table_info(schedule_snapshots)").fetchall()
-            }
+                conn.execute("ALTER TABLE users ADD COLUMN show_schedule_card INTEGER NOT NULL DEFAULT 0")
+            snap_cols = {r["name"] for r in conn.execute("PRAGMA table_info(schedule_snapshots)").fetchall()}
             if "hours_json" not in snap_cols:
-                self._conn.execute(
-                    "ALTER TABLE schedule_snapshots ADD COLUMN hours_json TEXT"
-                )
+                conn.execute("ALTER TABLE schedule_snapshots ADD COLUMN hours_json TEXT")
+
+        self._run_tx(_sqlite_init)
 
     @staticmethod
     def _now_iso() -> str:
         return datetime.now(timezone.utc).isoformat()
 
     @staticmethod
-    def _row_to_user(row: sqlite3.Row) -> UserConfig:
+    def _row_to_user(row: Any) -> UserConfig:
         keys = row.keys()
         lang_val = row["lang"] if "lang" in keys else DEFAULT_LANG
         card_val = bool(row["show_schedule_card"]) if "show_schedule_card" in keys else False
+        username_val = row["username"] if "username" in keys else None
         return UserConfig(
             chat_id=int(row["chat_id"]),
             queue=row["queue"],
@@ -136,62 +270,74 @@ class Storage:
             paused=bool(row["paused"]),
             lang=normalize_lang(lang_val),
             show_schedule_card=card_val,
+            username=username_val,
         )
 
-    def ensure_user(self, chat_id: int) -> UserConfig:
+    def ensure_user(self, chat_id: int, username: str | None = None) -> UserConfig:
         existing = self.get_user(chat_id)
         if existing is not None:
+            if username and existing.username != username:
+                self._execute(
+                    "UPDATE users SET username = ?, updated_at = ? WHERE chat_id = ?",
+                    (username, self._now_iso(), chat_id),
+                )
+                updated = self.get_user(chat_id)
+                assert updated is not None
+                return updated
             return existing
         now = self._now_iso()
-        with self._conn:
-            self._conn.execute(
-                """
-                INSERT INTO users (chat_id, queue, lead_minutes, notify_on_restore, notify_on_change, notify_on_emergency, paused, lang, created_at, updated_at)
-                VALUES (?, NULL, 15, 1, 1, 1, 0, ?, ?, ?)
-                """,
-                (chat_id, DEFAULT_LANG, now, now),
-            )
+        self._execute(
+            """
+            INSERT INTO users (chat_id, username, queue, lead_minutes, notify_on_restore, notify_on_change, notify_on_emergency, paused, lang, created_at, updated_at)
+            VALUES (?, ?, NULL, 15, 1, 1, 1, 0, ?, ?, ?)
+            ON CONFLICT(chat_id) DO NOTHING
+            """,
+            (chat_id, username, DEFAULT_LANG, now, now),
+        )
         user = self.get_user(chat_id)
         assert user is not None
         return user
 
     def get_user(self, chat_id: int) -> UserConfig | None:
-        row = self._conn.execute("SELECT * FROM users WHERE chat_id = ?", (chat_id,)).fetchone()
+        row = self._fetchone("SELECT * FROM users WHERE chat_id = ?", (chat_id,))
         return self._row_to_user(row) if row else None
 
     def list_active_users(self) -> list[UserConfig]:
-        rows = self._conn.execute(
-            "SELECT * FROM users WHERE queue IS NOT NULL AND paused = 0"
-        ).fetchall()
+        rows = self._fetchall("SELECT * FROM users WHERE queue IS NOT NULL AND paused = 0")
         return [self._row_to_user(r) for r in rows]
 
     def list_emergency_users(self) -> list[UserConfig]:
-        rows = self._conn.execute(
-            "SELECT * FROM users WHERE notify_on_emergency = 1 AND paused = 0"
-        ).fetchall()
+        rows = self._fetchall("SELECT * FROM users WHERE notify_on_emergency = 1 AND paused = 0")
         return [self._row_to_user(r) for r in rows]
 
-    def set_queue(self, chat_id: int, queue: str) -> UserConfig:
-        self.ensure_user(chat_id)
-        with self._conn:
-            self._conn.execute(
-                "UPDATE users SET queue = ?, updated_at = ? WHERE chat_id = ?",
-                (queue, self._now_iso(), chat_id),
-            )
-            # Reset old schedule snapshots when user switches queue
-            self._conn.execute("DELETE FROM schedule_snapshots WHERE chat_id = ?", (chat_id,))
-            self._conn.execute("DELETE FROM sent_notifications WHERE chat_id = ?", (chat_id,))
+    def set_queue(self, chat_id: int, queue: str, username: str | None = None) -> UserConfig:
+        self.ensure_user(chat_id, username=username)
+
+        def _op(conn: Any) -> None:
+            if username is not None:
+                conn.execute(
+                    self._q("UPDATE users SET queue = ?, username = ?, updated_at = ? WHERE chat_id = ?"),
+                    (queue, username, self._now_iso(), chat_id),
+                )
+            else:
+                conn.execute(
+                    self._q("UPDATE users SET queue = ?, updated_at = ? WHERE chat_id = ?"),
+                    (queue, self._now_iso(), chat_id),
+                )
+            conn.execute(self._q("DELETE FROM schedule_snapshots WHERE chat_id = ?"), (chat_id,))
+            conn.execute(self._q("DELETE FROM sent_notifications WHERE chat_id = ?"), (chat_id,))
+
+        self._run_tx(_op)
         user = self.get_user(chat_id)
         assert user is not None
         return user
 
     def set_lead_minutes(self, chat_id: int, minutes: int) -> UserConfig:
         self.ensure_user(chat_id)
-        with self._conn:
-            self._conn.execute(
-                "UPDATE users SET lead_minutes = ?, updated_at = ? WHERE chat_id = ?",
-                (minutes, self._now_iso(), chat_id),
-            )
+        self._execute(
+            "UPDATE users SET lead_minutes = ?, updated_at = ? WHERE chat_id = ?",
+            (minutes, self._now_iso(), chat_id),
+        )
         user = self.get_user(chat_id)
         assert user is not None
         return user
@@ -199,11 +345,10 @@ class Storage:
     def set_lang(self, chat_id: int, lang: str) -> UserConfig:
         normalized = normalize_lang(lang)
         self.ensure_user(chat_id)
-        with self._conn:
-            self._conn.execute(
-                "UPDATE users SET lang = ?, updated_at = ? WHERE chat_id = ?",
-                (normalized, self._now_iso(), chat_id),
-            )
+        self._execute(
+            "UPDATE users SET lang = ?, updated_at = ? WHERE chat_id = ?",
+            (normalized, self._now_iso(), chat_id),
+        )
         user = self.get_user(chat_id)
         assert user is not None
         return user
@@ -213,48 +358,42 @@ class Storage:
             raise ValueError(f"Unsupported toggle field: {field}")
         user = self.ensure_user(chat_id)
         new_val = 0 if getattr(user, field) else 1
-        with self._conn:
-            self._conn.execute(
-                f"UPDATE users SET {field} = ?, updated_at = ? WHERE chat_id = ?",
-                (new_val, self._now_iso(), chat_id),
-            )
+        self._execute(
+            f"UPDATE users SET {field} = ?, updated_at = ? WHERE chat_id = ?",
+            (new_val, self._now_iso(), chat_id),
+        )
         updated = self.get_user(chat_id)
         assert updated is not None
         return updated
 
     def was_notified(self, chat_id: int, event_key: str) -> bool:
-        row = self._conn.execute(
+        row = self._fetchone(
             "SELECT 1 FROM sent_notifications WHERE chat_id = ? AND event_key = ?",
             (chat_id, event_key),
-        ).fetchone()
+        )
         return row is not None
 
     def mark_notified(self, chat_id: int, event_key: str, now_ts: int) -> None:
-        with self._conn:
-            self._conn.execute(
-                "INSERT OR IGNORE INTO sent_notifications (chat_id, event_key, created_ts) VALUES (?, ?, ?)",
-                (chat_id, event_key, now_ts),
-            )
+        self._execute(
+            "INSERT INTO sent_notifications (chat_id, event_key, created_ts) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+            (chat_id, event_key, now_ts),
+        )
 
     def cleanup_old_notifications(self, older_than_ts: int) -> None:
-        with self._conn:
-            self._conn.execute(
-                "DELETE FROM sent_notifications WHERE created_ts < ?",
-                (older_than_ts,),
-            )
+        self._execute("DELETE FROM sent_notifications WHERE created_ts < ?", (older_than_ts,))
 
     def get_snapshot(self, chat_id: int, day_ts: str) -> tuple[str, str] | None:
-        row = self._conn.execute(
+        row = self._fetchone(
             "SELECT queue, signature FROM schedule_snapshots WHERE chat_id = ? AND day_ts = ?",
             (chat_id, day_ts),
-        ).fetchone()
+        )
         return (row["queue"], row["signature"]) if row else None
 
     def get_snapshot_hours(self, chat_id: int, day_ts: str) -> dict[str, Any] | None:
-        row = self._conn.execute(
+        row = self._fetchone(
             "SELECT hours_json FROM schedule_snapshots WHERE chat_id = ? AND day_ts = ?",
             (chat_id, day_ts),
-        ).fetchone()
+        )
         if not row or not row["hours_json"]:
             return None
         try:
@@ -272,52 +411,50 @@ class Storage:
         hours: dict[str, Any] | None = None,
     ) -> None:
         hours_json = json.dumps(hours, sort_keys=True) if isinstance(hours, dict) else None
-        with self._conn:
-            self._conn.execute(
-                """
-                INSERT INTO schedule_snapshots (chat_id, day_ts, queue, signature, hours_json)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(chat_id, day_ts) DO UPDATE SET
-                    queue = excluded.queue,
-                    signature = excluded.signature,
-                    hours_json = excluded.hours_json
-                """,
-                (chat_id, day_ts, queue, signature, hours_json),
-            )
+        self._execute(
+            """
+            INSERT INTO schedule_snapshots (chat_id, day_ts, queue, signature, hours_json)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(chat_id, day_ts) DO UPDATE SET
+                queue = excluded.queue,
+                signature = excluded.signature,
+                hours_json = excluded.hours_json
+            """,
+            (chat_id, day_ts, queue, signature, hours_json),
+        )
 
     def get_channel_watermark(self, channel: str) -> int | None:
-        row = self._conn.execute(
+        row = self._fetchone(
             "SELECT last_post_id FROM channel_watermarks WHERE channel = ?",
             (channel,),
-        ).fetchone()
+        )
         return int(row["last_post_id"]) if row else None
 
     def set_channel_watermark(self, channel: str, last_post_id: int) -> None:
-        with self._conn:
-            self._conn.execute(
-                """
-                INSERT INTO channel_watermarks (channel, last_post_id)
-                VALUES (?, ?)
-                ON CONFLICT(channel) DO UPDATE SET last_post_id = excluded.last_post_id
-                """,
-                (channel, last_post_id),
-            )
+        self._execute(
+            """
+            INSERT INTO channel_watermarks (channel, last_post_id)
+            VALUES (?, ?)
+            ON CONFLICT(channel) DO UPDATE SET last_post_id = excluded.last_post_id
+            """,
+            (channel, last_post_id),
+        )
 
     def list_places(self, chat_id: int) -> list[UserPlace]:
-        rows = self._conn.execute(
+        rows = self._fetchall(
             "SELECT id, chat_id, name, queue FROM user_places WHERE chat_id = ? ORDER BY id ASC",
             (chat_id,),
-        ).fetchall()
+        )
         return [
             UserPlace(id=int(r["id"]), chat_id=int(r["chat_id"]), name=str(r["name"]), queue=str(r["queue"]))
             for r in rows
         ]
 
     def get_place(self, chat_id: int, place_id: int) -> UserPlace | None:
-        row = self._conn.execute(
+        row = self._fetchone(
             "SELECT id, chat_id, name, queue FROM user_places WHERE id = ? AND chat_id = ?",
             (place_id, chat_id),
-        ).fetchone()
+        )
         if not row:
             return None
         return UserPlace(id=int(row["id"]), chat_id=int(row["chat_id"]), name=str(row["name"]), queue=str(row["queue"]))
@@ -328,18 +465,25 @@ class Storage:
         if not cleaned_name:
             raise ValueError("Place name cannot be empty")
         now = self._now_iso()
-        with self._conn:
-            cur = self._conn.execute(
-                "INSERT INTO user_places (chat_id, name, queue, created_at) VALUES (?, ?, ?, ?)",
+        if self._is_pg:
+            row = self._fetchone(
+                "INSERT INTO user_places (chat_id, name, queue, created_at) VALUES (?, ?, ?, ?) RETURNING id",
                 (chat_id, cleaned_name, queue, now),
             )
-            place_id = int(cur.lastrowid)
+            place_id = int(row["id"])
+        else:
+            def _ins(conn: sqlite3.Connection) -> int:
+                cur = conn.execute(
+                    "INSERT INTO user_places (chat_id, name, queue, created_at) VALUES (?, ?, ?, ?)",
+                    (chat_id, cleaned_name, queue, now),
+                )
+                return int(cur.lastrowid)
+
+            place_id = self._run_tx(_ins)
         return UserPlace(id=place_id, chat_id=chat_id, name=cleaned_name, queue=queue)
 
     def delete_place(self, chat_id: int, place_id: int) -> bool:
-        with self._conn:
-            cur = self._conn.execute(
-                "DELETE FROM user_places WHERE id = ? AND chat_id = ?",
-                (place_id, chat_id),
-            )
-            return cur.rowcount > 0
+        return self._execute(
+            "DELETE FROM user_places WHERE id = ? AND chat_id = ?",
+            (place_id, chat_id),
+        ) > 0

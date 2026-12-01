@@ -97,21 +97,29 @@ def build_queue_keyboard(lang: str = DEFAULT_LANG) -> InlineKeyboardMarkup:
 def _place_switcher_rows(
     places: list[UserPlace],
     active_place_id: int | None,
+    user_queue: str | None,
+    lang: str,
     callback_builder: Any,
+    back_callback_builder: Any,
 ) -> list[list[InlineKeyboardButton]]:
     if not places:
         return []
-    rows: list[list[InlineKeyboardButton]] = []
-    buttons = [
-        InlineKeyboardButton(
-            f"{'✅ ' if active_place_id == p.id else '📍 '}{p.name} ({format_queue(p.queue)})",
-            callback_data=callback_builder(p),
+    buttons: list[InlineKeyboardButton] = []
+    if active_place_id is not None and user_queue and not any(p.queue == user_queue for p in places):
+        buttons.append(
+            InlineKeyboardButton(
+                t(lang, "btn_back_queue", q=format_queue(user_queue)),
+                callback_data=back_callback_builder(user_queue),
+            )
         )
-        for p in places
-    ]
-    for i in range(0, len(buttons), 2):
-        rows.append(buttons[i : i + 2])
-    return rows
+    for p in places:
+        buttons.append(
+            InlineKeyboardButton(
+                f"{'✅ ' if active_place_id == p.id else '📍 '}{p.name} ({format_queue(p.queue)})",
+                callback_data=callback_builder(p),
+            )
+        )
+    return [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
 
 
 def build_now_keyboard(
@@ -119,6 +127,7 @@ def build_now_keyboard(
     lang: str = DEFAULT_LANG,
     places: list[UserPlace] | None = None,
     active_place_id: int | None = None,
+    user_queue: str | None = None,
 ) -> InlineKeyboardMarkup:
     pid = active_place_id or 0
     rows: list[list[InlineKeyboardButton]] = [
@@ -131,7 +140,10 @@ def build_now_keyboard(
         _place_switcher_rows(
             places or [],
             active_place_id,
+            user_queue,
+            lang,
             lambda p: f"now:refresh:{p.queue}:{p.id}",
+            lambda q: f"now:refresh:{q}:0",
         )
     )
     return InlineKeyboardMarkup(rows)
@@ -145,6 +157,7 @@ def build_schedule_keyboard(
     lang: str = DEFAULT_LANG,
     places: list[UserPlace] | None = None,
     active_place_id: int | None = None,
+    user_queue: str | None = None,
 ) -> InlineKeyboardMarkup | None:
     date_iso = day_dt.astimezone(KYIV_TZ).strftime("%Y-%m-%d")
     pid = active_place_id or 0
@@ -161,7 +174,10 @@ def build_schedule_keyboard(
         _place_switcher_rows(
             places or [],
             active_place_id,
+            user_queue,
+            lang,
             lambda p: f"sched:{date_iso}:{mode}:{p.queue}:{p.id}",
+            lambda q: f"sched:{date_iso}:{mode}:{q}:0",
         )
     )
     return InlineKeyboardMarkup(rows) if rows else None
@@ -251,11 +267,20 @@ def format_settings_text(user: UserConfig) -> str:
     )
 
 
+def _tg_username(update: Update) -> str | None:
+    tg_user = update.effective_user
+    if not tg_user:
+        return None
+    if tg_user.username:
+        return f"@{tg_user.username}"
+    return (tg_user.full_name or "").strip() or None
+
+
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_chat or not update.message:
         return
     storage: Storage = context.application.bot_data["storage"]
-    user = storage.ensure_user(update.effective_chat.id)
+    user = storage.ensure_user(update.effective_chat.id, username=_tg_username(update))
     lang = user.lang
 
     text = t(lang, "start_intro")
@@ -298,7 +323,7 @@ async def cmd_queue(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if context.args:
         parsed = normalize_queue(context.args[0])
         if parsed:
-            user = storage.set_queue(update.effective_chat.id, parsed)
+            user = storage.set_queue(update.effective_chat.id, parsed, username=_tg_username(update))
             seed_user_snapshots(storage, fetcher.data, user.chat_id, parsed, datetime.now(KYIV_TZ))
             await update.message.reply_text(
                 t(user.lang, "queue_set", q=format_queue(parsed)),
@@ -317,7 +342,7 @@ async def _require_queue(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if not update.effective_chat or not update.message:
         return None
     storage: Storage = context.application.bot_data["storage"]
-    user = storage.ensure_user(update.effective_chat.id)
+    user = storage.ensure_user(update.effective_chat.id, username=_tg_username(update))
     if not user.queue:
         await update.message.reply_text(
             t(user.lang, "need_queue"),
@@ -372,6 +397,7 @@ async def cmd_now(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             lang=user.lang,
             places=places,
             active_place_id=matched.id if matched else None,
+            user_queue=user.queue,
         ),
     )
 
@@ -521,6 +547,7 @@ async def _reply_day_schedule(
         lang=user.lang,
         places=places,
         active_place_id=matched.id if matched else None,
+        user_queue=user.queue,
     )
     if user.show_schedule_card and len(msg) <= 1024:
         key = _card_cache_key(data, target_dt, queue, full_title, user.lang)
@@ -679,7 +706,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         normalized = normalize_queue(payload)
         if not normalized:
             return
-        user = storage.set_queue(chat_id, normalized)
+        user = storage.set_queue(chat_id, normalized, username=_tg_username(update))
         data = await _ensure_data(fetcher)
         seed_user_snapshots(storage, data, chat_id, normalized, datetime.now(KYIV_TZ))
         extra = ""
@@ -782,6 +809,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             lang=user.lang,
             places=places,
             active_place_id=matched.id if matched else None,
+            user_queue=user.queue,
         )
         if getattr(query.message, "photo", None) and len(msg) <= 1024:
             if place_id:
@@ -852,6 +880,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                         lang=user.lang,
                         places=places,
                         active_place_id=matched.id if matched else None,
+                        user_queue=user.queue,
                     ),
                 )
             except BadRequest as exc:
@@ -871,6 +900,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 lang=user.lang,
                 places=places,
                 active_place_id=matched.id if matched else None,
+                user_queue=user.queue,
             )
             await query.edit_message_text(
                 msg,
@@ -940,6 +970,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                         lang=user.lang,
                         places=places,
                         active_place_id=place.id,
+                        user_queue=user.queue,
                     ),
                 )
             return
@@ -1219,7 +1250,8 @@ async def post_shutdown(app: Application) -> None:
 
 
 def build_application(config: Config) -> Application:
-    storage = Storage(config.db_path)
+    storage = Storage(config.db_path, database_url=config.database_url)
+    logger.info("Storage backend: %s", "PostgreSQL" if config.database_url else f"SQLite ({config.db_path})")
     fetcher = ScheduleFetcher(config.primary_url, config.fallback_url, config.cache_path)
     channel_monitor = ChannelMonitor()
 
