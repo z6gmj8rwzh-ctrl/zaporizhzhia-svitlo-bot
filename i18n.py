@@ -39,6 +39,8 @@ STRINGS: dict[str, dict[str, str]] = {
             "/now — статус світла прямо зараз\n"
             "/today — графік відключень на сьогодні\n"
             "/tomorrow — графік відключень на завтра\n"
+            "/all — стан усіх 12 черг Запоріжжя зараз\n"
+            "/places — мої адреси (Дім, Друзі, Дівчина…)\n"
             "/incidents — останні термінові повідомлення про перебої\n"
             "/queue — обрати або змінити чергу (1.1 – 6.2)\n"
             "/settings — час попередження, мова та інші опції\n\n"
@@ -65,6 +67,29 @@ STRINGS: dict[str, dict[str, str]] = {
         "toggle_card_on": "🖼 Картка-графік: УВІМК",
         "toggle_card_off": "🖼 Картка-графік: ВИМК",
         "btn_change_queue": "🔀 Змінити чергу",
+        "btn_places": "📍 Мої місця (Дім, Друзі…)",
+        "all_header": "⚡ <b>Усі черги Запоріжжя зараз ({time})</b>",
+        "all_section_on": "🟢 <b>Світло є ({count}):</b>",
+        "all_section_off": "🔴 <b>Світла немає ({count}):</b>",
+        "all_until": "до {day_prefix}<b>{time}</b> (ще {dur})",
+        "all_off_min_until": "мінімум до <b>{time}</b>",
+        "all_on_clear": "без відключень за графіком",
+        "all_no_data": "немає даних",
+        "places_header": "📍 <b>Мої збережені місця:</b>\n",
+        "places_empty": (
+            "📍 <b>Мої місця</b>\n\n"
+            "У вас поки немає збережених місць.\n"
+            "Можна додати будь-які назви — наприклад: <i>Дім</i>, <i>Дівчина</i>, <i>Друзі</i>, <i>Робота</i> — "
+            "щоб бачити стан світла по кожному з них в один клік."
+        ),
+        "places_hint": "Натисніть на місце нижче, щоб відкрити деталі, або додайте нове:",
+        "btn_add_place": "➕ Додати місце",
+        "btn_cancel": "✖️ Скасувати",
+        "btn_back_settings": "⬅️ Назад у налаштування",
+        "place_ask_name": "✏️ Напишіть назву місця (наприклад: <b>Дім</b>, <b>Дівчина</b>, <b>Друзі</b>):",
+        "place_pick_queue": "Оберіть чергу для «<b>{name}</b>»:",
+        "place_limit_reached": "⚠️ Можна зберегти максимум 8 місць. Видаліть зайве, щоб додати нове.",
+        "place_added": "✅ Місце «<b>{name}</b>» (черга <b>{q}</b>) збережено!",
         "card_queue_badge": "Черга {q}",
         "card_subtitle": "АТ «Запоріжжяобленерго»  •  Графік погодинних відключень",
         "card_legend_on": "Світло є",
@@ -177,6 +202,8 @@ STRINGS: dict[str, dict[str, str]] = {
             "/now — статус света прямо сейчас\n"
             "/today — график отключений на сегодня\n"
             "/tomorrow — график отключений на завтра\n"
+            "/all — статус всех 12 очередей Запорожья сейчас\n"
+            "/places — мои места (Дом, Друзья, Девушка…)\n"
             "/incidents — последние срочные сообщения о перебоях\n"
             "/queue — выбрать или сменить очередь (1.1 – 6.2)\n"
             "/settings — время предупреждения, язык и другие опции\n\n"
@@ -203,6 +230,29 @@ STRINGS: dict[str, dict[str, str]] = {
         "toggle_card_on": "🖼 Карточка-график: ВКЛ",
         "toggle_card_off": "🖼 Карточка-график: ВЫКЛ",
         "btn_change_queue": "🔀 Сменить очередь",
+        "btn_places": "📍 Мои места (Дом, Друзья…)",
+        "all_header": "⚡ <b>Все очереди Запорожья сейчас ({time})</b>",
+        "all_section_on": "🟢 <b>Свет есть ({count}):</b>",
+        "all_section_off": "🔴 <b>Света нет ({count}):</b>",
+        "all_until": "до {day_prefix}<b>{time}</b> (ещё {dur})",
+        "all_off_min_until": "минимум до <b>{time}</b>",
+        "all_on_clear": "без отключений по графику",
+        "all_no_data": "нет данных",
+        "places_header": "📍 <b>Мои сохранённые места:</b>\n",
+        "places_empty": (
+            "📍 <b>Мои места</b>\n\n"
+            "У вас пока нет сохранённых мест.\n"
+            "Можно добавить любые названия — например: <i>Дом</i>, <i>Девушка</i>, <i>Друзья</i>, <i>Работа</i> — "
+            "чтобы смотреть статус по каждому в один клик."
+        ),
+        "places_hint": "Нажмите на место ниже для деталей или добавьте новое:",
+        "btn_add_place": "➕ Добавить место",
+        "btn_cancel": "✖️ Отмена",
+        "btn_back_settings": "⬅️ Назад в настройки",
+        "place_ask_name": "✏️ Напишите название места (например: <b>Дом</b>, <b>Девушка</b>, <b>Друзья</b>):",
+        "place_pick_queue": "Выберите очередь для «<b>{name}</b>»:",
+        "place_limit_reached": "⚠️ Можно сохранить максимум 8 мест. Удалите лишнее, чтобы добавить новое.",
+        "place_added": "✅ Место «<b>{name}</b>» (очередь <b>{q}</b>) сохранено!",
         "card_queue_badge": "Очередь {q}",
         "card_subtitle": "ПАО «Запоріжжяобленерго»  •  График почасовых отключений",
         "card_legend_on": "Свет есть",
@@ -315,6 +365,8 @@ STRINGS: dict[str, dict[str, str]] = {
             "/now — current power status\n"
             "/today — today's outage schedule\n"
             "/tomorrow — tomorrow's outage schedule\n"
+            "/all — all 12 Zaporizhzhia queues status now\n"
+            "/places — saved places (Home, Friends…)\n"
             "/incidents — recent urgent outage reports\n"
             "/queue — choose or change queue (1.1 – 6.2)\n"
             "/settings — warning lead time, language & options\n\n"
@@ -341,6 +393,29 @@ STRINGS: dict[str, dict[str, str]] = {
         "toggle_card_on": "🖼 Schedule card image: ON",
         "toggle_card_off": "🖼 Schedule card image: OFF",
         "btn_change_queue": "🔀 Change queue",
+        "btn_places": "📍 My places (Home, Friends…)",
+        "all_header": "⚡ <b>All Zaporizhzhia queues right now ({time})</b>",
+        "all_section_on": "🟢 <b>Power ON ({count}):</b>",
+        "all_section_off": "🔴 <b>Power OFF ({count}):</b>",
+        "all_until": "until {day_prefix}<b>{time}</b> ({dur} left)",
+        "all_off_min_until": "at least until <b>{time}</b>",
+        "all_on_clear": "no outages scheduled",
+        "all_no_data": "no data",
+        "places_header": "📍 <b>My saved places:</b>\n",
+        "places_empty": (
+            "📍 <b>My Places</b>\n\n"
+            "You have no saved places yet.\n"
+            "Add any custom labels — e.g. <i>Home</i>, <i>Girlfriend</i>, <i>Friends</i>, <i>Work</i> — "
+            "to check power status for each in one tap."
+        ),
+        "places_hint": "Tap a place below for details, or add a new one:",
+        "btn_add_place": "➕ Add place",
+        "btn_cancel": "✖️ Cancel",
+        "btn_back_settings": "⬅️ Back to settings",
+        "place_ask_name": "✏️ Send a custom name for this place (e.g. <b>Home</b>, <b>Friends</b>, <b>Work</b>):",
+        "place_pick_queue": "Select outage queue for «<b>{name}</b>»:",
+        "place_limit_reached": "⚠️ Maximum 8 saved places allowed. Remove one to add another.",
+        "place_added": "✅ Saved «<b>{name}</b>» (queue <b>{q}</b>)!",
         "card_queue_badge": "Queue {q}",
         "card_subtitle": "Zaporizhzhiaoblenergo  •  Hourly Outage Schedule",
         "card_legend_on": "Power ON",

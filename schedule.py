@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -415,14 +416,16 @@ def format_now_status(
     now: datetime,
     queue: str,
     lang: str = DEFAULT_LANG,
+    place_name: str | None = None,
 ) -> str:
     """Format current power status, progress, next window, and rest-of-day summary."""
+    place_prefix = f"📍 <b>{html.escape(place_name)}</b>\n" if place_name else ""
     local_now = now.astimezone(KYIV_TZ)
     local_day = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
     q_label = format_queue(queue)
     intervals = collect_timeline_intervals(data, queue, local_now, days_ahead=2, collapse_outage_types=False)
     if not intervals:
-        return t(lang, "now_no_data", time=local_now.strftime("%H:%M"), q=q_label)
+        return place_prefix + t(lang, "now_no_data", time=local_now.strftime("%H:%M"), q=q_label)
 
     current_idx: int | None = None
     for idx, iv in enumerate(intervals):
@@ -431,7 +434,7 @@ def format_now_status(
             break
 
     if current_idx is None:
-        return t(lang, "now_no_interval", time=local_now.strftime("%H:%M"), q=q_label)
+        return place_prefix + t(lang, "now_no_interval", time=local_now.strftime("%H:%M"), q=q_label)
 
     cur = intervals[current_idx]
     is_off = cur.state in ("off", "maybe")
@@ -450,7 +453,7 @@ def format_now_status(
             restore_dt = nxt.end
         if not found_restore:
             end_label = restore_dt.strftime("%d.%m %H:%M")
-            return t(lang, "now_off_unknown_end", q=q_label, end=end_label) + f"\n{checked_line}"
+            return place_prefix + t(lang, "now_off_unknown_end", q=q_label, end=end_label) + f"\n{checked_line}"
 
         remaining_min = max(1, int((restore_dt - local_now).total_seconds() // 60))
         day_prefix = "" if restore_dt.date() == local_now.date() else f"{restore_dt.strftime('%d.%m')} {at_word} "
@@ -501,11 +504,11 @@ def format_now_status(
 
         lines.append(_remaining_today_outages_line(intervals, restore_dt, local_day, lang))
         lines.append(checked_line)
-        return "\n".join(lines)
+        return place_prefix + "\n".join(lines)
 
     next_outage = next((iv for iv in intervals[current_idx + 1 :] if iv.state in ("off", "maybe")), None)
     if not next_outage:
-        return t(lang, "now_on_clear", q=q_label) + f"\n{checked_line}"
+        return place_prefix + t(lang, "now_on_clear", q=q_label) + f"\n{checked_line}"
 
     until_min = max(1, int((next_outage.start - local_now).total_seconds() // 60))
     day_prefix = "" if next_outage.start.date() == local_now.date() else f"{next_outage.start.strftime('%d.%m')} {at_word} "
@@ -537,4 +540,137 @@ def format_now_status(
         _remaining_today_outages_line(intervals, end_dt, local_day, lang),
         checked_line,
     ]
+    return place_prefix + "\n".join(lines)
+
+
+def _queue_current_summary(
+    data: dict[str, Any],
+    local_now: datetime,
+    queue: str,
+    lang: str,
+) -> tuple[bool | None, str]:
+    """Return (is_off_or_None, compact_status_summary) for a single queue at local_now."""
+    intervals = collect_timeline_intervals(data, queue, local_now, days_ahead=2, collapse_outage_types=True)
+    if not intervals:
+        return None, t(lang, "all_no_data")
+
+    current_idx: int | None = None
+    for idx, iv in enumerate(intervals):
+        if iv.start <= local_now < iv.end:
+            current_idx = idx
+            break
+    if current_idx is None:
+        return None, t(lang, "all_no_data")
+
+    cur = intervals[current_idx]
+    at_word = t(lang, "at_word")
+    if cur.state in ("off", "maybe"):
+        restore_dt = cur.end
+        found_restore = False
+        for nxt in intervals[current_idx + 1 :]:
+            if nxt.state == "on":
+                restore_dt = nxt.start
+                found_restore = True
+                break
+            restore_dt = nxt.end
+        if not found_restore:
+            return True, t(lang, "all_off_min_until", time=restore_dt.strftime("%d.%m %H:%M"))
+        rem_min = max(1, int((restore_dt - local_now).total_seconds() // 60))
+        day_prefix = "" if restore_dt.date() == local_now.date() else f"{restore_dt.strftime('%d.%m')} {at_word} "
+        return True, t(
+            lang,
+            "all_until",
+            day_prefix=day_prefix,
+            time=restore_dt.strftime("%H:%M"),
+            dur=format_duration(rem_min, lang),
+        )
+
+    next_off = next((iv for iv in intervals[current_idx + 1 :] if iv.state in ("off", "maybe")), None)
+    if not next_off:
+        return False, t(lang, "all_on_clear")
+    until_min = max(1, int((next_off.start - local_now).total_seconds() // 60))
+    day_prefix = "" if next_off.start.date() == local_now.date() else f"{next_off.start.strftime('%d.%m')} {at_word} "
+    return False, t(
+        lang,
+        "all_until",
+        day_prefix=day_prefix,
+        time=next_off.start.strftime("%H:%M"),
+        dur=format_duration(until_min, lang),
+    )
+
+
+def format_all_queues_status(
+    data: dict[str, Any],
+    now: datetime,
+    user_queue: str | None = None,
+    places: list[Any] | None = None,
+    lang: str = DEFAULT_LANG,
+) -> str:
+    """Format a compact live overview across all 12 Zaporizhzhia queues."""
+    local_now = now.astimezone(KYIV_TZ)
+    labels_by_q: dict[str, list[str]] = {}
+    for p in places or []:
+        labels_by_q.setdefault(p.queue, []).append(html.escape(p.name))
+
+    on_lines: list[str] = []
+    off_lines: list[str] = []
+    unknown_lines: list[str] = []
+
+    for q in QUEUES:
+        is_off, summary = _queue_current_summary(data, local_now, q, lang)
+        q_lbl = format_queue(q)
+        tags: list[str] = []
+        if q in labels_by_q:
+            tags.extend(labels_by_q[q])
+        elif user_queue == q:
+            tags.append("★")
+        tag_str = f" <i>({', '.join(tags)})</i>" if tags else ""
+        line = f"• <b>{q_lbl}</b>{tag_str} — {summary}"
+        if is_off is False:
+            on_lines.append(line)
+        elif is_off is True:
+            off_lines.append(line)
+        else:
+            unknown_lines.append(line)
+
+    parts = [t(lang, "all_header", time=local_now.strftime("%H:%M"))]
+    if on_lines:
+        parts.append("")
+        parts.append(t(lang, "all_section_on", count=len(on_lines)))
+        parts.extend(on_lines)
+    if off_lines:
+        parts.append("")
+        parts.append(t(lang, "all_section_off", count=len(off_lines)))
+        parts.extend(off_lines)
+    if unknown_lines:
+        parts.append("")
+        parts.extend(unknown_lines)
+    return "\n".join(parts)
+
+
+def format_places_overview(
+    data: dict[str, Any] | None,
+    now: datetime,
+    places: list[Any],
+    user_queue: str | None = None,
+    lang: str = DEFAULT_LANG,
+) -> str:
+    """Format saved custom places with their live power status."""
+    local_now = now.astimezone(KYIV_TZ)
+    if not places:
+        return t(lang, "places_empty")
+
+    lines = [t(lang, "places_header")]
+    for p in places:
+        q_lbl = format_queue(p.queue)
+        name_safe = html.escape(p.name)
+        star = " ⭐" if user_queue == p.queue else ""
+        if data:
+            is_off, summary = _queue_current_summary(data, local_now, p.queue, lang)
+            icon = "🔴" if is_off is True else ("🟢" if is_off is False else "⚪")
+            lines.append(f"{icon} <b>{name_safe}</b> ({q_lbl}){star} — {summary}")
+        else:
+            lines.append(f"📍 <b>{name_safe}</b> ({q_lbl}){star}")
+    lines.append("")
+    lines.append(t(lang, "places_hint"))
     return "\n".join(lines)

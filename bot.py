@@ -4,10 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import html
 import logging
 from datetime import datetime, timedelta
+from typing import Any
 
-from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update
+from telegram import (
+    BotCommand,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InputMediaPhoto,
+    ReplyKeyboardMarkup,
+    Update,
+)
 from telegram.constants import ParseMode
 from telegram.error import BadRequest, Forbidden, TelegramError
 from telegram.ext import (
@@ -40,13 +49,15 @@ from schedule import (
     QUEUES,
     day_has_schedule_toggle,
     day_timestamp_for,
+    format_all_queues_status,
     format_day_schedule,
     format_now_status,
+    format_places_overview,
     format_queue,
     normalize_queue,
     schedule_signature,
 )
-from storage import Storage, UserConfig
+from storage import Storage, UserConfig, UserPlace
 
 logger = logging.getLogger(__name__)
 
@@ -83,15 +94,47 @@ def build_queue_keyboard(lang: str = DEFAULT_LANG) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
-def build_now_keyboard(queue: str, lang: str = DEFAULT_LANG) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
+def _place_switcher_rows(
+    places: list[UserPlace],
+    active_place_id: int | None,
+    callback_builder: Any,
+) -> list[list[InlineKeyboardButton]]:
+    if not places:
+        return []
+    rows: list[list[InlineKeyboardButton]] = []
+    buttons = [
+        InlineKeyboardButton(
+            f"{'✅ ' if active_place_id == p.id else '📍 '}{p.name} ({format_queue(p.queue)})",
+            callback_data=callback_builder(p),
+        )
+        for p in places
+    ]
+    for i in range(0, len(buttons), 2):
+        rows.append(buttons[i : i + 2])
+    return rows
+
+
+def build_now_keyboard(
+    queue: str,
+    lang: str = DEFAULT_LANG,
+    places: list[UserPlace] | None = None,
+    active_place_id: int | None = None,
+) -> InlineKeyboardMarkup:
+    pid = active_place_id or 0
+    rows: list[list[InlineKeyboardButton]] = [
         [
-            [
-                InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data=f"now:refresh:{queue}"),
-                InlineKeyboardButton(t(lang, "btn_now_today"), callback_data=f"now:today:{queue}"),
-            ]
+            InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data=f"now:refresh:{queue}:{pid}"),
+            InlineKeyboardButton(t(lang, "btn_now_today"), callback_data=f"now:today:{queue}:{pid}"),
         ]
+    ]
+    rows.extend(
+        _place_switcher_rows(
+            places or [],
+            active_place_id,
+            lambda p: f"now:refresh:{p.queue}:{p.id}",
+        )
     )
+    return InlineKeyboardMarkup(rows)
 
 
 def build_schedule_keyboard(
@@ -100,19 +143,65 @@ def build_schedule_keyboard(
     queue: str,
     mode: str,
     lang: str = DEFAULT_LANG,
+    places: list[UserPlace] | None = None,
+    active_place_id: int | None = None,
 ) -> InlineKeyboardMarkup | None:
-    if not day_has_schedule_toggle(data, day_dt, queue):
-        return None
     date_iso = day_dt.astimezone(KYIV_TZ).strftime("%Y-%m-%d")
-    if mode == "on":
-        label = t(lang, "btn_show_outages")
-        next_mode = "off"
-    else:
-        label = t(lang, "btn_show_light")
-        next_mode = "on"
-    return InlineKeyboardMarkup(
-        [[InlineKeyboardButton(label, callback_data=f"sched:{date_iso}:{next_mode}:{queue}")]]
+    pid = active_place_id or 0
+    rows: list[list[InlineKeyboardButton]] = []
+    if day_has_schedule_toggle(data, day_dt, queue):
+        if mode == "on":
+            label = t(lang, "btn_show_outages")
+            next_mode = "off"
+        else:
+            label = t(lang, "btn_show_light")
+            next_mode = "on"
+        rows.append([InlineKeyboardButton(label, callback_data=f"sched:{date_iso}:{next_mode}:{queue}:{pid}")])
+    rows.extend(
+        _place_switcher_rows(
+            places or [],
+            active_place_id,
+            lambda p: f"sched:{date_iso}:{mode}:{p.queue}:{p.id}",
+        )
     )
+    return InlineKeyboardMarkup(rows) if rows else None
+
+
+def build_all_keyboard(lang: str = DEFAULT_LANG) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [[InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data="all:refresh")]]
+    )
+
+
+def build_places_keyboard(places: list[UserPlace], lang: str = DEFAULT_LANG) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    for p in places:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    f"⚡ {p.name} ({format_queue(p.queue)})",
+                    callback_data=f"place:now:{p.id}",
+                ),
+                InlineKeyboardButton("🗑", callback_data=f"place:del:{p.id}"),
+            ]
+        )
+    if len(places) < 8:
+        rows.append([InlineKeyboardButton(t(lang, "btn_add_place"), callback_data="place:add")])
+    rows.append([InlineKeyboardButton(t(lang, "btn_back_settings"), callback_data="place:settings")])
+    return InlineKeyboardMarkup(rows)
+
+
+def build_place_queue_keyboard(lang: str = DEFAULT_LANG) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    for i in range(0, len(QUEUES), 4):
+        rows.append(
+            [
+                InlineKeyboardButton(t(lang, "queue_btn", q=format_queue(q)), callback_data=f"place_q:{q}")
+                for q in QUEUES[i : i + 4]
+            ]
+        )
+    rows.append([InlineKeyboardButton(t(lang, "btn_cancel"), callback_data="place:cancel")])
+    return InlineKeyboardMarkup(rows)
 
 
 def build_settings_keyboard(user: UserConfig) -> InlineKeyboardMarkup:
@@ -139,6 +228,7 @@ def build_settings_keyboard(user: UserConfig) -> InlineKeyboardMarkup:
             lead_row,
             lang_row,
             [InlineKeyboardButton(card_label, callback_data="toggle:show_schedule_card")],
+            [InlineKeyboardButton(t(lang, "btn_places"), callback_data="place:list")],
             [InlineKeyboardButton(t(lang, "btn_change_queue"), callback_data="action:choose_queue")],
         ]
     )
@@ -243,21 +333,93 @@ async def _ensure_data(fetcher: ScheduleFetcher) -> dict | None:
     return await fetcher.refresh()
 
 
+def _find_matching_place(places: list[UserPlace], queue: str, place_id: int | None = None) -> UserPlace | None:
+    if place_id:
+        for p in places:
+            if p.id == place_id:
+                return p
+    for p in places:
+        if p.queue == queue:
+            return p
+    return None
+
+
 async def cmd_now(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = await _require_queue(update, context)
     if not user or not update.message:
         return
     fetcher: ScheduleFetcher = context.application.bot_data["fetcher"]
+    storage: Storage = context.application.bot_data["storage"]
     data = await _ensure_data(fetcher)
     if not data:
         await update.message.reply_text(t(user.lang, "fetch_error"))
         return
     queue = user.queue or ""
-    msg = format_now_status(data, datetime.now(KYIV_TZ), queue, lang=user.lang)
+    places = storage.list_places(user.chat_id)
+    matched = _find_matching_place(places, queue)
+    msg = format_now_status(
+        data,
+        datetime.now(KYIV_TZ),
+        queue,
+        lang=user.lang,
+        place_name=matched.name if matched else None,
+    )
     await update.message.reply_text(
         msg,
         parse_mode=ParseMode.HTML,
-        reply_markup=build_now_keyboard(queue, lang=user.lang),
+        reply_markup=build_now_keyboard(
+            queue,
+            lang=user.lang,
+            places=places,
+            active_place_id=matched.id if matched else None,
+        ),
+    )
+
+
+async def cmd_all(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.effective_chat or not update.message:
+        return
+    storage: Storage = context.application.bot_data["storage"]
+    fetcher: ScheduleFetcher = context.application.bot_data["fetcher"]
+    user = storage.ensure_user(update.effective_chat.id)
+    data = await _ensure_data(fetcher)
+    if not data:
+        await update.message.reply_text(t(user.lang, "fetch_error"))
+        return
+    places = storage.list_places(user.chat_id)
+    msg = format_all_queues_status(
+        data,
+        datetime.now(KYIV_TZ),
+        user_queue=user.queue,
+        places=places,
+        lang=user.lang,
+    )
+    await update.message.reply_text(
+        msg,
+        parse_mode=ParseMode.HTML,
+        reply_markup=build_all_keyboard(user.lang),
+    )
+
+
+async def cmd_places(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.effective_chat or not update.message:
+        return
+    storage: Storage = context.application.bot_data["storage"]
+    fetcher: ScheduleFetcher = context.application.bot_data["fetcher"]
+    user = storage.ensure_user(update.effective_chat.id)
+    data = fetcher.data or await _ensure_data(fetcher)
+    places = storage.list_places(user.chat_id)
+    msg = format_places_overview(
+        data,
+        datetime.now(KYIV_TZ),
+        places,
+        user_queue=user.queue,
+        lang=user.lang,
+    )
+    await update.message.reply_text(
+        msg,
+        parse_mode=ParseMode.HTML,
+        reply_markup=build_places_keyboard(places, lang=user.lang),
     )
 
 
@@ -332,11 +494,23 @@ async def _reply_day_schedule(
 ) -> None:
     if not update.message:
         return
+    storage: Storage = context.application.bot_data["storage"]
     queue = user.queue or ""
-    msg = format_day_schedule(data, target_dt, queue, title, lang=user.lang)
-    markup = build_schedule_keyboard(data, target_dt, queue, mode="off", lang=user.lang)
+    places = storage.list_places(user.chat_id)
+    matched = _find_matching_place(places, queue)
+    full_title = f"{html.escape(matched.name)} · {title}" if matched else title
+    msg = format_day_schedule(data, target_dt, queue, full_title, lang=user.lang)
+    markup = build_schedule_keyboard(
+        data,
+        target_dt,
+        queue,
+        mode="off",
+        lang=user.lang,
+        places=places,
+        active_place_id=matched.id if matched else None,
+    )
     if user.show_schedule_card and len(msg) <= 1024:
-        key = _card_cache_key(data, target_dt, queue, title, user.lang)
+        key = _card_cache_key(data, target_dt, queue, full_title, user.lang)
         if key:
             card_cache: dict[tuple[str, str, str, str, str, str], str] = context.application.bot_data.setdefault(
                 "card_file_ids", {}
@@ -355,7 +529,7 @@ async def _reply_day_schedule(
                     card_cache.pop(key, None)
 
             rendered = await _get_or_render_card_bytes(
-                context.application, data, target_dt, queue, title, user.lang
+                context.application, data, target_dt, queue, full_title, user.lang
             )
             if rendered:
                 _, png_bytes = rendered
@@ -455,12 +629,30 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     query = update.callback_query
     if not query or not query.data or not query.message:
         return
-    await query.answer()
 
     storage: Storage = context.application.bot_data["storage"]
     fetcher: ScheduleFetcher = context.application.bot_data["fetcher"]
     chat_id = query.message.chat.id
     action, _, payload = query.data.partition(":")
+
+    if action == "place" and payload == "add":
+        user = storage.ensure_user(chat_id)
+        places = storage.list_places(chat_id)
+        if len(places) >= 8:
+            await query.answer(t(user.lang, "place_limit_reached"), show_alert=True)
+            return
+        await query.answer()
+        context.user_data["awaiting_place_name"] = True
+        await query.edit_message_text(
+            t(user.lang, "place_ask_name"),
+            parse_mode=ParseMode.HTML,
+            reply_markup=InlineKeyboardMarkup(
+                [[InlineKeyboardButton(t(user.lang, "btn_cancel"), callback_data="place:cancel")]]
+            ),
+        )
+        return
+
+    await query.answer()
 
     if action == "q":
         normalized = normalize_queue(payload)
@@ -534,10 +726,11 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
 
     if action == "sched":
-        parts = payload.split(":", 2)
-        if len(parts) != 3:
+        parts = payload.split(":")
+        if len(parts) < 3:
             return
-        date_iso, mode, cb_queue = parts
+        date_iso, mode, cb_queue = parts[0], parts[1], parts[2]
+        place_id = int(parts[3]) if len(parts) >= 4 and parts[3].isdigit() else 0
         normalized_q = normalize_queue(cb_queue)
         if mode not in ("on", "off") or not normalized_q:
             return
@@ -549,31 +742,68 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         data = await _ensure_data(fetcher)
         if not data:
             return
+        places = storage.list_places(chat_id)
+        matched = _find_matching_place(places, normalized_q, place_id or None)
         today_date = datetime.now(KYIV_TZ).date()
         if target_dt.date() == today_date:
-            title = t(user.lang, "today_title")
+            base_title = t(user.lang, "today_title")
         elif target_dt.date() == today_date + timedelta(days=1):
-            title = t(user.lang, "tomorrow_title")
+            base_title = t(user.lang, "tomorrow_title")
         else:
-            title = target_dt.strftime("%d.%m")
-        msg = format_day_schedule(data, target_dt, normalized_q, title, lang=user.lang, mode=mode)
-        markup = build_schedule_keyboard(data, target_dt, normalized_q, mode=mode, lang=user.lang)
+            base_title = target_dt.strftime("%d.%m")
+        full_title = f"{html.escape(matched.name)} · {base_title}" if matched else base_title
+        msg = format_day_schedule(data, target_dt, normalized_q, full_title, lang=user.lang, mode=mode)
+        markup = build_schedule_keyboard(
+            data,
+            target_dt,
+            normalized_q,
+            mode=mode,
+            lang=user.lang,
+            places=places,
+            active_place_id=matched.id if matched else None,
+        )
         if getattr(query.message, "photo", None) and len(msg) <= 1024:
-            await query.edit_message_caption(
-                caption=msg,
-                parse_mode=ParseMode.HTML,
-                reply_markup=markup,
-            )
+            if place_id:
+                rendered = await _get_or_render_card_bytes(
+                    context.application, data, target_dt, normalized_q, full_title, user.lang
+                )
+                if rendered:
+                    try:
+                        await query.edit_message_media(
+                            media=InputMediaPhoto(media=rendered[1], caption=msg, parse_mode=ParseMode.HTML),
+                            reply_markup=markup,
+                        )
+                        return
+                    except BadRequest as exc:
+                        if "message is not modified" in str(exc).lower():
+                            return
+            try:
+                await query.edit_message_caption(
+                    caption=msg,
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=markup,
+                )
+            except BadRequest as exc:
+                if "message is not modified" not in str(exc).lower():
+                    raise
         else:
-            await query.edit_message_text(
-                msg,
-                parse_mode=ParseMode.HTML,
-                reply_markup=markup,
-            )
+            try:
+                await query.edit_message_text(
+                    msg,
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=markup,
+                )
+            except BadRequest as exc:
+                if "message is not modified" not in str(exc).lower():
+                    raise
         return
 
     if action == "now":
-        subaction, _, cb_queue = payload.partition(":")
+        parts = payload.split(":")
+        if len(parts) < 2:
+            return
+        subaction, cb_queue = parts[0], parts[1]
+        place_id = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else 0
         normalized_q = normalize_queue(cb_queue)
         if not normalized_q:
             return
@@ -582,27 +812,159 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         if not data:
             return
         now_dt = datetime.now(KYIV_TZ)
+        places = storage.list_places(chat_id)
+        matched = _find_matching_place(places, normalized_q, place_id or None)
         if subaction == "refresh":
-            msg = format_now_status(data, now_dt, normalized_q, lang=user.lang)
+            msg = format_now_status(
+                data,
+                now_dt,
+                normalized_q,
+                lang=user.lang,
+                place_name=matched.name if matched else None,
+            )
             try:
                 await query.edit_message_text(
                     msg,
                     parse_mode=ParseMode.HTML,
-                    reply_markup=build_now_keyboard(normalized_q, lang=user.lang),
+                    reply_markup=build_now_keyboard(
+                        normalized_q,
+                        lang=user.lang,
+                        places=places,
+                        active_place_id=matched.id if matched else None,
+                    ),
                 )
             except BadRequest as exc:
                 if "message is not modified" not in str(exc).lower():
                     raise
         elif subaction == "today":
+            base_title = t(user.lang, "today_title")
+            full_title = f"{html.escape(matched.name)} · {base_title}" if matched else base_title
             msg = format_day_schedule(
-                data, now_dt, normalized_q, t(user.lang, "today_title"), lang=user.lang, mode="off"
+                data, now_dt, normalized_q, full_title, lang=user.lang, mode="off"
             )
-            markup = build_schedule_keyboard(data, now_dt, normalized_q, mode="off", lang=user.lang)
+            markup = build_schedule_keyboard(
+                data,
+                now_dt,
+                normalized_q,
+                mode="off",
+                lang=user.lang,
+                places=places,
+                active_place_id=matched.id if matched else None,
+            )
             await query.edit_message_text(
                 msg,
                 parse_mode=ParseMode.HTML,
                 reply_markup=markup,
             )
+        return
+
+    if action == "all" and payload == "refresh":
+        user = storage.ensure_user(chat_id)
+        data = await _ensure_data(fetcher)
+        if not data:
+            return
+        places = storage.list_places(chat_id)
+        msg = format_all_queues_status(
+            data,
+            datetime.now(KYIV_TZ),
+            user_queue=user.queue,
+            places=places,
+            lang=user.lang,
+        )
+        try:
+            await query.edit_message_text(
+                msg,
+                parse_mode=ParseMode.HTML,
+                reply_markup=build_all_keyboard(user.lang),
+            )
+        except BadRequest as exc:
+            if "message is not modified" not in str(exc).lower():
+                raise
+        return
+
+    if action == "place":
+        user = storage.ensure_user(chat_id)
+        subaction, _, sub_id = payload.partition(":")
+        if subaction == "settings":
+            await query.edit_message_text(
+                format_settings_text(user),
+                parse_mode=ParseMode.HTML,
+                reply_markup=build_settings_keyboard(user),
+            )
+            return
+        if subaction == "cancel":
+            context.user_data.pop("awaiting_place_name", None)
+            context.user_data.pop("pending_place_name", None)
+        elif subaction == "del" and sub_id.isdigit():
+            storage.delete_place(chat_id, int(sub_id))
+        elif subaction == "now" and sub_id.isdigit():
+            place = storage.get_place(chat_id, int(sub_id))
+            if place:
+                data = await _ensure_data(fetcher)
+                if not data:
+                    return
+                places = storage.list_places(chat_id)
+                msg = format_now_status(
+                    data,
+                    datetime.now(KYIV_TZ),
+                    place.queue,
+                    lang=user.lang,
+                    place_name=place.name,
+                )
+                await query.edit_message_text(
+                    msg,
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=build_now_keyboard(
+                        place.queue,
+                        lang=user.lang,
+                        places=places,
+                        active_place_id=place.id,
+                    ),
+                )
+            return
+
+        data = fetcher.data or await _ensure_data(fetcher)
+        places = storage.list_places(chat_id)
+        msg = format_places_overview(
+            data,
+            datetime.now(KYIV_TZ),
+            places,
+            user_queue=user.queue,
+            lang=user.lang,
+        )
+        await query.edit_message_text(
+            msg,
+            parse_mode=ParseMode.HTML,
+            reply_markup=build_places_keyboard(places, lang=user.lang),
+        )
+        return
+
+    if action == "place_q":
+        normalized_q = normalize_queue(payload)
+        pending_name = context.user_data.pop("pending_place_name", None)
+        user = storage.ensure_user(chat_id)
+        if not normalized_q or not pending_name:
+            places = storage.list_places(chat_id)
+            data = fetcher.data
+            await query.edit_message_text(
+                format_places_overview(data, datetime.now(KYIV_TZ), places, user_queue=user.queue, lang=user.lang),
+                parse_mode=ParseMode.HTML,
+                reply_markup=build_places_keyboard(places, lang=user.lang),
+            )
+            return
+        new_place = storage.add_place(chat_id, str(pending_name), normalized_q)
+        data = fetcher.data or await _ensure_data(fetcher)
+        if not user.queue:
+            user = storage.set_queue(chat_id, normalized_q)
+            seed_user_snapshots(storage, data, chat_id, normalized_q, datetime.now(KYIV_TZ))
+        places = storage.list_places(chat_id)
+        banner = t(user.lang, "place_added", name=html.escape(new_place.name), q=format_queue(normalized_q))
+        overview = format_places_overview(data, datetime.now(KYIV_TZ), places, user_queue=user.queue, lang=user.lang)
+        await query.edit_message_text(
+            f"{banner}\n\n{overview}",
+            parse_mode=ParseMode.HTML,
+            reply_markup=build_places_keyboard(places, lang=user.lang),
+        )
 
 
 async def on_text_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -610,13 +972,34 @@ async def on_text_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return
     text = update.message.text.strip()
     if text in NOW_BUTTON_LABELS:
+        context.user_data.pop("awaiting_place_name", None)
         await cmd_now(update, context)
     elif text in TODAY_BUTTON_LABELS:
+        context.user_data.pop("awaiting_place_name", None)
         await cmd_today(update, context)
     elif text in TOMORROW_BUTTON_LABELS:
+        context.user_data.pop("awaiting_place_name", None)
         await cmd_tomorrow(update, context)
     elif text in SETTINGS_BUTTON_LABELS:
+        context.user_data.pop("awaiting_place_name", None)
         await cmd_settings(update, context)
+    elif context.user_data.pop("awaiting_place_name", False) and update.effective_chat:
+        storage: Storage = context.application.bot_data["storage"]
+        user = storage.ensure_user(update.effective_chat.id)
+        cleaned = " ".join(text.split())[:24]
+        if not cleaned:
+            context.user_data["awaiting_place_name"] = True
+            await update.message.reply_text(
+                t(user.lang, "place_ask_name"),
+                parse_mode=ParseMode.HTML,
+            )
+            return
+        context.user_data["pending_place_name"] = cleaned
+        await update.message.reply_text(
+            t(user.lang, "place_pick_queue", name=html.escape(cleaned)),
+            parse_mode=ParseMode.HTML,
+            reply_markup=build_place_queue_keyboard(user.lang),
+        )
 
 
 async def _run_alert_pass(app: Application) -> None:
@@ -731,6 +1114,8 @@ async def _register_bot_commands(app: Application) -> None:
             ("now", "Статус світла зараз"),
             ("today", "Графік на сьогодні"),
             ("tomorrow", "Графік на завтра"),
+            ("all", "Стан усіх 12 черг зараз"),
+            ("places", "Мої місця (Дім, Друзі…)"),
             ("incidents", "Термінові перебої/обстріли"),
             ("queue", "Обрати або змінити чергу"),
             ("settings", "Налаштування сповіщень"),
@@ -741,6 +1126,8 @@ async def _register_bot_commands(app: Application) -> None:
             ("now", "Статус світла зараз"),
             ("today", "Графік на сьогодні"),
             ("tomorrow", "Графік на завтра"),
+            ("all", "Стан усіх 12 черг зараз"),
+            ("places", "Мої місця (Дім, Друзі…)"),
             ("incidents", "Термінові перебої/обстріли"),
             ("queue", "Обрати або змінити чергу"),
             ("settings", "Налаштування сповіщень"),
@@ -751,6 +1138,8 @@ async def _register_bot_commands(app: Application) -> None:
             ("now", "Статус света сейчас"),
             ("today", "График на сегодня"),
             ("tomorrow", "График на завтра"),
+            ("all", "Статус всех 12 очередей сейчас"),
+            ("places", "Мои места (Дом, Друзья…)"),
             ("incidents", "Срочные перебои/обстрелы"),
             ("queue", "Выбрать или сменить очередь"),
             ("settings", "Настройки уведомлений"),
@@ -761,6 +1150,8 @@ async def _register_bot_commands(app: Application) -> None:
             ("now", "Current power status"),
             ("today", "Today's outage schedule"),
             ("tomorrow", "Tomorrow's outage schedule"),
+            ("all", "All 12 queues status now"),
+            ("places", "My places (Home, Friends…)"),
             ("incidents", "Recent urgent power reports"),
             ("queue", "Choose or change queue"),
             ("settings", "Notification settings"),
@@ -829,6 +1220,8 @@ def build_application(config: Config) -> Application:
     app.add_handler(CommandHandler("now", cmd_now))
     app.add_handler(CommandHandler("today", cmd_today))
     app.add_handler(CommandHandler("tomorrow", cmd_tomorrow))
+    app.add_handler(CommandHandler("all", cmd_all))
+    app.add_handler(CommandHandler("places", cmd_places))
     app.add_handler(CommandHandler("incidents", cmd_incidents))
     app.add_handler(CommandHandler("settings", cmd_settings))
     app.add_handler(CallbackQueryHandler(on_callback))

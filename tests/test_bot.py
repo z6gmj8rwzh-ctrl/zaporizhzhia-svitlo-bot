@@ -19,8 +19,10 @@ from schedule import (
     collect_timeline_intervals,
     compute_hours_diff,
     day_has_schedule_toggle,
+    format_all_queues_status,
     format_day_schedule,
     format_now_status,
+    format_places_overview,
     normalize_queue,
 )
 from storage import Storage
@@ -251,6 +253,34 @@ class NotifierTests(unittest.TestCase):
 
         # Unpublished day returns None
         self.assertIsNone(render_schedule_card_png(self.data, self.tomorrow_dt, "GPV1.1", "Завтра", lang="uk"))
+
+    def test_saved_places_and_all_queues_overview(self) -> None:
+        self.storage.ensure_user(888)
+        p1 = self.storage.add_place(888, "Дім", "GPV1.1")
+        p2 = self.storage.add_place(888, "Дівчина", "GPV2.1")
+        places = self.storage.list_places(888)
+        self.assertEqual([p.name for p in places], ["Дім", "Дівчина"])
+
+        # Add GPV2.1 data at 09:00-11:00 as on while GPV1.1 is off
+        self.data["fact"]["data"][self.today_ts]["GPV2.1"] = _build_hours({"15": "no"})
+        at_10 = datetime(2026, 11, 25, 10, 0, tzinfo=KYIV_TZ)
+
+        all_msg = format_all_queues_status(self.data, at_10, user_queue="GPV1.1", places=places, lang="ru")
+        self.assertIn("Свет есть", all_msg)
+        self.assertIn("Света нет", all_msg)
+        self.assertIn("<b>1.1</b> <i>(Дім)</i>", all_msg)
+        self.assertIn("<b>2.1</b> <i>(Дівчина)</i>", all_msg)
+
+        places_msg = format_places_overview(self.data, at_10, places, user_queue="GPV1.1", lang="uk")
+        self.assertIn("🔴 <b>Дім</b> (1.1) ⭐", places_msg)
+        self.assertIn("🟢 <b>Дівчина</b> (2.1)", places_msg)
+
+        now_place = format_now_status(self.data, at_10, "GPV2.1", lang="uk", place_name="Дівчина")
+        self.assertTrue(now_place.startswith("📍 <b>Дівчина</b>\n"))
+
+        self.assertTrue(self.storage.delete_place(888, p2.id))
+        self.assertEqual(len(self.storage.list_places(888)), 1)
+        self.assertEqual(self.storage.get_place(888, p1.id), p1)
 
 
 class ChannelMonitorTests(unittest.TestCase):

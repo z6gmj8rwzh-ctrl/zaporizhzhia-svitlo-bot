@@ -25,6 +25,14 @@ class UserConfig:
     show_schedule_card: bool = False
 
 
+@dataclass(frozen=True)
+class UserPlace:
+    id: int
+    chat_id: int
+    name: str
+    queue: str
+
+
 class Storage:
     """Thread-safe SQLite storage wrapper for the Telegram bot."""
 
@@ -75,6 +83,14 @@ class Storage:
                 CREATE TABLE IF NOT EXISTS channel_watermarks (
                     channel TEXT PRIMARY KEY,
                     last_post_id INTEGER NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS user_places (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    chat_id INTEGER NOT NULL,
+                    name TEXT NOT NULL,
+                    queue TEXT NOT NULL,
+                    created_at TEXT NOT NULL
                 );
                 """
             )
@@ -284,3 +300,44 @@ class Storage:
                 """,
                 (channel, last_post_id),
             )
+
+    def list_places(self, chat_id: int) -> list[UserPlace]:
+        rows = self._conn.execute(
+            "SELECT id, chat_id, name, queue FROM user_places WHERE chat_id = ? ORDER BY id ASC",
+            (chat_id,),
+        ).fetchall()
+        return [
+            UserPlace(id=int(r["id"]), chat_id=int(r["chat_id"]), name=str(r["name"]), queue=str(r["queue"]))
+            for r in rows
+        ]
+
+    def get_place(self, chat_id: int, place_id: int) -> UserPlace | None:
+        row = self._conn.execute(
+            "SELECT id, chat_id, name, queue FROM user_places WHERE id = ? AND chat_id = ?",
+            (place_id, chat_id),
+        ).fetchone()
+        if not row:
+            return None
+        return UserPlace(id=int(row["id"]), chat_id=int(row["chat_id"]), name=str(row["name"]), queue=str(row["queue"]))
+
+    def add_place(self, chat_id: int, name: str, queue: str) -> UserPlace:
+        self.ensure_user(chat_id)
+        cleaned_name = " ".join(name.strip().split())[:24]
+        if not cleaned_name:
+            raise ValueError("Place name cannot be empty")
+        now = self._now_iso()
+        with self._conn:
+            cur = self._conn.execute(
+                "INSERT INTO user_places (chat_id, name, queue, created_at) VALUES (?, ?, ?, ?)",
+                (chat_id, cleaned_name, queue, now),
+            )
+            place_id = int(cur.lastrowid)
+        return UserPlace(id=place_id, chat_id=chat_id, name=cleaned_name, queue=queue)
+
+    def delete_place(self, chat_id: int, place_id: int) -> bool:
+        with self._conn:
+            cur = self._conn.execute(
+                "DELETE FROM user_places WHERE id = ? AND chat_id = ?",
+                (place_id, chat_id),
+            )
+            return cur.rowcount > 0
