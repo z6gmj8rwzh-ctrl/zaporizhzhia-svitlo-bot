@@ -25,6 +25,9 @@ from storage import Storage, UserConfig
 class PendingAlert:
     chat_id: int
     text: str
+    card_day_dt: datetime | None = None
+    card_queue: str | None = None
+    card_title: str | None = None
 
 
 def seed_user_snapshots(storage: Storage, data: dict[str, Any] | None, chat_id: int, queue: str, now: datetime) -> None:
@@ -81,6 +84,9 @@ def evaluate_user_alerts(
                     PendingAlert(
                         chat_id=user.chat_id,
                         text=t(lang, "alert_tomorrow_published", body=body),
+                        card_day_dt=day_dt,
+                        card_queue=queue,
+                        card_title=label,
                     )
                 )
             storage.set_snapshot(user.chat_id, day_ts, queue, sig, hours=new_hours)
@@ -96,6 +102,9 @@ def evaluate_user_alerts(
                     PendingAlert(
                         chat_id=user.chat_id,
                         text=t(lang, "alert_schedule_changed", body=body),
+                        card_day_dt=day_dt,
+                        card_queue=queue,
+                        card_title=label,
                     )
                 )
 

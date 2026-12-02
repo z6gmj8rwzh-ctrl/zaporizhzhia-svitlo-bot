@@ -44,7 +44,7 @@ from i18n import (
     SUPPORTED_LANGS,
     t,
 )
-from notifier import evaluate_user_alerts, seed_user_snapshots
+from notifier import PendingAlert, evaluate_user_alerts, seed_user_snapshots
 from schedule import (
     QUEUES,
     day_has_schedule_toggle,
@@ -523,6 +523,63 @@ async def _prewarm_active_cards(app: Application) -> None:
             await _prewarm_cards_for_user(app, user)
 
 
+async def _send_card_photo_to_chat(
+    app: Application,
+    chat_id: int,
+    data: dict,
+    target_dt: datetime,
+    queue: str,
+    card_title: str,
+    lang: str,
+    caption: str,
+    reply_markup: InlineKeyboardMarkup | None = None,
+) -> bool:
+    if len(caption) > 1024:
+        return False
+    key = _card_cache_key(data, target_dt, queue, card_title, lang)
+    if not key:
+        return False
+    card_cache: dict[tuple[str, str, str, str, str, str], str] = app.bot_data.setdefault("card_file_ids", {})
+    cached_file_id = card_cache.get(key)
+    if cached_file_id:
+        try:
+            await app.bot.send_photo(
+                chat_id=chat_id,
+                photo=cached_file_id,
+                caption=caption,
+                parse_mode=ParseMode.HTML,
+                reply_markup=reply_markup,
+            )
+            return True
+        except Forbidden:
+            raise
+        except TelegramError:
+            card_cache.pop(key, None)
+
+    rendered = await _get_or_render_card_bytes(app, data, target_dt, queue, card_title, lang)
+    if not rendered:
+        return False
+    _, png_bytes = rendered
+    try:
+        sent = await app.bot.send_photo(
+            chat_id=chat_id,
+            photo=png_bytes,
+            caption=caption,
+            parse_mode=ParseMode.HTML,
+            reply_markup=reply_markup,
+        )
+    except Forbidden:
+        raise
+    except TelegramError as exc:
+        logger.warning("Failed to send schedule card to %s; falling back to text: %s", chat_id, exc)
+        return False
+    if sent.photo:
+        if len(card_cache) > 128:
+            card_cache.clear()
+        card_cache[key] = sent.photo[-1].file_id
+    return True
+
+
 async def _reply_day_schedule(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -550,41 +607,20 @@ async def _reply_day_schedule(
         active_place_id=matched.id if matched else None,
         user_queue=user.queue,
     )
-    if user.show_schedule_card and len(msg) <= 1024:
-        key = _card_cache_key(data, target_dt, queue, card_title, user.lang)
-        if key:
-            card_cache: dict[tuple[str, str, str, str, str, str], str] = context.application.bot_data.setdefault(
-                "card_file_ids", {}
-            )
-            cached_file_id = card_cache.get(key)
-            if cached_file_id:
-                try:
-                    await update.message.reply_photo(
-                        photo=cached_file_id,
-                        caption=msg,
-                        parse_mode=ParseMode.HTML,
-                        reply_markup=markup,
-                    )
-                    return
-                except TelegramError:
-                    card_cache.pop(key, None)
-
-            rendered = await _get_or_render_card_bytes(
-                context.application, data, target_dt, queue, card_title, user.lang
-            )
-            if rendered:
-                _, png_bytes = rendered
-                sent = await update.message.reply_photo(
-                    photo=png_bytes,
-                    caption=msg,
-                    parse_mode=ParseMode.HTML,
-                    reply_markup=markup,
-                )
-                if sent.photo:
-                    if len(card_cache) > 128:
-                        card_cache.clear()
-                    card_cache[key] = sent.photo[-1].file_id
-                return
+    if user.show_schedule_card:
+        sent = await _send_card_photo_to_chat(
+            context.application,
+            user.chat_id,
+            data,
+            target_dt,
+            queue,
+            card_title,
+            user.lang,
+            msg,
+            reply_markup=markup,
+        )
+        if sent:
+            return
     await update.message.reply_text(msg, parse_mode=ParseMode.HTML, reply_markup=markup)
 
 
@@ -917,6 +953,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         elif subaction == "today":
             base_title = t(user.lang, "today_title")
             full_title = f"{html.escape(matched.name)} · {base_title}" if matched else base_title
+            card_title = f"{matched.name} · {base_title}" if matched else base_title
             msg = format_day_schedule(
                 data, now_dt, normalized_q, full_title, lang=user.lang, mode="off"
             )
@@ -930,6 +967,20 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 active_place_id=matched.id if matched else None,
                 user_queue=user.queue,
             )
+            if user.show_schedule_card:
+                sent = await _send_card_photo_to_chat(
+                    context.application,
+                    chat_id,
+                    data,
+                    now_dt,
+                    normalized_q,
+                    card_title,
+                    user.lang,
+                    msg,
+                    reply_markup=markup,
+                )
+                if sent:
+                    return
             await query.edit_message_text(
                 msg,
                 parse_mode=ParseMode.HTML,
@@ -1092,7 +1143,7 @@ async def _run_alert_pass(app: Application) -> None:
     for user in storage.list_active_users():
         alerts = evaluate_user_alerts(user, data, now, storage)
         for alert in alerts:
-            await _send_safe(app, storage, user, alert.text)
+            await _send_alert_safe(app, storage, user, alert, data)
 
 
 async def _fetch_loop(app: Application, config: Config) -> None:
@@ -1112,6 +1163,38 @@ async def _fetch_loop(app: Application, config: Config) -> None:
         except Exception as exc:
             logger.exception("Unexpected error in fetch loop: %s", exc)
         await asyncio.sleep(config.fetch_interval_seconds)
+
+
+async def _send_alert_safe(
+    app: Application,
+    storage: Storage,
+    user: UserConfig,
+    alert: PendingAlert,
+    data: dict,
+) -> None:
+    if user.show_schedule_card and alert.card_day_dt and alert.card_queue and alert.card_title:
+        places = storage.list_places(user.chat_id)
+        matched = _find_matching_place(places, alert.card_queue)
+        card_title = f"{matched.name} · {alert.card_title}" if matched else alert.card_title
+        try:
+            sent = await _send_card_photo_to_chat(
+                app,
+                user.chat_id,
+                data,
+                alert.card_day_dt,
+                alert.card_queue,
+                card_title,
+                user.lang,
+                alert.text,
+            )
+            if sent:
+                return
+        except Forbidden:
+            logger.info("User %s blocked the bot; pausing notifications.", user.chat_id)
+            if not user.paused:
+                storage.toggle_field(user.chat_id, "paused")
+            return
+    await _send_safe(app, storage, user, alert.text)
 
 
 async def _send_safe(app: Application, storage: Storage, user: UserConfig, text: str) -> None:

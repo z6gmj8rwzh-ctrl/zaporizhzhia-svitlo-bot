@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
-from bot import build_now_keyboard, build_schedule_keyboard
+from bot import _send_alert_safe, build_now_keyboard, build_schedule_keyboard
 from card_renderer import render_schedule_card_png
 from channel_monitor import (
     format_emergency_alert,
@@ -229,6 +232,36 @@ class NotifierTests(unittest.TestCase):
         self.assertIn("Outage schedule updated", texts)
         self.assertIn("➕ Added: <b>14:00 – 15:00</b>", texts)
         self.assertIn("Tomorrow's schedule published", texts)
+        self.assertEqual(len(alerts), 2)
+        self.assertEqual(alerts[0].card_day_dt, self.today_dt)
+        self.assertEqual(alerts[0].card_queue, "GPV1.1")
+        self.assertEqual(alerts[0].card_title, "Today")
+        self.assertEqual(alerts[1].card_day_dt, self.tomorrow_dt)
+        self.assertEqual(alerts[1].card_queue, "GPV1.1")
+        self.assertEqual(alerts[1].card_title, "Tomorrow")
+
+        # When show_schedule_card is enabled, _send_alert_safe sends a PNG photo card
+        card_user = self.storage.toggle_field(777, "show_schedule_card")
+        self.assertTrue(card_user.show_schedule_card)
+        fake_photo_msg = SimpleNamespace(photo=[SimpleNamespace(file_id="fid_123")])
+        fake_bot = SimpleNamespace(
+            send_photo=AsyncMock(return_value=fake_photo_msg),
+            send_message=AsyncMock(),
+        )
+        fake_app = SimpleNamespace(bot=fake_bot, bot_data={})
+        asyncio.run(_send_alert_safe(fake_app, self.storage, card_user, alerts[0], self.data))
+        fake_bot.send_photo.assert_awaited_once()
+        fake_bot.send_message.assert_not_awaited()
+        sent_photo = fake_bot.send_photo.await_args.kwargs["photo"]
+        self.assertTrue(isinstance(sent_photo, bytes) and sent_photo.startswith(b"\x89PNG\r\n\x1a\n"))
+
+        # When show_schedule_card is disabled, _send_alert_safe sends plain text
+        text_user = self.storage.toggle_field(777, "show_schedule_card")
+        self.assertFalse(text_user.show_schedule_card)
+        fake_bot.send_photo.reset_mock()
+        asyncio.run(_send_alert_safe(fake_app, self.storage, text_user, alerts[0], self.data))
+        fake_bot.send_photo.assert_not_awaited()
+        fake_bot.send_message.assert_awaited_once()
 
         # No duplicate alerts on next tick
         alerts_next = evaluate_user_alerts(user, self.data, datetime(2026, 11, 25, 12, 1, tzinfo=KYIV_TZ), self.storage)
