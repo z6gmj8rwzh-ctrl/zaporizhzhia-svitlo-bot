@@ -93,12 +93,17 @@ STRINGS: dict[str, dict[str, str]] = {
         "place_added": "✅ Місце «<b>{name}</b>» (черга <b>{q}</b>) збережено!",
         "card_queue_badge": "Черга {q}",
         "card_subtitle": "АТ «Запоріжжяобленерго»  •  Графік погодинних відключень",
+        "card_provider_short": "АТ «Запоріжжяобленерго»",
+        "card_timeline_label": "Графік на добу",
+        "card_weekdays": "Пн,Вт,Ср,Чт,Пт,Сб,Нд",
         "card_legend_on": "Світло є",
         "card_legend_off": "Відключення",
         "card_legend_maybe": "Можливо",
         "card_no_outages": "На цей день відключення не заплановані",
         "card_total_off": "Без світла: {total}",
         "card_total_on": "Зі світлом: {total}",
+        "card_stat_off": "Без світла",
+        "card_stat_on": "Зі світлом",
         "settings_text": (
             "⚙️ <b>Налаштування сповіщень</b>\n\n"
             "• Черга: <b>{q}</b>\n"
@@ -257,12 +262,17 @@ STRINGS: dict[str, dict[str, str]] = {
         "place_added": "✅ Место «<b>{name}</b>» (очередь <b>{q}</b>) сохранено!",
         "card_queue_badge": "Очередь {q}",
         "card_subtitle": "ПАО «Запоріжжяобленерго»  •  График почасовых отключений",
+        "card_provider_short": "ПАО «Запоріжжяобленерго»",
+        "card_timeline_label": "График на сутки",
+        "card_weekdays": "Пн,Вт,Ср,Чт,Пт,Сб,Вс",
         "card_legend_on": "Свет есть",
         "card_legend_off": "Отключение",
         "card_legend_maybe": "Возможно",
         "card_no_outages": "На этот день отключения не запланированы",
         "card_total_off": "Без света: {total}",
         "card_total_on": "Со светом: {total}",
+        "card_stat_off": "Без света",
+        "card_stat_on": "Со светом",
         "settings_text": (
             "⚙️ <b>Настройки уведомлений</b>\n\n"
             "• Очередь: <b>{q}</b>\n"
@@ -421,12 +431,17 @@ STRINGS: dict[str, dict[str, str]] = {
         "place_added": "✅ Saved «<b>{name}</b>» (queue <b>{q}</b>)!",
         "card_queue_badge": "Queue {q}",
         "card_subtitle": "Zaporizhzhiaoblenergo  •  Hourly Outage Schedule",
+        "card_provider_short": "Zaporizhzhiaoblenergo",
+        "card_timeline_label": "24-hour schedule",
+        "card_weekdays": "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
         "card_legend_on": "Power ON",
         "card_legend_off": "Outage",
         "card_legend_maybe": "Possible",
         "card_no_outages": "No scheduled outages for this day",
         "card_total_off": "Without power: {total}",
         "card_total_on": "With power: {total}",
+        "card_stat_off": "Outage",
+        "card_stat_on": "Power ON",
         "settings_text": (
             "⚙️ <b>Notification Settings</b>\n\n"
             "• Queue: <b>{q}</b>\n"
