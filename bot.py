@@ -169,15 +169,15 @@ def build_schedule_keyboard(
         else:
             label = t(lang, "btn_show_light")
             next_mode = "on"
-        rows.append([InlineKeyboardButton(label, callback_data=f"sched:{date_iso}:{next_mode}:{queue}:{pid}")])
+        rows.append([InlineKeyboardButton(label, callback_data=f"sched:{date_iso}:{next_mode}:{queue}:{pid}:0")])
     rows.extend(
         _place_switcher_rows(
             places or [],
             active_place_id,
             user_queue,
             lang,
-            lambda p: f"sched:{date_iso}:{mode}:{p.queue}:{p.id}",
-            lambda q: f"sched:{date_iso}:{mode}:{q}:0",
+            lambda p: f"sched:{date_iso}:{mode}:{p.queue}:{p.id}:1",
+            lambda q: f"sched:{date_iso}:{mode}:{q}:0:1",
         )
     )
     return InlineKeyboardMarkup(rows) if rows else None
@@ -512,8 +512,8 @@ async def _prewarm_cards_for_user(app: Application, user: UserConfig) -> None:
     for q, p_name in targets:
         for dt, title_key in ((today, "today_title"), (tomorrow, "tomorrow_title")):
             base_title = t(user.lang, title_key)
-            full_title = f"{html.escape(p_name)} · {base_title}" if p_name else base_title
-            await _get_or_render_card_bytes(app, data, dt, q, full_title, user.lang)
+            card_title = f"{p_name} · {base_title}" if p_name else base_title
+            await _get_or_render_card_bytes(app, data, dt, q, card_title, user.lang)
 
 
 async def _prewarm_active_cards(app: Application) -> None:
@@ -538,6 +538,7 @@ async def _reply_day_schedule(
     places = storage.list_places(user.chat_id)
     matched = _find_matching_place(places, queue)
     full_title = f"{html.escape(matched.name)} · {title}" if matched else title
+    card_title = f"{matched.name} · {title}" if matched else title
     msg = format_day_schedule(data, target_dt, queue, full_title, lang=user.lang)
     markup = build_schedule_keyboard(
         data,
@@ -550,7 +551,7 @@ async def _reply_day_schedule(
         user_queue=user.queue,
     )
     if user.show_schedule_card and len(msg) <= 1024:
-        key = _card_cache_key(data, target_dt, queue, full_title, user.lang)
+        key = _card_cache_key(data, target_dt, queue, card_title, user.lang)
         if key:
             card_cache: dict[tuple[str, str, str, str, str, str], str] = context.application.bot_data.setdefault(
                 "card_file_ids", {}
@@ -569,7 +570,7 @@ async def _reply_day_schedule(
                     card_cache.pop(key, None)
 
             rendered = await _get_or_render_card_bytes(
-                context.application, data, target_dt, queue, full_title, user.lang
+                context.application, data, target_dt, queue, card_title, user.lang
             )
             if rendered:
                 _, png_bytes = rendered
@@ -779,6 +780,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             return
         date_iso, mode, cb_queue = parts[0], parts[1], parts[2]
         place_id = int(parts[3]) if len(parts) >= 4 and parts[3].isdigit() else 0
+        refresh_media = (len(parts) >= 5 and parts[4] == "1") or (len(parts) == 4 and place_id != 0)
         normalized_q = normalize_queue(cb_queue)
         if mode not in ("on", "off") or not normalized_q:
             return
@@ -800,6 +802,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         else:
             base_title = target_dt.strftime("%d.%m")
         full_title = f"{html.escape(matched.name)} · {base_title}" if matched else base_title
+        card_title = f"{matched.name} · {base_title}" if matched else base_title
         msg = format_day_schedule(data, target_dt, normalized_q, full_title, lang=user.lang, mode=mode)
         markup = build_schedule_keyboard(
             data,
@@ -812,16 +815,41 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             user_queue=user.queue,
         )
         if getattr(query.message, "photo", None) and len(msg) <= 1024:
-            if place_id:
+            if refresh_media:
+                key = _card_cache_key(data, target_dt, normalized_q, card_title, user.lang)
+                card_cache: dict[tuple[str, str, str, str, str, str], str] = context.application.bot_data.setdefault(
+                    "card_file_ids", {}
+                )
+                cached_file_id = card_cache.get(key) if key else None
+                if cached_file_id:
+                    try:
+                        await query.edit_message_media(
+                            media=InputMediaPhoto(media=cached_file_id, caption=msg, parse_mode=ParseMode.HTML),
+                            reply_markup=markup,
+                        )
+                        return
+                    except BadRequest as exc:
+                        if "message is not modified" in str(exc).lower():
+                            return
+                        if key:
+                            card_cache.pop(key, None)
+                    except TelegramError:
+                        if key:
+                            card_cache.pop(key, None)
+
                 rendered = await _get_or_render_card_bytes(
-                    context.application, data, target_dt, normalized_q, full_title, user.lang
+                    context.application, data, target_dt, normalized_q, card_title, user.lang
                 )
                 if rendered:
                     try:
-                        await query.edit_message_media(
+                        edited = await query.edit_message_media(
                             media=InputMediaPhoto(media=rendered[1], caption=msg, parse_mode=ParseMode.HTML),
                             reply_markup=markup,
                         )
+                        if key and getattr(edited, "photo", None):
+                            if len(card_cache) > 128:
+                                card_cache.clear()
+                            card_cache[key] = edited.photo[-1].file_id
                         return
                     except BadRequest as exc:
                         if "message is not modified" in str(exc).lower():

@@ -7,7 +7,7 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from bot import build_now_keyboard
+from bot import build_now_keyboard, build_schedule_keyboard
 from card_renderer import render_schedule_card_png
 from channel_monitor import (
     format_emergency_alert,
@@ -299,6 +299,23 @@ class NotifierTests(unittest.TestCase):
         friend_texts = [btn.text for row in kb_friend.inline_keyboard for btn in row]
         self.assertIn("⬅️ Назад (1.1)", friend_texts)
         self.assertIn("✅ друзья (4.2)", friend_texts)
+
+        # In schedule keyboard, Back button must request media refresh (:1) so PNG card switches back too
+        sched_kb = build_schedule_keyboard(
+            self.data,
+            self.today_dt,
+            "GPV4.2",
+            mode="off",
+            lang="ru",
+            places=[p_friend],
+            active_place_id=p_friend.id,
+            user_queue="GPV1.1",
+        )
+        self.assertIsNotNone(sched_kb)
+        assert sched_kb is not None
+        back_btns = [btn for row in sched_kb.inline_keyboard for btn in row if "Назад" in btn.text]
+        self.assertEqual(len(back_btns), 1)
+        self.assertTrue(str(back_btns[0].callback_data).endswith(":GPV1.1:0:1"))
 
 
 class ChannelMonitorTests(unittest.TestCase):
