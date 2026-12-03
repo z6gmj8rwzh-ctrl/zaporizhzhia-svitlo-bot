@@ -18,7 +18,9 @@ from channel_monitor import (
     parse_channel_html,
 )
 from config import KYIV_TZ
+from fetcher import ScheduleFetcher, extract_days_from_json
 from notifier import evaluate_user_alerts, seed_user_snapshots
+from zoe_parser import parse_zoe_telegram_posts, parse_zoe_website_html
 from schedule import (
     collect_timeline_intervals,
     compute_hours_diff,
@@ -387,6 +389,121 @@ class ChannelMonitorTests(unittest.TestCase):
         self.assertIn("Срочное сообщение о свете", formatted_ru)
         formatted_en = format_emergency_alert(posts[0], lang="en")
         self.assertIn("Urgent power report", formatted_en)
+
+
+class DirectZoeParserTests(unittest.TestCase):
+    def test_zoe_website_newest_post_and_anti_rollback(self) -> None:
+        sample_html = """
+        <article id="post-393692">
+          <h2>ОНОВЛЕНО ГПВ НА 3 ГРУДНЯ ПО ЗАПОРІЗЬКІЙ ОБЛАСТІ (оновлено 01:53)</h2>
+          <div class="content"><p>
+            1.1: 00:00 &#8211; 02:00<br />
+            1.2: 00:30 &#8211; 05:30<br />
+            2.1: 05:00 &#8211; 10:00<br />
+            2.2: не вимикається<br />
+            3.1: 14:30 &#8211; 19:30<br />
+            3.2: 16:00 &#8211; 21:00<br />
+            4.1: 00:30 &#8211; 05:30, 10:00 &#8211; 15:00<br />
+            4.2: 14:30 &#8211; 19:30<br />
+            5.1: 10:00 &#8211; 15:00<br />
+            5.2: 12:00 &#8211; 17:00<br />
+            6.1: 07:30 &#8211; 12:30<br />
+            6.2: 08:30 &#8211; 13:30
+          </p></div>
+        </article>
+        <article id="post-393691">
+          <h2>ОНОВЛЕНО ГПВ НА 3 ГРУДНЯ ПО ЗАПОРІЗЬКІЙ ОБЛАСТІ (оновлено 01:12)</h2>
+          <div class="content"><p>
+            1.1: 00:00 &#8211; 03:00<br />
+            1.2: 00:30 &#8211; 05:30<br />
+            2.1: 05:00 &#8211; 10:00<br />
+            2.2: 01:00 &#8211; 06:00<br />
+            3.1: 14:30 &#8211; 19:30<br />
+            3.2: 16:00 &#8211; 21:00<br />
+            4.1: 00:30 &#8211; 05:30, 10:00 &#8211; 15:00<br />
+            4.2: 02:30 &#8211; 07:30<br />
+            5.1: 10:00 &#8211; 15:00<br />
+            5.2: 12:00 &#8211; 17:00<br />
+            6.1: 07:30 &#8211; 12:30<br />
+            6.2: 08:30 &#8211; 13:30
+          </p></div>
+        </article>
+        """
+        now = datetime(2026, 12, 3, 2, 0, tzinfo=KYIV_TZ)
+        days = parse_zoe_website_html(sample_html, now=now)
+        day_ts = str(int(datetime(2026, 12, 3, 0, 0, tzinfo=KYIV_TZ).timestamp()))
+        self.assertIn(day_ts, days)
+        parsed = days[day_ts]
+        self.assertEqual(parsed.post_id, 393692)
+        self.assertEqual(parsed.updated_label, "03.12.2026 01:53")
+        # 1.1 is 00:00-02:00 (not stale 00:00-03:00)
+        self.assertEqual(parsed.queues["GPV1.1"]["2"], "no")
+        self.assertEqual(parsed.queues["GPV1.1"]["3"], "yes")
+        # 2.2 is "не вимикається" -> all yes
+        self.assertTrue(all(v == "yes" for v in parsed.queues["GPV2.2"].values()))
+        # 4.1 starts at 00:30 -> hour 1 is 'second', ends 05:30 -> hour 6 is 'first'
+        self.assertEqual(parsed.queues["GPV4.1"]["1"], "second")
+        self.assertEqual(parsed.queues["GPV4.1"]["6"], "first")
+
+        # Anti-rollback: stale GitHub JSON (01:12) must NOT overwrite fresher zoe_web (01:53)
+        with tempfile.TemporaryDirectory() as tmp:
+            fetcher = ScheduleFetcher("", "", Path(tmp) / "cache.json")
+            merged1 = fetcher.merge_candidates([days], now=now)
+            self.assertIsNotNone(merged1)
+            stale_github = {
+                "fact": {
+                    "today": int(day_ts),
+                    "update": "03.12.2026 01:12",
+                    "data": {day_ts: {"GPV1.1": _build_hours({"1": "no", "2": "no", "3": "no"})}},
+                },
+                "schedule_updates": {day_ts: "03.12.2026 01:12"},
+            }
+            merged2 = fetcher.merge_candidates([extract_days_from_json(stale_github)], now=now)
+            self.assertIsNotNone(merged2)
+            assert merged2 is not None
+            self.assertEqual(merged2["fact"]["data"][day_ts]["GPV1.1"]["3"], "yes")
+            self.assertEqual(merged2["schedule_updates"][day_ts], "03.12.2026 01:53")
+
+    def test_zoe_telegram_multiline_and_date_typo_guard(self) -> None:
+        from channel_monitor import ChannelPost
+
+        valid_post = ChannelPost(
+            channel="Zaporizhzhyaoblenergo_news",
+            channel_label="@Zaporizhzhyaoblenergo_news",
+            post_id="Zaporizhzhyaoblenergo_news/3690",
+            numeric_id=3690,
+            published_at=datetime(2026, 12, 2, 19, 11, tzinfo=KYIV_TZ),
+            text=(
+                "3 грудня по Запорізькій області будуть застосовані ГПВ.\n"
+                "⚡ Черга 1.1\nз 00:00 до 00:30\nз 11:30 до 16:30\n"
+                "⚡ Черга 1.2\nз 10:00 до 15:00\n"
+                "⚡ Черга 2.1\nз 05:30 до 10:30\n"
+                "⚡ Черга 2.2\nз 04:00 до 09:00\n"
+                "⚡ Черга 3.1\nз 00:00 до 00:30\n"
+                "⚡ Черга 3.2\nз 16:00 до 21:00\n"
+                "Також з 00:00 до 24:00 діятимуть ГОП."
+            ),
+            url="https://t.me/Zaporizhzhyaoblenergo_news/3690",
+        )
+        typo_post = ChannelPost(
+            channel="Zaporizhzhyaoblenergo_news",
+            channel_label="@Zaporizhzhyaoblenergo_news",
+            post_id="Zaporizhzhyaoblenergo_news/3689",
+            numeric_id=3689,
+            published_at=datetime(2026, 12, 2, 15, 39, tzinfo=KYIV_TZ),
+            text="Оновлено ГПВ на 02 листопада по Запорізькій області.\n1.1: 04:00 - 09:00\n1.2: 04:00 - 06:00\n2.1: 10:00 - 11:30\n2.2: 08:30 - 13:30\n3.1: 15:30 - 16:30\n3.2: 10:00 - 15:00",
+            url="https://t.me/Zaporizhzhyaoblenergo_news/3689",
+        )
+        now = datetime(2026, 12, 2, 19, 15, tzinfo=KYIV_TZ)
+        days = parse_zoe_telegram_posts([typo_post, valid_post], now=now)
+        dec3_ts = str(int(datetime(2026, 12, 3, 0, 0, tzinfo=KYIV_TZ).timestamp()))
+        self.assertEqual(list(days.keys()), [dec3_ts])
+        self.assertEqual(days[dec3_ts].queues["GPV1.1"]["1"], "first")
+        self.assertEqual(days[dec3_ts].queues["GPV1.1"]["12"], "second")
+        self.assertEqual(days[dec3_ts].queues["GPV1.1"]["17"], "first")
+        # GOP footer 'з 00:00 до 24:00' must NOT leak into GPV3.2
+        self.assertEqual(days[dec3_ts].queues["GPV3.2"]["1"], "yes")
+        self.assertEqual(days[dec3_ts].queues["GPV3.2"]["17"], "no")
 
 
 if __name__ == "__main__":

@@ -9,6 +9,11 @@ from zoneinfo import ZoneInfo
 
 KYIV_TZ = ZoneInfo("Europe/Kyiv")
 
+DEFAULT_ZOE_SCHEDULE_URL = (
+    "https://www.zoe.com.ua/"
+    "%D0%B3%D1%80%D0%B0%D1%84%D1%96%D0%BA%D0%B8-%D0%BF%D0%BE%D0%B3%D0%BE%D0%B4%D0%B8%D0%BD%D0%BD%D0%B8%D1%85-%D1%81%D1%82%D0%B0%D0%B1%D1%96%D0%BB%D1%96%D0%B7%D0%B0%D1%86%D1%96%D0%B9%D0%BD%D0%B8%D1%85/"
+)
+DEFAULT_ZOE_TG_URL = "https://t.me/s/Zaporizhzhyaoblenergo_news"
 DEFAULT_PRIMARY_URL = (
     "https://raw.githubusercontent.com/milkmann/gpv-zoe-zaporizhzhia/main/data/Zaporizhzhiaoblenergo.json"
 )
@@ -48,6 +53,8 @@ class Config:
     channel_check_interval_seconds: int
     log_level: str
     database_url: str = ""
+    zoe_schedule_url: str = DEFAULT_ZOE_SCHEDULE_URL
+    zoe_tg_url: str = DEFAULT_ZOE_TG_URL
 
 
 def load_config(base_dir: Path | None = None) -> Config:
@@ -64,9 +71,11 @@ def load_config(base_dir: Path | None = None) -> Config:
         cache_path=Path(os.environ.get("CACHE_PATH", str(data_dir / "schedule_cache.json"))),
         primary_url=os.environ.get("PRIMARY_DATA_URL", DEFAULT_PRIMARY_URL).strip(),
         fallback_url=os.environ.get("FALLBACK_DATA_URL", DEFAULT_FALLBACK_URL).strip(),
-        fetch_interval_seconds=max(15, int(os.environ.get("FETCH_INTERVAL_SECONDS", "30"))),
+        fetch_interval_seconds=max(10, int(os.environ.get("FETCH_INTERVAL_SECONDS", "15"))),
         alert_tick_seconds=max(5, int(os.environ.get("ALERT_TICK_SECONDS", "10"))),
-        channel_check_interval_seconds=max(20, int(os.environ.get("CHANNEL_CHECK_INTERVAL_SECONDS", "30"))),
+        channel_check_interval_seconds=max(15, int(os.environ.get("CHANNEL_CHECK_INTERVAL_SECONDS", "20"))),
         log_level=os.environ.get("LOG_LEVEL", "INFO").upper(),
         database_url=(os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or "").strip(),
+        zoe_schedule_url=os.environ.get("ZOE_SCHEDULE_URL", DEFAULT_ZOE_SCHEDULE_URL).strip(),
+        zoe_tg_url=os.environ.get("ZOE_TG_URL", DEFAULT_ZOE_TG_URL).strip(),
     )

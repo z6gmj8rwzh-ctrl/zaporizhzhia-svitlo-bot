@@ -1,20 +1,30 @@
-"""Async schedule fetcher with primary/fallback sources and local disk cache."""
+"""Async multi-source schedule fetcher prioritizing direct ZOE website + Telegram."""
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
-from datetime import datetime, timezone
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 import httpx
 
-from config import KYIV_TZ
-from schedule import day_timestamp_for
+from channel_monitor import parse_channel_html
+from config import DEFAULT_ZOE_SCHEDULE_URL, DEFAULT_ZOE_TG_URL, KYIV_TZ
+from zoe_parser import (
+    ParsedDaySchedule,
+    build_payload_from_parsed,
+    parse_zoe_telegram_posts,
+    parse_zoe_website_html,
+)
 
 logger = logging.getLogger(__name__)
+
+_GITHUB_SYNC_INTERVAL_SECONDS = 60.0
 
 
 def _parse_last_updated(payload: dict[str, Any]) -> datetime:
@@ -30,6 +40,17 @@ def _parse_last_updated(payload: dict[str, Any]) -> datetime:
     return datetime.min.replace(tzinfo=timezone.utc)
 
 
+def _parse_kyiv_label(raw: Any) -> datetime | None:
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    for fmt in ("%d.%m.%Y %H:%M", "%d.%m.%Y %H:%M:%S"):
+        try:
+            return datetime.strptime(raw.strip(), fmt).replace(tzinfo=KYIV_TZ)
+        except ValueError:
+            continue
+    return None
+
+
 def _is_valid_payload(payload: Any) -> bool:
     return (
         isinstance(payload, dict)
@@ -39,18 +60,162 @@ def _is_valid_payload(payload: Any) -> bool:
     )
 
 
-class ScheduleFetcher:
-    """Fetches and caches Zaporizhzhia outage JSON from GitHub sources."""
+def _content_hash(payload: dict[str, Any] | None) -> str:
+    if not payload:
+        return ""
+    core = {
+        "data": payload.get("fact", {}).get("data", {}),
+        "availability": payload.get("availability", {}),
+    }
+    blob = json.dumps(core, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
-    def __init__(self, primary_url: str, fallback_url: str, cache_path: Path) -> None:
+
+def extract_days_from_json(payload: dict[str, Any], source: str = "github") -> dict[str, ParsedDaySchedule]:
+    """Convert a canonical JSON payload into per-day ParsedDaySchedule records."""
+    days: dict[str, ParsedDaySchedule] = {}
+    fact_data = payload.get("fact", {}).get("data", {})
+    sched_updates = payload.get("schedule_updates") or {}
+    availability = payload.get("availability") or {}
+    fallback_upd_str = payload.get("fact", {}).get("update")
+    fallback_upd_dt = _parse_kyiv_label(fallback_upd_str)
+
+    for day_ts, queues in fact_data.items():
+        if not isinstance(queues, dict) or not queues:
+            continue
+        try:
+            day_dt = datetime.fromtimestamp(int(day_ts), tz=KYIV_TZ)
+        except (ValueError, OSError):
+            continue
+        raw_upd = sched_updates.get(day_ts)
+        upd_dt = _parse_kyiv_label(raw_upd)
+        upd_label = raw_upd if isinstance(raw_upd, str) and raw_upd.strip() else None
+        if upd_dt is None and fallback_upd_dt is not None and str(payload.get("fact", {}).get("today")) == str(day_ts):
+            upd_dt = fallback_upd_dt
+            upd_label = str(fallback_upd_str)
+        days[str(day_ts)] = ParsedDaySchedule(
+            day_dt=day_dt,
+            day_ts=str(day_ts),
+            queues=queues,
+            updated_at=upd_dt,
+            updated_label=upd_label,
+            source=source,
+            post_id=0,
+            no_gpv=(availability.get(str(day_ts)) == "no_gpv"),
+            is_update=bool(upd_dt),
+        )
+    return days
+
+
+def should_replace_day(current: ParsedDaySchedule | None, incoming: ParsedDaySchedule) -> bool:
+    """Decide whether incoming day schedule is fresher/better than current without rolling back."""
+    if current is None:
+        return True
+
+    # Same live official website source
+    if current.source == "zoe_web" and incoming.source == "zoe_web":
+        if incoming.post_id > current.post_id:
+            return True
+        if incoming.post_id < current.post_id:
+            return False
+        # Same post_id: accept in-place content edits or newly added timestamp
+        if incoming.queues != current.queues or incoming.no_gpv != current.no_gpv:
+            return True
+        if incoming.updated_at and (current.updated_at is None or incoming.updated_at > current.updated_at):
+            return True
+        return False
+
+    # Same Telegram channel source
+    if current.source == "zoe_tg" and incoming.source == "zoe_tg":
+        if incoming.post_id > current.post_id:
+            return True
+        if incoming.post_id < current.post_id:
+            return False
+        return incoming.queues != current.queues
+
+    # Official ZOE website vs Telegram channel
+    if current.source == "zoe_web" and incoming.source == "zoe_tg":
+        if current.updated_at and incoming.updated_at:
+            return incoming.updated_at >= current.updated_at + timedelta(seconds=60)
+        if current.updated_at is None and not current.is_update and incoming.is_update:
+            return True
+        return False
+
+    if current.source == "zoe_tg" and incoming.source == "zoe_web":
+        if current.updated_at and incoming.updated_at:
+            return incoming.updated_at >= current.updated_at - timedelta(seconds=60)
+        if incoming.is_update and not current.is_update:
+            return True
+        if not current.is_update and not incoming.is_update:
+            return True
+        return False
+
+    # Direct ZOE source vs GitHub mirror fallback
+    if current.source in ("zoe_web", "zoe_tg") and incoming.source == "github":
+        if current.updated_at and incoming.updated_at:
+            return incoming.updated_at >= current.updated_at + timedelta(seconds=60)
+        return False
+
+    if current.source == "github" and incoming.source in ("zoe_web", "zoe_tg"):
+        if current.updated_at and incoming.updated_at:
+            return incoming.updated_at >= current.updated_at - timedelta(seconds=60)
+        return True
+
+    # GitHub vs GitHub
+    if current.updated_at and incoming.updated_at:
+        return incoming.updated_at > current.updated_at
+    return incoming.updated_at is not None and current.updated_at is None
+
+
+class ScheduleFetcher:
+    """Fetches Zaporizhzhia outage schedules directly from ZOE web + TG with GitHub fallbacks."""
+
+    def __init__(
+        self,
+        primary_url: str,
+        fallback_url: str,
+        cache_path: Path,
+        zoe_schedule_url: str = DEFAULT_ZOE_SCHEDULE_URL,
+        zoe_tg_url: str = DEFAULT_ZOE_TG_URL,
+    ) -> None:
         self.primary_url = primary_url
         self.fallback_url = fallback_url
+        self.zoe_schedule_url = zoe_schedule_url
+        self.zoe_tg_url = zoe_tg_url
         self.cache_path = cache_path
         self._data: dict[str, Any] | None = self._load_disk_cache()
+        self._day_cache: dict[str, ParsedDaySchedule] = (
+            extract_days_from_json(self._data, source="github") if self._data else {}
+        )
+        self._first_seen_labels: dict[tuple[str, int], str] = {}
+        self._client: httpx.AsyncClient | None = None
+        self._last_github_sync: float = 0.0
 
     @property
     def data(self) -> dict[str, Any] | None:
         return self._data
+
+    @property
+    def content_version(self) -> str:
+        return _content_hash(self._data)
+
+    def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(
+                headers={
+                    "User-Agent": "Mozilla/5.0 (compatible; zaporizhzhia-svitlo-bot/2.0)",
+                    "Cache-Control": "no-cache",
+                    "Pragma": "no-cache",
+                },
+                follow_redirects=True,
+                timeout=12.0,
+            )
+        return self._client
+
+    async def close(self) -> None:
+        if self._client is not None and not self._client.is_closed:
+            await self._client.aclose()
+            self._client = None
 
     def _load_disk_cache(self) -> dict[str, Any] | None:
         if not self.cache_path.is_file():
@@ -70,11 +235,22 @@ class ScheduleFetcher:
         except OSError as exc:
             logger.warning("Failed to save disk cache %s: %s", self.cache_path, exc)
 
-    async def _fetch_json(self, client: httpx.AsyncClient, url: str) -> dict[str, Any] | None:
+    async def _fetch_text(self, url: str) -> str | None:
         if not url:
             return None
         try:
-            resp = await client.get(url, timeout=15.0, follow_redirects=True)
+            resp = await self._get_client().get(url, timeout=10.0)
+            resp.raise_for_status()
+            return resp.text
+        except httpx.HTTPError as exc:
+            logger.warning("Failed to fetch %s: %s", url, exc)
+            return None
+
+    async def _fetch_json(self, url: str) -> dict[str, Any] | None:
+        if not url:
+            return None
+        try:
+            resp = await self._get_client().get(url, timeout=12.0)
             resp.raise_for_status()
             payload = resp.json()
             if _is_valid_payload(payload):
@@ -84,26 +260,117 @@ class ScheduleFetcher:
             logger.warning("Failed to fetch schedule from %s: %s", url, exc)
         return None
 
-    async def refresh(self) -> dict[str, Any] | None:
-        """Fetch latest schedule from primary and fallback in parallel, returning freshest valid payload."""
-        headers = {
-            "User-Agent": "zaporizhzhia-svitlo-bot/1.0",
-            "Cache-Control": "no-cache",
-            "Pragma": "no-cache",
-        }
-        async with httpx.AsyncClient(headers=headers) as client:
-            results = await asyncio.gather(
-                self._fetch_json(client, self.primary_url),
-                self._fetch_json(client, self.fallback_url),
-                return_exceptions=True,
-            )
+    def _stabilize_label(self, day: ParsedDaySchedule, now_kyiv: datetime) -> ParsedDaySchedule:
+        """Keep a stable first-seen timestamp for initial posts without '(оновлено HH:MM)'."""
+        if day.updated_label or day.source != "zoe_web":
+            return day
+        key = (day.day_ts, day.post_id)
+        label = self._first_seen_labels.get(key)
+        if not label:
+            label = now_kyiv.strftime("%d.%m.%Y %H:%M")
+            self._first_seen_labels[key] = label
+        return ParsedDaySchedule(
+            day_dt=day.day_dt,
+            day_ts=day.day_ts,
+            queues=day.queues,
+            updated_at=day.updated_at,
+            updated_label=label,
+            source=day.source,
+            post_id=day.post_id,
+            no_gpv=day.no_gpv,
+            is_update=day.is_update,
+        )
 
-        candidates = [r for r in results if isinstance(r, dict)]
-        if not candidates:
+    def merge_candidates(
+        self,
+        candidate_maps: list[dict[str, ParsedDaySchedule]],
+        now: datetime | None = None,
+    ) -> dict[str, Any] | None:
+        """Merge parsed day schedules from multiple sources monotonically without rollback."""
+        now_kyiv = (now or datetime.now(KYIV_TZ)).astimezone(KYIV_TZ)
+        today_dt = now_kyiv.replace(hour=0, minute=0, second=0, microsecond=0)
+        min_keep_ts = int((today_dt - timedelta(days=2)).timestamp())
+
+        # Prune ancient days from memory cache
+        self._day_cache = {
+            ts: item for ts, item in self._day_cache.items() if int(ts) >= min_keep_ts
+        }
+
+        updated_any = False
+        for day_map in candidate_maps:
+            for day_ts, raw_item in day_map.items():
+                if int(day_ts) < min_keep_ts:
+                    continue
+                item = self._stabilize_label(raw_item, now_kyiv)
+                current = self._day_cache.get(day_ts)
+                if should_replace_day(current, item):
+                    self._day_cache[day_ts] = item
+                    updated_any = True
+
+        if not self._day_cache:
             return self._data
 
-        best = max(candidates, key=_parse_last_updated)
-        if self._data is None or _parse_last_updated(best) >= _parse_last_updated(self._data):
-            self._data = best
-            self._save_disk_cache(best)
+        new_payload = build_payload_from_parsed(self._day_cache, now=now_kyiv)
+        if not new_payload:
+            return self._data
+
+        if self._data is None or updated_any or _content_hash(new_payload) != _content_hash(self._data):
+            self._data = new_payload
+            self._save_disk_cache(new_payload)
         return self._data
+
+    async def refresh(self) -> dict[str, Any] | None:
+        """Fetch latest schedule directly from ZOE web + TG in parallel, with GitHub fallback."""
+        now_kyiv = datetime.now(KYIV_TZ)
+        now_mono = time.monotonic()
+        sync_github = (
+            self._data is None
+            or (now_mono - self._last_github_sync) >= _GITHUB_SYNC_INTERVAL_SECONDS
+        )
+
+        tasks: list[Any] = [
+            self._fetch_text(self.zoe_schedule_url),
+            self._fetch_text(self.zoe_tg_url),
+        ]
+        if sync_github:
+            tasks.append(self._fetch_json(self.primary_url))
+            tasks.append(self._fetch_json(self.fallback_url))
+
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        zoe_html = results[0] if isinstance(results[0], str) else None
+        tg_html = results[1] if isinstance(results[1], str) else None
+
+        candidate_maps: list[dict[str, ParsedDaySchedule]] = []
+        if zoe_html:
+            web_days = parse_zoe_website_html(zoe_html, now=now_kyiv)
+            if web_days:
+                candidate_maps.append(web_days)
+        if tg_html:
+            tg_posts = parse_channel_html("Zaporizhzhyaoblenergo_news", "@Zaporizhzhyaoblenergo_news", tg_html)
+            tg_days = parse_zoe_telegram_posts(tg_posts, now=now_kyiv)
+            if tg_days:
+                candidate_maps.append(tg_days)
+
+        # If direct sources both failed and we didn't fetch GitHub yet, fetch GitHub immediately
+        if not candidate_maps and not sync_github:
+            gh_results = await asyncio.gather(
+                self._fetch_json(self.primary_url),
+                self._fetch_json(self.fallback_url),
+                return_exceptions=True,
+            )
+            sync_github = True
+        else:
+            gh_results = results[2:] if sync_github else []
+
+        if sync_github:
+            self._last_github_sync = now_mono
+            gh_payloads = [r for r in gh_results if isinstance(r, dict)]
+            gh_payloads.sort(key=_parse_last_updated)
+            for payload in gh_payloads:
+                candidate_maps.append(extract_days_from_json(payload, source="github"))
+
+        if not candidate_maps:
+            return self._data
+
+        return self.merge_candidates(candidate_maps, now=now_kyiv)

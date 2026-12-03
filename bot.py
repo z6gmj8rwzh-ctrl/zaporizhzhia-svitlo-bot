@@ -1140,10 +1140,23 @@ async def _run_alert_pass(app: Application) -> None:
     if data is None:
         return
     now = datetime.now(KYIV_TZ)
+    pending: list[tuple[UserConfig, PendingAlert]] = []
     for user in storage.list_active_users():
-        alerts = evaluate_user_alerts(user, data, now, storage)
-        for alert in alerts:
-            await _send_alert_safe(app, storage, user, alert, data)
+        for alert in evaluate_user_alerts(user, data, now, storage):
+            pending.append((user, alert))
+    if not pending:
+        return
+    if len(pending) == 1:
+        user, alert = pending[0]
+        await _send_alert_safe(app, storage, user, alert, data)
+        return
+    sem = asyncio.Semaphore(10)
+
+    async def _dispatch(u: UserConfig, a: PendingAlert) -> None:
+        async with sem:
+            await _send_alert_safe(app, storage, u, a, data)
+
+    await asyncio.gather(*(_dispatch(u, a) for u, a in pending), return_exceptions=True)
 
 
 async def _fetch_loop(app: Application, config: Config) -> None:
@@ -1151,9 +1164,9 @@ async def _fetch_loop(app: Application, config: Config) -> None:
     storage: Storage = app.bot_data["storage"]
     while True:
         try:
-            prev_updated = (fetcher.data or {}).get("lastUpdated")
+            prev_version = fetcher.content_version
             new_data = await fetcher.refresh()
-            if new_data is not None and new_data.get("lastUpdated") != prev_updated:
+            if new_data is not None and fetcher.content_version != prev_version:
                 await _run_alert_pass(app)
                 await _prewarm_active_cards(app)
             cutoff = int((datetime.now(KYIV_TZ) - timedelta(days=3)).timestamp())
@@ -1355,6 +1368,8 @@ async def post_shutdown(app: Application) -> None:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+    fetcher: ScheduleFetcher = app.bot_data["fetcher"]
+    await fetcher.close()
     storage: Storage = app.bot_data["storage"]
     storage.close()
     logger.info("Bot shut down cleanly.")
@@ -1363,7 +1378,13 @@ async def post_shutdown(app: Application) -> None:
 def build_application(config: Config) -> Application:
     storage = Storage(config.db_path, database_url=config.database_url)
     logger.info("Storage backend: %s", "PostgreSQL" if config.database_url else f"SQLite ({config.db_path})")
-    fetcher = ScheduleFetcher(config.primary_url, config.fallback_url, config.cache_path)
+    fetcher = ScheduleFetcher(
+        config.primary_url,
+        config.fallback_url,
+        config.cache_path,
+        zoe_schedule_url=config.zoe_schedule_url,
+        zoe_tg_url=config.zoe_tg_url,
+    )
     channel_monitor = ChannelMonitor()
 
     app = (
