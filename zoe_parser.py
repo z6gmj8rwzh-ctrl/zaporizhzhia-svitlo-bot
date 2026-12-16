@@ -98,6 +98,7 @@ class ParsedDaySchedule:
     post_id: int = 0
     no_gpv: bool = False
     is_update: bool = False
+    payload_ts: datetime | None = None
 
 
 def _clean_html_to_lines(raw_html: str) -> list[str]:

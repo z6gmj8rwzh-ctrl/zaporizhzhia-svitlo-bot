@@ -505,6 +505,62 @@ class DirectZoeParserTests(unittest.TestCase):
         self.assertEqual(days[dec3_ts].queues["GPV3.2"]["1"], "yes")
         self.assertEqual(days[dec3_ts].queues["GPV3.2"]["17"], "no")
 
+    def test_github_updates_never_freeze_or_rollback(self) -> None:
+        now = datetime(2026, 12, 16, 6, 30, tzinfo=KYIV_TZ)
+        day_ts = str(int(datetime(2026, 12, 16, 0, 0, tzinfo=KYIV_TZ).timestamp()))
+
+        # 1) Initial zoe_web post WITHOUT '(оновлено HH:MM)' (updated_at=None)
+        initial_web_html = """
+        <article id="post-394070">
+          <h2>16 ГРУДНЯ ПО ЗАПОРІЗЬКІЙ ОБЛАСТІ ДІЯТИМУТЬ ГПВ</h2>
+          <div class="content"><p>
+            1.1: 00:00 – 05:00<br />1.2: 00:00 – 04:00<br />2.1: 05:00 – 10:00<br />
+            2.2: 05:00 – 10:00<br />3.1: 04:00 – 09:00<br />3.2: 00:00 – 04:00<br />
+            4.1: 00:00 – 05:00, 09:00 – 14:00<br />4.2: 00:00 – 03:30<br />
+            5.1: 04:00 – 09:00<br />5.2: 10:00 – 15:00<br />6.1: 00:00 – 04:00<br />6.2: 06:30 – 10:30
+          </p></div>
+        </article>
+        """
+        web_initial = parse_zoe_website_html(initial_web_html, now=now)
+        self.assertIsNone(web_initial[day_ts].updated_at)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fetcher = ScheduleFetcher("", "", Path(tmp) / "cache.json")
+            fetcher.merge_candidates([web_initial], now=now)
+            self.assertEqual(fetcher.data["fact"]["data"][day_ts]["GPV4.1"]["10"], "no")
+
+            # 2) Timestamped GitHub update (06:18) MUST replace the timestamp-less initial zoe_web post
+            gh_0618 = {
+                "lastUpdated": "2026-12-16T04:20:00+00:00",
+                "fact": {
+                    "today": int(day_ts),
+                    "update": "16.12.2026 06:18",
+                    "data": {day_ts: {"GPV4.1": _build_hours({"13": "no", "14": "no"})}},
+                },
+                "schedule_updates": {day_ts: "16.12.2026 06:18"},
+            }
+            fetcher.merge_candidates([extract_days_from_json(gh_0618)], now=now)
+            self.assertEqual(fetcher.data["fact"]["data"][day_ts]["GPV4.1"]["10"], "yes")
+            self.assertEqual(fetcher.data["fact"]["data"][day_ts]["GPV4.1"]["13"], "no")
+
+            # 3) Timestamp-less initial zoe_web post MUST NOT roll back the 06:18 GitHub update
+            fetcher.merge_candidates([web_initial], now=now)
+            self.assertEqual(fetcher.data["fact"]["data"][day_ts]["GPV4.1"]["10"], "yes")
+            self.assertEqual(fetcher.data["fact"]["data"][day_ts]["GPV4.1"]["13"], "no")
+
+            # 4) Same-minute GitHub correction with newer lastUpdated MUST apply
+            gh_0618_v2 = {
+                "lastUpdated": "2026-12-16T04:30:00+00:00",
+                "fact": {
+                    "today": int(day_ts),
+                    "update": "16.12.2026 06:18",
+                    "data": {day_ts: {"GPV4.1": _build_hours({"13": "no", "14": "no", "15": "no"})}},
+                },
+                "schedule_updates": {day_ts: "16.12.2026 06:18"},
+            }
+            fetcher.merge_candidates([extract_days_from_json(gh_0618_v2)], now=now)
+            self.assertEqual(fetcher.data["fact"]["data"][day_ts]["GPV4.1"]["15"], "no")
+
 
 if __name__ == "__main__":
     unittest.main()
