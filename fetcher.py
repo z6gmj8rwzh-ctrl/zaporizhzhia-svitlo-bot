@@ -25,9 +25,9 @@ from zoe_parser import (
 logger = logging.getLogger(__name__)
 
 _GITHUB_SYNC_INTERVAL_WHEN_WEB_OK = 60.0
-_ZOE_WEB_TIMEOUT_SECONDS = 4.5
+_ZOE_WEB_TIMEOUT_SECONDS = 3.5
 _ZOE_WEB_BACKOFF_FAILURES = 2
-_ZOE_WEB_BACKOFF_SECONDS = 600.0
+_ZOE_WEB_BACKOFF_SECONDS = 300.0
 
 
 def _parse_last_updated(payload: dict[str, Any]) -> datetime | None:
