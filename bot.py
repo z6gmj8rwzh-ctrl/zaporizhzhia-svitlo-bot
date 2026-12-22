@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import html
 import logging
+import time
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -18,7 +19,7 @@ from telegram import (
     Update,
 )
 from telegram.constants import ParseMode
-from telegram.error import BadRequest, Forbidden, TelegramError
+from telegram.error import BadRequest, Forbidden, NetworkError, TelegramError, TimedOut
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -29,12 +30,6 @@ from telegram.ext import (
 )
 
 from card_renderer import render_schedule_card_png
-from channel_monitor import (
-    ChannelMonitor,
-    ChannelPost,
-    format_emergency_alert,
-    is_emergency_power_post,
-)
 from config import KYIV_TZ, ZOE_OUTAGE_URL, ZOE_TELEGRAM_URL, Config, load_config
 from fetcher import ScheduleFetcher
 from i18n import (
@@ -500,7 +495,7 @@ async def _prewarm_cards_for_user(app: Application, user: UserConfig) -> None:
         return
     today = datetime.now(KYIV_TZ)
     tomorrow = today + timedelta(days=1)
-    places = storage.list_places(user.chat_id)
+    places = await asyncio.to_thread(storage.list_places, user.chat_id)
     targets: list[tuple[str, str | None]] = [(user.queue, None)]
     matched = _find_matching_place(places, user.queue)
     if matched:
@@ -518,7 +513,8 @@ async def _prewarm_cards_for_user(app: Application, user: UserConfig) -> None:
 
 async def _prewarm_active_cards(app: Application) -> None:
     storage: Storage = app.bot_data["storage"]
-    for user in storage.list_active_users():
+    users = await asyncio.to_thread(storage.list_active_users)
+    for user in users:
         if user.show_schedule_card:
             await _prewarm_cards_for_user(app, user)
 
@@ -662,46 +658,6 @@ async def cmd_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     )
 
 
-async def cmd_incidents(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not update.effective_chat or not update.message:
-        return
-    storage: Storage = context.application.bot_data["storage"]
-    user = storage.ensure_user(update.effective_chat.id)
-    lang = user.lang
-    monitor: ChannelMonitor = context.application.bot_data["channel_monitor"]
-    all_posts_map = await monitor.fetch_all()
-    cutoff = datetime.now(KYIV_TZ) - timedelta(hours=24)
-    matched: list[ChannelPost] = []
-    for posts in all_posts_map.values():
-        for post in posts:
-            if post.published_at.astimezone(KYIV_TZ) >= cutoff and is_emergency_power_post(post.text):
-                matched.append(post)
-
-    matched.sort(key=lambda p: p.published_at, reverse=True)
-    if not matched:
-        await update.message.reply_text(
-            t(lang, "incidents_empty"),
-            reply_markup=build_main_keyboard(lang),
-        )
-        return
-
-    lines = [t(lang, "incidents_header")]
-    link_label = t(lang, "incidents_link")
-    for post in matched[:5]:
-        local_t = post.published_at.astimezone(KYIV_TZ).strftime("%d.%m %H:%M")
-        snippet = post.text.replace("\n", " ")
-        if len(snippet) > 220:
-            snippet = snippet[:217] + "..."
-        lines.append(f"• <b>{post.channel_label}</b> ({local_t}): {snippet} <a href='{post.url}'>{link_label}</a>")
-
-    await update.message.reply_text(
-        "\n\n".join(lines),
-        parse_mode=ParseMode.HTML,
-        disable_web_page_preview=True,
-        reply_markup=build_main_keyboard(lang),
-    )
-
-
 async def _answer_query_safe(query: Any) -> None:
     try:
         await query.answer()
@@ -790,7 +746,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
 
     if action == "toggle":
-        if payload not in ("notify_on_restore", "notify_on_change", "notify_on_emergency", "paused", "show_schedule_card"):
+        if payload not in ("notify_on_restore", "notify_on_change", "paused", "show_schedule_card"):
             return
         user = storage.toggle_field(chat_id, payload)
         await query.edit_message_text(
@@ -1133,44 +1089,59 @@ async def on_text_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         )
 
 
-async def _run_alert_pass(app: Application) -> None:
-    fetcher: ScheduleFetcher = app.bot_data["fetcher"]
-    storage: Storage = app.bot_data["storage"]
-    data = fetcher.data
-    if data is None:
-        return
-    now = datetime.now(KYIV_TZ)
+def _collect_pending_alerts(
+    storage: Storage,
+    data: dict,
+    now: datetime,
+) -> list[tuple[UserConfig, PendingAlert]]:
     pending: list[tuple[UserConfig, PendingAlert]] = []
     for user in storage.list_active_users():
         for alert in evaluate_user_alerts(user, data, now, storage):
             pending.append((user, alert))
-    if not pending:
-        return
-    if len(pending) == 1:
-        user, alert = pending[0]
-        await _send_alert_safe(app, storage, user, alert, data)
-        return
-    sem = asyncio.Semaphore(10)
+    return pending
 
-    async def _dispatch(u: UserConfig, a: PendingAlert) -> None:
-        async with sem:
-            await _send_alert_safe(app, storage, u, a, data)
 
-    await asyncio.gather(*(_dispatch(u, a) for u, a in pending), return_exceptions=True)
+async def _run_alert_pass(app: Application) -> None:
+    lock: asyncio.Lock = app.bot_data.setdefault("alert_lock", asyncio.Lock())
+    async with lock:
+        fetcher: ScheduleFetcher = app.bot_data["fetcher"]
+        storage: Storage = app.bot_data["storage"]
+        data = fetcher.data
+        if data is None:
+            return
+        now = datetime.now(KYIV_TZ)
+        pending = await asyncio.to_thread(_collect_pending_alerts, storage, data, now)
+        if not pending:
+            return
+        if len(pending) == 1:
+            user, alert = pending[0]
+            await _send_alert_safe(app, storage, user, alert, data)
+            return
+        sem = asyncio.Semaphore(10)
+
+        async def _dispatch(u: UserConfig, a: PendingAlert) -> None:
+            async with sem:
+                await _send_alert_safe(app, storage, u, a, data)
+
+        await asyncio.gather(*(_dispatch(u, a) for u, a in pending), return_exceptions=True)
 
 
 async def _fetch_loop(app: Application, config: Config) -> None:
     fetcher: ScheduleFetcher = app.bot_data["fetcher"]
     storage: Storage = app.bot_data["storage"]
+    last_cleanup = time.monotonic()
     while True:
         try:
             prev_version = fetcher.content_version
             new_data = await fetcher.refresh()
             if new_data is not None and fetcher.content_version != prev_version:
                 await _run_alert_pass(app)
-                await _prewarm_active_cards(app)
-            cutoff = int((datetime.now(KYIV_TZ) - timedelta(days=3)).timestamp())
-            storage.cleanup_old_notifications(cutoff)
+                asyncio.create_task(_prewarm_active_cards(app))
+            now_mono = time.monotonic()
+            if (now_mono - last_cleanup) >= 3600.0:
+                cutoff = int((datetime.now(KYIV_TZ) - timedelta(days=3)).timestamp())
+                await asyncio.to_thread(storage.cleanup_old_notifications, cutoff)
+                last_cleanup = now_mono
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -1186,7 +1157,7 @@ async def _send_alert_safe(
     data: dict,
 ) -> None:
     if user.show_schedule_card and alert.card_day_dt and alert.card_queue and alert.card_title:
-        places = storage.list_places(user.chat_id)
+        places = await asyncio.to_thread(storage.list_places, user.chat_id)
         matched = _find_matching_place(places, alert.card_queue)
         card_title = f"{matched.name} · {alert.card_title}" if matched else alert.card_title
         try:
@@ -1205,7 +1176,7 @@ async def _send_alert_safe(
         except Forbidden:
             logger.info("User %s blocked the bot; pausing notifications.", user.chat_id)
             if not user.paused:
-                storage.toggle_field(user.chat_id, "paused")
+                await asyncio.to_thread(storage.toggle_field, user.chat_id, "paused")
             return
     await _send_safe(app, storage, user, alert.text)
 
@@ -1221,7 +1192,7 @@ async def _send_safe(app: Application, storage: Storage, user: UserConfig, text:
     except Forbidden:
         logger.info("User %s blocked the bot; pausing notifications.", user.chat_id)
         if not user.paused:
-            storage.toggle_field(user.chat_id, "paused")
+            await asyncio.to_thread(storage.toggle_field, user.chat_id, "paused")
     except TelegramError as exc:
         logger.warning("Failed to send alert to %s: %s", user.chat_id, exc)
 
@@ -1237,51 +1208,12 @@ async def _alert_loop(app: Application, config: Config) -> None:
         await asyncio.sleep(config.alert_tick_seconds)
 
 
-async def _process_channel_updates(app: Application, seed_only: bool = False) -> None:
-    monitor: ChannelMonitor = app.bot_data["channel_monitor"]
-    storage: Storage = app.bot_data["storage"]
-    posts_by_channel = await monitor.fetch_all()
-    for channel, posts in posts_by_channel.items():
-        if not posts:
-            continue
-        latest_id = max(p.numeric_id for p in posts)
-        watermark = storage.get_channel_watermark(channel)
-        if watermark is None:
-            storage.set_channel_watermark(channel, latest_id)
-            continue
-
-        new_posts = [p for p in posts if p.numeric_id > watermark]
-        if not new_posts:
-            continue
-        storage.set_channel_watermark(channel, latest_id)
-
-        if seed_only:
-            continue
-
-        emergency_posts = [p for p in new_posts if is_emergency_power_post(p.text)]
-        if not emergency_posts:
-            continue
-
-        users = storage.list_emergency_users()
-        for post in emergency_posts:
-            for user in users:
-                event_key = f"chan:{post.post_id}"
-                if storage.was_notified(user.chat_id, event_key):
-                    continue
-                msg = format_emergency_alert(post, lang=user.lang)
-                await _send_safe(app, storage, user, msg)
-                storage.mark_notified(user.chat_id, event_key, int(datetime.now(KYIV_TZ).timestamp()))
-
-
-async def _channel_loop(app: Application, config: Config) -> None:
-    while True:
-        try:
-            await _process_channel_updates(app, seed_only=False)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            logger.exception("Unexpected error in channel loop: %s", exc)
-        await asyncio.sleep(config.channel_check_interval_seconds)
+async def _on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    err = context.error
+    if isinstance(err, (NetworkError, TimedOut)):
+        logger.warning("Transient Telegram network error: %s", err)
+        return
+    logger.exception("Unhandled exception while handling update %s", update, exc_info=err)
 
 
 async def _register_bot_commands(app: Application) -> None:
@@ -1292,7 +1224,6 @@ async def _register_bot_commands(app: Application) -> None:
             ("tomorrow", "Графік на завтра"),
             ("all", "Стан усіх 12 черг зараз"),
             ("places", "Мої місця (Дім, Друзі…)"),
-            ("incidents", "Термінові перебої/обстріли"),
             ("queue", "Обрати або змінити чергу"),
             ("settings", "Налаштування сповіщень"),
             ("help", "Довідка та команди"),
@@ -1304,7 +1235,6 @@ async def _register_bot_commands(app: Application) -> None:
             ("tomorrow", "Графік на завтра"),
             ("all", "Стан усіх 12 черг зараз"),
             ("places", "Мої місця (Дім, Друзі…)"),
-            ("incidents", "Термінові перебої/обстріли"),
             ("queue", "Обрати або змінити чергу"),
             ("settings", "Налаштування сповіщень"),
             ("help", "Довідка та команди"),
@@ -1316,7 +1246,6 @@ async def _register_bot_commands(app: Application) -> None:
             ("tomorrow", "График на завтра"),
             ("all", "Статус всех 12 очередей сейчас"),
             ("places", "Мои места (Дом, Друзья…)"),
-            ("incidents", "Срочные перебои/обстрелы"),
             ("queue", "Выбрать или сменить очередь"),
             ("settings", "Настройки уведомлений"),
             ("help", "Справка и команды"),
@@ -1328,7 +1257,6 @@ async def _register_bot_commands(app: Application) -> None:
             ("tomorrow", "Tomorrow's outage schedule"),
             ("all", "All 12 queues status now"),
             ("places", "My places (Home, Friends…)"),
-            ("incidents", "Recent urgent power reports"),
             ("queue", "Choose or change queue"),
             ("settings", "Notification settings"),
             ("help", "Help & commands"),
@@ -1348,18 +1276,15 @@ async def post_init(app: Application) -> None:
     fetcher: ScheduleFetcher = app.bot_data["fetcher"]
     await _register_bot_commands(app)
     await fetcher.refresh()
-    await _process_channel_updates(app, seed_only=True)
     app.bot_data["tasks"] = [
         asyncio.create_task(_prewarm_active_cards(app), name="prewarm_cards"),
         asyncio.create_task(_fetch_loop(app, config), name="fetch_loop"),
         asyncio.create_task(_alert_loop(app, config), name="alert_loop"),
-        asyncio.create_task(_channel_loop(app, config), name="channel_loop"),
     ]
     logger.info(
-        "Background tasks started (fetch=%ss, alert=%ss, channels=%ss)",
+        "Background tasks started (fetch=%ss, alert=%ss)",
         config.fetch_interval_seconds,
         config.alert_tick_seconds,
-        config.channel_check_interval_seconds,
     )
 
 
@@ -1385,7 +1310,6 @@ def build_application(config: Config) -> Application:
         zoe_schedule_url=config.zoe_schedule_url,
         zoe_tg_url=config.zoe_tg_url,
     )
-    channel_monitor = ChannelMonitor()
 
     app = (
         Application.builder()
@@ -1401,7 +1325,7 @@ def build_application(config: Config) -> Application:
     app.bot_data["config"] = config
     app.bot_data["storage"] = storage
     app.bot_data["fetcher"] = fetcher
-    app.bot_data["channel_monitor"] = channel_monitor
+    app.bot_data["alert_lock"] = asyncio.Lock()
 
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("help", cmd_help))
@@ -1411,10 +1335,10 @@ def build_application(config: Config) -> Application:
     app.add_handler(CommandHandler("tomorrow", cmd_tomorrow))
     app.add_handler(CommandHandler("all", cmd_all))
     app.add_handler(CommandHandler("places", cmd_places))
-    app.add_handler(CommandHandler("incidents", cmd_incidents))
     app.add_handler(CommandHandler("settings", cmd_settings))
     app.add_handler(CallbackQueryHandler(on_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text_button))
+    app.add_error_handler(_on_error)
     return app
 
 
@@ -1424,6 +1348,8 @@ def main() -> None:
         level=getattr(logging, config.log_level, logging.INFO),
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
     if not config.bot_token:
         raise SystemExit(
             "Помилка: не задано BOT_TOKEN.\n"

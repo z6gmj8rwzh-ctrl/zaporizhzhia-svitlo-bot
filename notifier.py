@@ -9,6 +9,7 @@ from typing import Any
 from config import KYIV_TZ
 from i18n import t
 from schedule import (
+    _slots_from_hours,
     collect_timeline_intervals,
     compute_hours_diff,
     day_timestamp_for,
@@ -30,17 +31,34 @@ class PendingAlert:
     card_title: str | None = None
 
 
+def _hours_states_equal(
+    old_hours: dict[str, Any] | None,
+    new_hours: dict[str, Any] | None,
+    day_ts: str,
+) -> bool:
+    if not old_hours or not new_hours:
+        return False
+    old_states = [s.state for s in _slots_from_hours(old_hours, day_ts)]
+    new_states = [s.state for s in _slots_from_hours(new_hours, day_ts)]
+    return old_states == new_states
+
+
 def seed_user_snapshots(storage: Storage, data: dict[str, Any] | None, chat_id: int, queue: str, now: datetime) -> None:
     """Record current schedule signatures as baseline when a user selects a queue."""
     if not data:
         return
-    local_today = now.astimezone(KYIV_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+    local_now = now.astimezone(KYIV_TZ)
+    now_ts = int(local_now.timestamp())
+    local_today = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
     for offset in (0, 1):
         day_ts = str(int((local_today + timedelta(days=offset)).timestamp()))
         sig = schedule_signature(data, day_ts, queue)
         if sig:
             hours = extract_day_hours(data, day_ts, queue)
             storage.set_snapshot(chat_id, day_ts, queue, sig, hours=hours)
+            storage.mark_notified(chat_id, f"sched_sig:{day_ts}:{queue}:{sig}", now_ts)
+            if offset == 1:
+                storage.mark_notified(chat_id, f"sched_pub:{day_ts}:{queue}", now_ts)
 
 
 def evaluate_user_alerts(
@@ -65,6 +83,9 @@ def evaluate_user_alerts(
     today_ts = day_timestamp_for(today_dt)
     tomorrow_ts = day_timestamp_for(tomorrow_dt)
 
+    # Capture before the loop so seeding today on a brand-new user cannot trigger a bogus tomorrow alert
+    had_today_before = storage.get_snapshot(user.chat_id, today_ts) is not None
+
     # 1. Schedule change & newly published tomorrow schedule alerts
     for day_dt, day_ts, label_key in (
         (today_dt, today_ts, "today_title"),
@@ -76,9 +97,18 @@ def evaluate_user_alerts(
         prev = storage.get_snapshot(user.chat_id, day_ts)
         label = t(lang, label_key)
         new_hours = extract_day_hours(data, day_ts, queue)
+        sig_key = f"sched_sig:{day_ts}:{queue}:{sig}"
+
         if prev is None:
             # First time seeing this day: notify if tomorrow just appeared and user already tracked today
-            if day_ts == tomorrow_ts and storage.get_snapshot(user.chat_id, today_ts) is not None and user.notify_on_change:
+            pub_key = f"sched_pub:{day_ts}:{queue}"
+            if (
+                day_ts == tomorrow_ts
+                and had_today_before
+                and user.notify_on_change
+                and not storage.was_notified(user.chat_id, pub_key)
+                and not storage.was_notified(user.chat_id, sig_key)
+            ):
                 body = format_day_schedule(data, day_dt, queue, label, lang=lang)
                 alerts.append(
                     PendingAlert(
@@ -89,11 +119,18 @@ def evaluate_user_alerts(
                         card_title=label,
                     )
                 )
+                storage.mark_notified(user.chat_id, pub_key, now_ts)
             storage.set_snapshot(user.chat_id, day_ts, queue, sig, hours=new_hours)
+            storage.mark_notified(user.chat_id, sig_key, now_ts)
         elif prev != (queue, sig):
             prev_hours = storage.get_snapshot_hours(user.chat_id, day_ts) if prev[0] == queue else None
             storage.set_snapshot(user.chat_id, day_ts, queue, sig, hours=new_hours)
-            if user.notify_on_change:
+            # Never re-send an identical schedule signature we already notified (prevents A->B->A duplicates),
+            # and skip no-op metadata changes where all 48 half-hour slots stayed identical.
+            already_sent_sig = storage.was_notified(user.chat_id, sig_key)
+            slots_unchanged = prev[0] == queue and _hours_states_equal(prev_hours, new_hours, day_ts)
+            storage.mark_notified(user.chat_id, sig_key, now_ts)
+            if user.notify_on_change and not already_sent_sig and not slots_unchanged:
                 diff_text = compute_hours_diff(prev_hours, new_hours, day_dt, lang=lang)
                 body = format_day_schedule(data, day_dt, queue, label, lang=lang)
                 if diff_text:

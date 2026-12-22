@@ -28,8 +28,8 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "start_intro": (
             "⚡ <b>Бот сповіщень про відключення світла у Запоріжжі (АТ «Запоріжжяобленерго»)</b>\n\n"
-            "Я автоматично попереджу вас перед плановим відключенням, повідомлю про повернення світла, "
-            "оновлення графіка та термінові аварійні перебої (після вибухів чи атак дронів).\n\n"
+            "Я автоматично попереджу вас перед плановим відключенням, повідомлю про повернення світла "
+            "та оновлення графіка.\n\n"
         ),
         "start_has_queue": "Ваша поточна черга: <b>{q}</b>.\nКористуйтеся кнопками внизу або оберіть іншу чергу:",
         "start_pick_queue": "Для початку оберіть вашу чергу ГПВ (наприклад, <b>1.1</b>):",
@@ -41,7 +41,6 @@ STRINGS: dict[str, dict[str, str]] = {
             "/tomorrow — графік відключень на завтра\n"
             "/all — стан усіх 12 черг Запоріжжя зараз\n"
             "/places — мої адреси (Дім, Друзі, Дівчина…)\n"
-            "/incidents — останні термінові повідомлення про перебої\n"
             "/queue — обрати або змінити чергу (1.1 – 6.2)\n"
             "/settings — час попередження, мова та інші опції\n\n"
             "• Дізнатися свою чергу за адресою: <a href='{zoe_url}'>zoe.com.ua/outage</a>\n"
@@ -197,8 +196,8 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "start_intro": (
             "⚡ <b>Бот уведомлений об отключении света в Запорожье (ПАО «Запоріжжяобленерго»)</b>\n\n"
-            "Я автоматически предупрежу вас перед плановым отключением, сообщу о включении света, "
-            "обновлении графика и срочных аварийных перебоях (после взрывов или атак дронов).\n\n"
+            "Я автоматически предупрежу вас перед плановым отключением, сообщу о включении света "
+            "и обновлении графика.\n\n"
         ),
         "start_has_queue": "Ваша текущая очередь: <b>{q}</b>.\nИспользуйте кнопки внизу или выберите другую очередь:",
         "start_pick_queue": "Для начала выберите вашу очередь ГПВ (например, <b>1.1</b>):",
@@ -210,7 +209,6 @@ STRINGS: dict[str, dict[str, str]] = {
             "/tomorrow — график отключений на завтра\n"
             "/all — статус всех 12 очередей Запорожья сейчас\n"
             "/places — мои места (Дом, Друзья, Девушка…)\n"
-            "/incidents — последние срочные сообщения о перебоях\n"
             "/queue — выбрать или сменить очередь (1.1 – 6.2)\n"
             "/settings — время предупреждения, язык и другие опции\n\n"
             "• Узнать свою очередь по адресу: <a href='{zoe_url}'>zoe.com.ua/outage</a>\n"
@@ -367,7 +365,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "start_intro": (
             "⚡ <b>Zaporizhzhia Power Outage Alert Bot (Zaporizhzhiaoblenergo)</b>\n\n"
             "I will automatically warn you before scheduled outages, notify you when power returns, "
-            "alert on schedule updates, and forward urgent disruption reports (after explosions/drone attacks).\n\n"
+            "and alert on schedule updates.\n\n"
         ),
         "start_has_queue": "Your current queue: <b>{q}</b>.\nUse the buttons below or choose a different queue:",
         "start_pick_queue": "To get started, choose your outage queue (e.g. <b>1.1</b>):",
@@ -379,7 +377,6 @@ STRINGS: dict[str, dict[str, str]] = {
             "/tomorrow — tomorrow's outage schedule\n"
             "/all — all 12 Zaporizhzhia queues status now\n"
             "/places — saved places (Home, Friends…)\n"
-            "/incidents — recent urgent outage reports\n"
             "/queue — choose or change queue (1.1 – 6.2)\n"
             "/settings — warning lead time, language & options\n\n"
             "• Check queue by address: <a href='{zoe_url}'>zoe.com.ua/outage</a>\n"

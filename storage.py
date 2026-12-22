@@ -64,7 +64,16 @@ class Storage:
         url = self.database_url
         if url.startswith("postgres://"):
             url = "postgresql://" + url.removeprefix("postgres://")
-        self._pg_conn = psycopg.connect(url, row_factory=dict_row, autocommit=False)
+        self._pg_conn = psycopg.connect(
+            url,
+            row_factory=dict_row,
+            autocommit=False,
+            connect_timeout=10,
+            keepalives=1,
+            keepalives_idle=30,
+            keepalives_interval=10,
+            keepalives_count=3,
+        )
 
     def close(self) -> None:
         with self._lock:

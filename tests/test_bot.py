@@ -12,11 +12,7 @@ from unittest.mock import AsyncMock
 
 from bot import _send_alert_safe, build_now_keyboard, build_schedule_keyboard
 from card_renderer import render_schedule_card_png
-from channel_monitor import (
-    format_emergency_alert,
-    is_emergency_power_post,
-    parse_channel_html,
-)
+from channel_monitor import parse_channel_html
 from config import KYIV_TZ
 from fetcher import ScheduleFetcher, extract_days_from_json
 from notifier import evaluate_user_alerts, seed_user_snapshots
@@ -269,6 +265,16 @@ class NotifierTests(unittest.TestCase):
         alerts_next = evaluate_user_alerts(user, self.data, datetime(2026, 11, 25, 12, 1, tzinfo=KYIV_TZ), self.storage)
         self.assertEqual(alerts_next, [])
 
+        # Flap A -> B -> A must NEVER re-send A, and tomorrow published must NEVER fire twice
+        self.data["fact"]["data"][self.today_ts]["GPV1.1"]["15"] = "yes"  # revert back to initial A
+        alerts_flap = evaluate_user_alerts(user, self.data, datetime(2026, 11, 25, 12, 2, tzinfo=KYIV_TZ), self.storage)
+        self.assertEqual(alerts_flap, [])
+
+        # Metadata-only availability flicker (hours identical) must NOT send a duplicate schedule update
+        self.data["availability"][self.today_ts] = "cached"
+        alerts_meta = evaluate_user_alerts(user, self.data, datetime(2026, 11, 25, 12, 3, tzinfo=KYIV_TZ), self.storage)
+        self.assertEqual(alerts_meta, [])
+
     def test_paused_user_gets_no_alerts(self) -> None:
         self.storage.set_queue(999, "GPV1.1")
         user = self.storage.toggle_field(999, "paused")
@@ -354,41 +360,20 @@ class NotifierTests(unittest.TestCase):
 
 
 class ChannelMonitorTests(unittest.TestCase):
-    def test_emergency_post_filter(self) -> None:
-        # True positives
-        self.assertTrue(is_emergency_power_post("У Запоріжжі після вибуху перебої зі світлом\n@prozaporizhzhia"))
-        self.assertTrue(is_emergency_power_post("Перепади напруги у Запоріжжі після вибуху"))
-        self.assertTrue(is_emergency_power_post("Через атаку дронів пошкоджено мережі, частина міста без електроенергії"))
-        self.assertTrue(is_emergency_power_post("Запоріжжяобленерго: застосовано ГАВ по місту"))
-
-        # True negatives (routine news & regular schedules)
-        self.assertFalse(is_emergency_power_post("Рух транспорту мостами та греблею ДніпроГЕС повністю перекрито"))
-        self.assertFalse(is_emergency_power_post("До чого ж гарне небо"))
-        self.assertFalse(is_emergency_power_post("Знову графік оновили 1.1: 06:30 – 10:30"))
-        self.assertFalse(is_emergency_power_post("Графік відключення світла для Запоріжжя на 25 листопада"))
-
-    def test_parse_channel_html_and_format(self) -> None:
+    def test_parse_channel_html(self) -> None:
         sample_html = """
         <div class="tgme_widget_message_wrap">
-          <div class="tgme_widget_message" data-post="ProZaporizhzhia/4695">
-            <time datetime="2026-11-25T01:36:42+00:00"></time>
-            <div class="tgme_widget_message_text js-message_text">У Запоріжжі після вибуху перебої зі світлом<br><br>@prozaporizhzhia</div>
+          <div class="tgme_widget_message" data-post="Zaporizhzhyaoblenergo_news/3690">
+            <time datetime="2026-12-02T19:11:54+00:00"></time>
+            <div class="tgme_widget_message_text js-message_text">3 грудня по Запорізькій області діятимуть ГПВ<br>1.1: 00:00 – 00:30</div>
           </div>
         </div>
         """
-        posts = parse_channel_html("ProZaporizhzhia", "@ProZaporizhzhia", sample_html)
+        posts = parse_channel_html("Zaporizhzhyaoblenergo_news", "@Zaporizhzhyaoblenergo_news", sample_html)
         self.assertEqual(len(posts), 1)
-        self.assertEqual(posts[0].numeric_id, 4695)
-        self.assertIn("після вибуху перебої зі світлом", posts[0].text)
-        formatted = format_emergency_alert(posts[0])
-        self.assertIn("Термінове повідомлення про світло", formatted)
-        self.assertIn("03:36", formatted)
-        self.assertIn("https://t.me/ProZaporizhzhia/4695", formatted)
-
-        formatted_ru = format_emergency_alert(posts[0], lang="ru")
-        self.assertIn("Срочное сообщение о свете", formatted_ru)
-        formatted_en = format_emergency_alert(posts[0], lang="en")
-        self.assertIn("Urgent power report", formatted_en)
+        self.assertEqual(posts[0].numeric_id, 3690)
+        self.assertIn("3 грудня", posts[0].text)
+        self.assertEqual(posts[0].url, "https://t.me/Zaporizhzhyaoblenergo_news/3690")
 
 
 class DirectZoeParserTests(unittest.TestCase):
@@ -558,8 +543,87 @@ class DirectZoeParserTests(unittest.TestCase):
                 },
                 "schedule_updates": {day_ts: "16.12.2026 06:18"},
             }
-            fetcher.merge_candidates([extract_days_from_json(gh_0618_v2)], now=now)
+            fetcher.merge_candidates([extract_days_from_json(gh_0618_v2, now=now)], now=now)
             self.assertEqual(fetcher.data["fact"]["data"][day_ts]["GPV4.1"]["15"], "no")
+
+    def test_future_update_timestamp_and_fastly_cdn_rollback_regression(self) -> None:
+        """Replays the exact Dec 21-22 incident: yaroslav future '22.12 23:45' and Fastly CDN ping-pong."""
+        dec21_ts = str(int(datetime(2026, 12, 21, 0, 0, tzinfo=KYIV_TZ).timestamp()))
+        dec22_ts = str(int(datetime(2026, 12, 22, 0, 0, tzinfo=KYIV_TZ).timestamp()))
+
+        yaro_2346 = {
+            "lastUpdated": "2026-12-21T21:46:59Z",
+            "fact": {
+                "today": int(dec21_ts),
+                "update": "22.12.2026 23:45",  # mirror glued Dec 22 date with 23:45 time
+                "data": {dec22_ts: {"GPV4.1": _build_hours({"6": "second", "7": "no"})}},
+            },
+        }
+        milk_2351_stale = {
+            "lastUpdated": "2026-12-21T21:51:00Z",
+            "fact": {
+                "today": int(dec21_ts),
+                "update": "21.12.2026 23:45",
+                "data": {dec22_ts: {"GPV4.1": _build_hours({"5": "no", "6": "no", "7": "no"})}},
+            },
+            "schedule_updates": {dec21_ts: "21.12.2026 23:45"},
+        }
+        milk_0000_new = {
+            "lastUpdated": "2026-12-21T22:00:02Z",
+            "fact": {
+                "today": int(dec22_ts),
+                "update": "21.12.2026 23:45",
+                "data": {dec22_ts: {"GPV4.1": _build_hours({"6": "second", "7": "no"})}},
+            },
+        }
+        yaro_0005_future_bug = {
+            "lastUpdated": "2026-12-21T22:05:29Z",
+            "fact": {
+                "today": int(dec22_ts),
+                "update": "22.12.2026 23:45",  # 23.5h in the future at 00:05 Kyiv!
+                "data": {dec22_ts: {"GPV4.1": _build_hours({"6": "second", "7": "no"})}},
+            },
+        }
+        yaro_1416_real_update = {
+            "lastUpdated": "2026-12-22T12:16:25Z",
+            "fact": {
+                "today": int(dec22_ts),
+                "update": "22.12.2026 14:12",
+                "data": {dec22_ts: {"GPV4.1": _build_hours({"17": "no", "18": "no"})}},
+            },
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fetcher = ScheduleFetcher("", "", Path(tmp) / "cache.json")
+
+            # 1) At 23:47 Kyiv, yaroslav has Dec 22 update (sanitized to 21.12 23:45)
+            t1 = datetime(2026, 12, 21, 23, 47, tzinfo=KYIV_TZ)
+            fetcher.merge_candidates([extract_days_from_json(yaro_2346, now=t1)], now=t1)
+            self.assertEqual(fetcher.data["fact"]["data"][dec22_ts]["GPV4.1"]["5"], "yes")
+            self.assertEqual(fetcher.data["schedule_updates"][dec22_ts], "21.12.2026 23:45")
+
+            # 2) At 23:52 Kyiv, stale milkmann commit MUST NOT roll back Dec 22
+            t2 = datetime(2026, 12, 21, 23, 52, tzinfo=KYIV_TZ)
+            fetcher.merge_candidates([extract_days_from_json(milk_2351_stale, now=t2)], now=t2)
+            self.assertEqual(fetcher.data["fact"]["data"][dec22_ts]["GPV4.1"]["5"], "yes")
+
+            # 3) Per-URL CDN guard rejects stale response after newer commit
+            url = "https://example.test/milkmann.json"
+            accepted_new = fetcher._accept_json_for_url(url, milk_0000_new, etag="e2")
+            accepted_stale = fetcher._accept_json_for_url(url, milk_2351_stale, etag="e1")
+            self.assertIs(accepted_stale, accepted_new)
+
+            # 4) At 00:07 Kyiv, yaroslav's future '22.12.2026 23:45' is sanitized to '21.12.2026 23:45'
+            t3 = datetime(2026, 12, 22, 0, 7, tzinfo=KYIV_TZ)
+            fetcher.merge_candidates([extract_days_from_json(yaro_0005_future_bug, now=t3)], now=t3)
+            self.assertEqual(fetcher.data["schedule_updates"][dec22_ts], "21.12.2026 23:45")
+
+            # 5) At 14:17 Kyiv, real 14:12 update MUST apply (NOT frozen by future timestamp!)
+            t4 = datetime(2026, 12, 22, 14, 17, tzinfo=KYIV_TZ)
+            fetcher.merge_candidates([extract_days_from_json(yaro_1416_real_update, now=t4)], now=t4)
+            self.assertEqual(fetcher.data["schedule_updates"][dec22_ts], "22.12.2026 14:12")
+            self.assertEqual(fetcher.data["fact"]["data"][dec22_ts]["GPV4.1"]["17"], "no")
+            self.assertEqual(fetcher.data["fact"]["data"][dec22_ts]["GPV4.1"]["7"], "yes")
 
 
 if __name__ == "__main__":
