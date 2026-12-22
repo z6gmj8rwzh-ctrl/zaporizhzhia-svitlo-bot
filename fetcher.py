@@ -1,4 +1,4 @@
-"""Async multi-source schedule fetcher prioritizing direct ZOE + fast GitHub/TG mirrors."""
+"""Async multi-source schedule fetcher prioritizing direct ZOE + checkenergy + zero-CDN GitHub/TG mirrors."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -15,10 +16,11 @@ from typing import Any
 import httpx
 
 from channel_monitor import parse_channel_html
-from config import DEFAULT_ZOE_SCHEDULE_URL, DEFAULT_ZOE_TG_URL, KYIV_TZ
+from config import DEFAULT_CHECKENERGY_URL, DEFAULT_ZOE_SCHEDULE_URL, DEFAULT_ZOE_TG_URL, KYIV_TZ
 from zoe_parser import (
     ParsedDaySchedule,
     build_payload_from_parsed,
+    parse_checkenergy_json,
     parse_zoe_telegram_posts,
     parse_zoe_website_html,
 )
@@ -26,9 +28,36 @@ from zoe_parser import (
 logger = logging.getLogger(__name__)
 
 _GITHUB_SYNC_INTERVAL_WHEN_WEB_OK = 60.0
-_TG_SYNC_INTERVAL_SECONDS = 30.0
+_GITHUB_INFO_REFS_MIN_INTERVAL = 10.0
+_TG_SYNC_INTERVAL_SECONDS = 15.0
 _ZOE_WEB_TIMEOUT_SECONDS = 2.5
 _ZOE_WEB_BACKOFF_STEPS = (60.0, 300.0, 1800.0, 3600.0)
+_CHECKENERGY_TIMEOUT_SECONDS = 3.5
+_CHECKENERGY_BACKOFF_STEPS = (30.0, 120.0, 600.0, 1800.0)
+_INFO_REFS_BACKOFF_SECONDS = 60.0
+
+_RAW_GITHUB_RE = re.compile(
+    r"^https://raw\.githubusercontent\.com/(?P<repo>[^/]+/[^/]+)/(?:refs/heads/)?(?P<branch>[^/]+)/(?P<path>.+)$"
+)
+
+
+def parse_github_raw_url(url: str) -> tuple[str, str, str] | None:
+    """Parse a raw.githubusercontent.com URL into (owner/repo, branch, file_path)."""
+    m = _RAW_GITHUB_RE.match((url or "").strip())
+    if not m:
+        return None
+    return m.group("repo"), m.group("branch"), m.group("path")
+
+
+def extract_git_ref_sha(info_refs_text: str, branch: str) -> str | None:
+    """Extract the 40-hex commit SHA for refs/heads/<branch> from Git Smart-HTTP info/refs output."""
+    if not info_refs_text or not branch:
+        return None
+    m = re.search(
+        rf"(?:^|\n|0000)[0-9a-f]{{4}}([0-9a-f]{{40}}) refs/heads/{re.escape(branch)}(?:\x00|\r?\n|$)",
+        info_refs_text,
+    )
+    return m.group(1) if m else None
 
 
 def _parse_last_updated(payload: dict[str, Any]) -> datetime | None:
@@ -146,13 +175,15 @@ def extract_days_from_json(
     return days
 
 
-def _github_rank(item: ParsedDaySchedule) -> tuple[int, datetime, datetime]:
-    """Strict total-order rank for GitHub mirrors so A -> B -> A cycles are impossible."""
+def _mirror_rank(item: ParsedDaySchedule) -> tuple[int, datetime, int, datetime]:
+    """Strict total-order rank for structured mirrors (checkenergy, github) so A -> B -> A cycles are impossible."""
     epoch = datetime.min.replace(tzinfo=KYIV_TZ)
     p_ts = item.payload_ts or epoch
+    # Prefer checkenergy on an exact timestamp tie because it updates directly from ZOE with zero CDN cache.
+    source_pref = 1 if item.source == "checkenergy" else 0
     if item.updated_at is not None:
-        return (1, item.updated_at, p_ts)
-    return (0, p_ts, p_ts)
+        return (1, item.updated_at, source_pref, p_ts)
+    return (0, p_ts, source_pref, p_ts)
 
 
 def _effective_ts(item: ParsedDaySchedule) -> datetime | None:
@@ -184,19 +215,19 @@ def should_replace_day(current: ParsedDaySchedule | None, incoming: ParsedDaySch
             return False
         return incoming.queues != current.queues
 
-    # 3. GitHub vs GitHub (strict total order on sanitized update time, then commit timestamp)
-    if current.source == "github" and incoming.source == "github":
-        cur_rank = _github_rank(current)
-        inc_rank = _github_rank(incoming)
+    # 3. Structured mirrors: checkenergy / GitHub (strict total order on sanitized update time, source, payload_ts)
+    if current.source in ("checkenergy", "github") and incoming.source in ("checkenergy", "github"):
+        cur_rank = _mirror_rank(current)
+        inc_rank = _mirror_rank(incoming)
         if inc_rank > cur_rank:
             return True
         if inc_rank == cur_rank and incoming.updated_label and not current.updated_label:
             return True
         return False
 
-    # 4. Official ZOE website / GitHub mirror vs Telegram channel
+    # 4. Official ZOE website / structured mirrors vs Telegram channel
     # Telegram channel often reposts schedules 10-45 min late without 'оновлено' and skips daytime edits.
-    if current.source in ("zoe_web", "github") and incoming.source == "zoe_tg":
+    if current.source in ("zoe_web", "checkenergy", "github") and incoming.source == "zoe_tg":
         if not incoming.is_update:
             return False
         cur_ts = _effective_ts(current)
@@ -207,7 +238,7 @@ def should_replace_day(current: ParsedDaySchedule | None, incoming: ParsedDaySch
             return False
         return inc_ts >= cur_ts + timedelta(minutes=2) and incoming.queues != current.queues
 
-    if current.source == "zoe_tg" and incoming.source in ("zoe_web", "github"):
+    if current.source == "zoe_tg" and incoming.source in ("zoe_web", "checkenergy", "github"):
         cur_ts = _effective_ts(current)
         inc_ts = _effective_ts(incoming)
         if cur_ts is None:
@@ -217,15 +248,15 @@ def should_replace_day(current: ParsedDaySchedule | None, incoming: ParsedDaySch
         # Direct ZOE web/mirrors are authoritative; allow takeover if equal/newer (within 60s)
         return inc_ts >= cur_ts - timedelta(seconds=60)
 
-    # 5. Official ZOE website vs GitHub mirror
-    if current.source == "zoe_web" and incoming.source == "github":
+    # 5. Official ZOE website vs structured mirrors (checkenergy / GitHub)
+    if current.source == "zoe_web" and incoming.source in ("checkenergy", "github"):
         if current.updated_at and incoming.updated_at:
             return incoming.updated_at >= current.updated_at + timedelta(seconds=60)
         if current.updated_at is None and incoming.updated_at is not None:
             return True
         return False
 
-    if current.source == "github" and incoming.source == "zoe_web":
+    if current.source in ("checkenergy", "github") and incoming.source == "zoe_web":
         if current.updated_at and incoming.updated_at:
             return incoming.updated_at >= current.updated_at - timedelta(seconds=60)
         if current.updated_at is not None and incoming.updated_at is None:
@@ -238,7 +269,7 @@ def should_replace_day(current: ParsedDaySchedule | None, incoming: ParsedDaySch
 
 
 class ScheduleFetcher:
-    """Fetches Zaporizhzhia outage schedules directly from ZOE web + TG + GitHub mirrors."""
+    """Fetches Zaporizhzhia outage schedules from ZOE web + checkenergy API + zero-CDN GitHub + TG."""
 
     def __init__(
         self,
@@ -247,13 +278,16 @@ class ScheduleFetcher:
         cache_path: Path,
         zoe_schedule_url: str = DEFAULT_ZOE_SCHEDULE_URL,
         zoe_tg_url: str = DEFAULT_ZOE_TG_URL,
+        checkenergy_url: str = DEFAULT_CHECKENERGY_URL,
     ) -> None:
         self.primary_url = primary_url
         self.fallback_url = fallback_url
         self.zoe_schedule_url = zoe_schedule_url
         self.zoe_tg_url = zoe_tg_url
+        self.checkenergy_url = checkenergy_url
         self.cache_path = cache_path
         self._data: dict[str, Any] | None = self._load_disk_cache()
+        self._content_version: str = _content_hash(self._data)
         self._day_cache: dict[str, ParsedDaySchedule] = (
             extract_days_from_json(self._data, source="github") if self._data else {}
         )
@@ -263,8 +297,14 @@ class ScheduleFetcher:
         self._last_tg_sync: float = 0.0
         self._zoe_web_failures: int = 0
         self._zoe_web_backoff_until: float = 0.0
+        self._checkenergy_failures: int = 0
+        self._checkenergy_backoff_until: float = 0.0
+        self._last_checkenergy_bytes: bytes | None = None
+        self._checkenergy_days_cache: dict[str, ParsedDaySchedule] = {}
         self._etags: dict[str, str] = {}
         self._json_cache_by_url: dict[str, dict[str, Any]] = {}
+        self._github_shas: dict[str, str] = {}
+        self._info_refs_backoff_until: dict[str, float] = {}
         self._last_built_date: date | None = None
 
     @property
@@ -273,7 +313,7 @@ class ScheduleFetcher:
 
     @property
     def content_version(self) -> str:
-        return _content_hash(self._data)
+        return self._content_version
 
     def _get_client(self) -> httpx.AsyncClient:
         if self._client is None or self._client.is_closed:
@@ -348,8 +388,8 @@ class ScheduleFetcher:
         self._json_cache_by_url[url] = payload
         return payload
 
-    async def _fetch_json(self, url: str) -> tuple[dict[str, Any] | None, bool]:
-        """Return (payload_or_None, is_fresh_200)."""
+    async def _fetch_json_direct(self, url: str) -> tuple[dict[str, Any] | None, bool]:
+        """Direct ETag/304 JSON fetch (used for non-GitHub URLs or fallback when info/refs fails)."""
         if not url:
             return None, False
         req_headers: dict[str, str] = {}
@@ -369,6 +409,83 @@ class ScheduleFetcher:
             detail = str(exc) or type(exc).__name__
             logger.warning("Failed to fetch schedule from %s: %s", url, detail)
         return None, False
+
+    async def _fetch_json(self, url: str) -> tuple[dict[str, Any] | None, bool]:
+        """Return (payload_or_None, is_fresh_200), bypassing GitHub's 5-min Fastly /main/ CDN via info/refs."""
+        if not url:
+            return None, False
+
+        parsed = parse_github_raw_url(url)
+        now_mono = time.monotonic()
+        if parsed is not None and now_mono >= self._info_refs_backoff_until.get(url, 0.0):
+            repo, branch, path = parsed
+            info_url = f"https://github.com/{repo}.git/info/refs?service=git-upload-pack"
+            try:
+                info_resp = await self._get_client().get(info_url, timeout=6.0)
+                if info_resp.status_code == 429:
+                    retry_hdr = info_resp.headers.get("retry-after", "")
+                    retry_s = float(retry_hdr) if retry_hdr.isdigit() else _INFO_REFS_BACKOFF_SECONDS
+                    retry_s = max(30.0, min(300.0, retry_s))
+                    self._info_refs_backoff_until[url] = now_mono + retry_s
+                    logger.warning(
+                        "GitHub info/refs 429 for %s; backing off %ds and falling back to direct raw URL.",
+                        repo,
+                        int(retry_s),
+                    )
+                    return await self._fetch_json_direct(url)
+                info_resp.raise_for_status()
+                sha = extract_git_ref_sha(info_resp.text, branch)
+                if sha:
+                    if sha == self._github_shas.get(url) and url in self._json_cache_by_url:
+                        return self._json_cache_by_url[url], False
+                    raw_sha_url = f"https://raw.githubusercontent.com/{repo}/{sha}/{path}"
+                    raw_resp = await self._get_client().get(raw_sha_url, timeout=10.0)
+                    raw_resp.raise_for_status()
+                    payload = raw_resp.json()
+                    if _is_valid_payload(payload):
+                        accepted = self._accept_json_for_url(url, payload, etag=raw_resp.headers.get("etag"))
+                        self._github_shas[url] = sha
+                        return accepted, (accepted is payload)
+                    logger.warning("Invalid schedule payload from %s@%s", repo, sha[:10])
+                else:
+                    logger.warning("Branch %s not found in info/refs for %s", branch, repo)
+            except (httpx.HTTPError, ValueError) as exc:
+                detail = str(exc) or type(exc).__name__
+                logger.warning("GitHub info/refs fetch failed for %s (%s); falling back to direct raw.", repo, detail)
+            return await self._fetch_json_direct(url)
+
+        return await self._fetch_json_direct(url)
+
+    async def _fetch_checkenergy(
+        self,
+        now_kyiv: datetime,
+    ) -> tuple[dict[str, ParsedDaySchedule] | None, bool, bool, float | None]:
+        """Fetch checkenergy.zp.ua/api/schedule. Returns (days_or_None, is_fresh, ok, retry_after_s)."""
+        if not self.checkenergy_url:
+            return None, False, True, None
+        try:
+            resp = await self._get_client().get(self.checkenergy_url, timeout=_CHECKENERGY_TIMEOUT_SECONDS)
+            if resp.status_code == 429:
+                retry_hdr = resp.headers.get("retry-after", "")
+                retry_s = float(retry_hdr) if retry_hdr.isdigit() else None
+                logger.warning("checkenergy.zp.ua returned 429 Too Many Requests.")
+                return None, False, False, retry_s
+            resp.raise_for_status()
+            raw_bytes = resp.content
+            if self._last_checkenergy_bytes is not None and raw_bytes == self._last_checkenergy_bytes:
+                return self._checkenergy_days_cache, False, True, None
+            payload = resp.json()
+            if not isinstance(payload, dict) or not isinstance(payload.get("days"), dict):
+                logger.warning("Unexpected JSON schema from %s", self.checkenergy_url)
+                return None, False, False, None
+            days = parse_checkenergy_json(payload, now=now_kyiv)
+            self._last_checkenergy_bytes = raw_bytes
+            self._checkenergy_days_cache = days
+            return days, bool(days), True, None
+        except (httpx.HTTPError, ValueError) as exc:
+            detail = str(exc) or type(exc).__name__
+            logger.warning("Failed to fetch %s: %s", self.checkenergy_url, detail)
+            return None, False, False, None
 
     def _stabilize_label(self, day: ParsedDaySchedule, now_kyiv: datetime) -> ParsedDaySchedule:
         """Keep a stable first-seen timestamp for initial posts without '(оновлено HH:MM)'."""
@@ -432,27 +549,31 @@ class ScheduleFetcher:
         if not new_payload:
             return self._data
 
-        if self._data is None or updated_any or _content_hash(new_payload) != _content_hash(self._data):
+        new_hash = _content_hash(new_payload)
+        if self._data is None or updated_any or new_hash != self._content_version:
             self._data = new_payload
+            self._content_version = new_hash
             self._save_disk_cache(new_payload)
         self._last_built_date = now_kyiv.date()
         return self._data
 
     async def refresh(self) -> dict[str, Any] | None:
-        """Fetch latest schedule from reachable sources with exponential zoe.com.ua backoff and ETag mirrors."""
+        """Fetch latest schedule from reachable sources with zero-CDN GitHub SHA + checkenergy API."""
         now_kyiv = datetime.now(KYIV_TZ)
         now_mono = time.monotonic()
 
         try_zoe_web = bool(self.zoe_schedule_url) and (now_mono >= self._zoe_web_backoff_until)
+        try_checkenergy = bool(self.checkenergy_url) and (now_mono >= self._checkenergy_backoff_until)
         sync_tg = bool(self.zoe_tg_url) and (
             self._data is None or (now_mono - self._last_tg_sync) >= _TG_SYNC_INTERVAL_SECONDS
         )
-        # When zoe.com.ua is backed off (e.g. geo-blocked on EU cloud), poll GitHub mirrors on EVERY tick.
-        sync_github = (
-            self._data is None
-            or not try_zoe_web
-            or self._zoe_web_failures > 0
-            or (now_mono - self._last_github_sync) >= _GITHUB_SYNC_INTERVAL_WHEN_WEB_OK
+        gh_min_interval = (
+            _GITHUB_SYNC_INTERVAL_WHEN_WEB_OK
+            if (try_zoe_web and self._zoe_web_failures == 0)
+            else _GITHUB_INFO_REFS_MIN_INTERVAL
+        )
+        sync_github = bool(self.primary_url or self.fallback_url) and (
+            self._data is None or (now_mono - self._last_github_sync) >= gh_min_interval
         )
 
         async def _noop() -> None:
@@ -461,6 +582,7 @@ class ScheduleFetcher:
         tasks: list[Any] = [
             self._fetch_text(self.zoe_schedule_url, timeout=_ZOE_WEB_TIMEOUT_SECONDS) if try_zoe_web else _noop(),
             self._fetch_text(self.zoe_tg_url, timeout=8.0) if sync_tg else _noop(),
+            self._fetch_checkenergy(now_kyiv) if try_checkenergy else _noop(),
         ]
         if sync_github:
             tasks.append(self._fetch_json(self.primary_url))
@@ -470,6 +592,8 @@ class ScheduleFetcher:
 
         zoe_html = results[0] if isinstance(results[0], str) else None
         tg_html = results[1] if isinstance(results[1], str) else None
+        ce_res = results[2] if isinstance(results[2], tuple) and len(results[2]) == 4 else None
+
         if sync_tg:
             self._last_tg_sync = now_mono
 
@@ -483,19 +607,48 @@ class ScheduleFetcher:
                 backoff_s = _ZOE_WEB_BACKOFF_STEPS[step_idx]
                 self._zoe_web_backoff_until = now_mono + backoff_s
                 logger.warning(
-                    "zoe.com.ua failed (%d in a row); backing off for %ds and polling mirrors every tick.",
+                    "zoe.com.ua failed (%d in a row); backing off for %ds and using fast mirrors.",
                     self._zoe_web_failures,
                     int(backoff_s),
                 )
 
+        ce_days: dict[str, ParsedDaySchedule] | None = None
+        ce_fresh = False
+        ce_ok = False
+        if try_checkenergy:
+            ce_ok = bool(ce_res and ce_res[2])
+            if ce_ok and ce_res is not None:
+                self._checkenergy_failures = 0
+                self._checkenergy_backoff_until = 0.0
+                ce_days = ce_res[0]
+                ce_fresh = bool(ce_res[1])
+            else:
+                self._checkenergy_failures += 1
+                step_idx = min(self._checkenergy_failures - 1, len(_CHECKENERGY_BACKOFF_STEPS) - 1)
+                backoff_s = _CHECKENERGY_BACKOFF_STEPS[step_idx]
+                if ce_res is not None and ce_res[3] is not None:
+                    backoff_s = max(backoff_s, min(300.0, float(ce_res[3])))
+                self._checkenergy_backoff_until = now_mono + backoff_s
+                logger.warning(
+                    "checkenergy.zp.ua failed (%d in a row); backing off for %ds.",
+                    self._checkenergy_failures,
+                    int(backoff_s),
+                )
+
         candidate_maps: list[dict[str, ParsedDaySchedule]] = []
+        any_fresh = False
         if zoe_html:
             web_days = parse_zoe_website_html(zoe_html, now=now_kyiv)
             if web_days:
                 candidate_maps.append(web_days)
+                any_fresh = True
 
-        # If zoe_web failed and we hadn't included GitHub in this tick yet, fetch GitHub immediately
-        if not zoe_html and not sync_github:
+        if ce_days and ce_fresh:
+            candidate_maps.append(ce_days)
+            any_fresh = True
+
+        # If both zoe_web and checkenergy failed on a tick where GitHub wasn't queued, fetch GitHub now
+        if not zoe_html and not ce_ok and not sync_github and (self.primary_url or self.fallback_url):
             gh_results = await asyncio.gather(
                 self._fetch_json(self.primary_url),
                 self._fetch_json(self.fallback_url),
@@ -503,37 +656,33 @@ class ScheduleFetcher:
             )
             sync_github = True
         else:
-            gh_results = results[2:] if sync_github else []
+            gh_results = results[3:] if sync_github else []
 
         if sync_github:
             self._last_github_sync = now_mono
             gh_payloads: list[dict[str, Any]] = []
-            any_gh_fresh = False
             for r in gh_results:
                 if isinstance(r, tuple) and len(r) == 2 and isinstance(r[0], dict):
                     gh_payloads.append(r[0])
                     if r[1]:
-                        any_gh_fresh = True
-            # Skip redundant re-parsing/merging on idle 304 ticks unless date rolled over at midnight
-            if (
-                not zoe_html
-                and not tg_html
-                and not any_gh_fresh
-                and self._data is not None
-                and self._last_built_date == now_kyiv.date()
-            ):
-                return self._data
-            gh_payloads.sort(key=lambda p: _parse_last_updated(p) or datetime.min.replace(tzinfo=KYIV_TZ))
-            for payload in gh_payloads:
-                candidate_maps.append(extract_days_from_json(payload, source="github", now=now_kyiv))
+                        any_fresh = True
+            if any_fresh or self._data is None or self._last_built_date != now_kyiv.date():
+                gh_payloads.sort(key=lambda p: _parse_last_updated(p) or datetime.min.replace(tzinfo=KYIV_TZ))
+                for payload in gh_payloads:
+                    candidate_maps.append(extract_days_from_json(payload, source="github", now=now_kyiv))
 
         if tg_html:
             tg_posts = parse_channel_html("Zaporizhzhyaoblenergo_news", "@Zaporizhzhyaoblenergo_news", tg_html)
             tg_days = parse_zoe_telegram_posts(tg_posts, now=now_kyiv)
             if tg_days:
                 candidate_maps.append(tg_days)
+                any_fresh = True
 
-        if not candidate_maps:
+        # Fast-path idle tick: nothing changed across all sources and date has not rolled over at midnight
+        if not any_fresh and self._data is not None and self._last_built_date == now_kyiv.date():
+            return self._data
+
+        if not candidate_maps and self._last_built_date == now_kyiv.date():
             return self._data
 
         return self.merge_candidates(candidate_maps, now=now_kyiv)

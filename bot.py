@@ -1404,6 +1404,7 @@ def build_application(config: Config) -> Application:
         config.cache_path,
         zoe_schedule_url=config.zoe_schedule_url,
         zoe_tg_url=config.zoe_tg_url,
+        checkenergy_url=config.checkenergy_url,
     )
 
     app = (

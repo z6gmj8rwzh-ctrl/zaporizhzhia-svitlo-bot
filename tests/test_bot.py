@@ -21,12 +21,18 @@ from bot import (
 from card_renderer import render_schedule_card_png
 from channel_monitor import parse_channel_html
 from config import KYIV_TZ
-from fetcher import ScheduleFetcher, extract_days_from_json
+from fetcher import (
+    ScheduleFetcher,
+    extract_days_from_json,
+    extract_git_ref_sha,
+    parse_github_raw_url,
+)
 from notifier import evaluate_user_alerts, seed_user_snapshots
 from telegram.error import BadRequest
 from zoe_parser import (
     _extract_target_date,
     build_payload_from_parsed,
+    parse_checkenergy_json,
     parse_zoe_telegram_posts,
     parse_zoe_website_html,
 )
@@ -782,6 +788,293 @@ class DirectZoeParserTests(unittest.TestCase):
                 storage._pg_conn = None
             finally:
                 storage.close()
+
+    def test_parse_checkenergy_json_and_mirror_anti_ping_pong(self) -> None:
+        now = datetime(2026, 12, 22, 15, 38, tzinfo=KYIV_TZ)
+        dec22_ts = str(int(datetime(2026, 12, 22, 0, 0, tzinfo=KYIV_TZ).timestamp()))
+        dec23_ts = str(int(datetime(2026, 12, 23, 0, 0, tzinfo=KYIV_TZ).timestamp()))
+
+        ce_payload = {
+            "days": {
+                "2026-12-22": {
+                    "date": "22 грудня 2026",
+                    "updated_time": "15:35",
+                    "status": "gpv",
+                    "queues": {
+                        "1.1": "17:00 – 19:30",
+                        "1.2": "17:00 – 19:30, 23:30 – 24:00",
+                        "2.1": "не вимикається",
+                        "2.2": "07:30 – 10:30",
+                        "3.1": "19:00 – 24:00",
+                        "3.2": "",
+                        "4.1": "23:30 – 24:00",
+                        "4.2": "19:00 – 24:00",
+                        "5.1": "17:00 – 20:30",
+                        "5.2": "17:00 – 21:30",
+                        "6.1": "21:00 – 24:00",
+                        "6.2": "10:00 – 12:30",
+                    },
+                },
+                "2026-12-23": {
+                    "date": "23 грудня 2026",
+                    "updated_time": None,
+                    "status": "no_gpv",
+                    "queues": {},
+                },
+                "2026-12-24": {
+                    "date": "24 грудня 2026",
+                    "status": "unpublished",
+                    "queues": {},
+                },
+            },
+            "changed_at": "2026-12-22T15:37+02:00",
+        }
+
+        days = parse_checkenergy_json(ce_payload, now=now)
+        self.assertIn(dec22_ts, days)
+        self.assertIn(dec23_ts, days)
+        self.assertEqual(len(days), 2)  # unpublished Dec 24 skipped
+
+        d22 = days[dec22_ts]
+        self.assertEqual(d22.source, "checkenergy")
+        self.assertEqual(d22.updated_label, "22.12.2026 15:35")
+        self.assertEqual(d22.queues["GPV1.1"]["18"], "no")
+        self.assertEqual(d22.queues["GPV1.1"]["20"], "first")
+        self.assertTrue(all(v == "yes" for v in d22.queues["GPV2.1"].values()))
+        self.assertTrue(all(v == "yes" for v in d22.queues["GPV3.2"].values()))
+
+        d23 = days[dec23_ts]
+        self.assertTrue(d23.no_gpv)
+        self.assertTrue(all(v == "yes" for v in d23.queues["GPV1.1"].values()))
+
+        # Corrupt numeric string must reject that day rather than turning outage into all-day light
+        corrupt = {
+            "days": {
+                "2026-12-22": {
+                    "status": "gpv",
+                    "queues": {
+                        "1.1": "17??99",
+                        "1.2": "17:00 – 19:30",
+                        "2.1": "17:00 – 19:30",
+                        "2.2": "17:00 – 19:30",
+                        "3.1": "17:00 – 19:30",
+                        "3.2": "17:00 – 19:30",
+                    },
+                }
+            }
+        }
+        self.assertEqual(parse_checkenergy_json(corrupt, now=now), {})
+
+        # Anti-ping-pong between checkenergy and GitHub mirrors:
+        with tempfile.TemporaryDirectory() as tmp:
+            fetcher = ScheduleFetcher("", "", Path(tmp) / "cache.json", checkenergy_url="")
+            # 1) checkenergy delivers 15:35 at 15:37
+            fetcher.merge_candidates([days], now=now)
+            v1 = fetcher.content_version
+            self.assertEqual(fetcher._day_cache[dec22_ts].source, "checkenergy")
+            self.assertEqual(fetcher.data["schedule_updates"][dec22_ts], "22.12.2026 15:35")
+
+            # 2) Same 15:35 from GitHub arriving later (15:45) MUST NOT replace checkenergy (source_pref 1 > 0)
+            gh_same_1535 = {
+                "lastUpdated": "2026-12-22T13:45:01Z",
+                "fact": {
+                    "today": int(dec22_ts),
+                    "update": "22.12.2026 15:35",
+                    "data": {dec22_ts: {"GPV1.1": _build_hours({"18": "no", "19": "no", "20": "first"})}},
+                },
+                "schedule_updates": {dec22_ts: "22.12.2026 15:35"},
+            }
+            fetcher.merge_candidates([extract_days_from_json(gh_same_1535, now=now)], now=now)
+            self.assertEqual(fetcher._day_cache[dec22_ts].source, "checkenergy")
+            self.assertEqual(fetcher.content_version, v1)
+
+            # 3) Newer GitHub update (16:10) MUST replace checkenergy (15:35) immediately
+            t_later = datetime(2026, 12, 22, 16, 15, tzinfo=KYIV_TZ)
+            gh_newer_1610 = {
+                "lastUpdated": "2026-12-22T14:13:00Z",
+                "fact": {
+                    "today": int(dec22_ts),
+                    "update": "22.12.2026 16:10",
+                    "data": {dec22_ts: {"GPV1.1": _build_hours({"21": "no"})}},
+                },
+                "schedule_updates": {dec22_ts: "22.12.2026 16:10"},
+            }
+            fetcher.merge_candidates([extract_days_from_json(gh_newer_1610, now=t_later)], now=t_later)
+            self.assertEqual(fetcher._day_cache[dec22_ts].source, "github")
+            self.assertEqual(fetcher.data["schedule_updates"][dec22_ts], "22.12.2026 16:10")
+            self.assertNotEqual(fetcher.content_version, v1)
+
+            # 4) Stale checkenergy (15:35) MUST NOT roll back GitHub (16:10)
+            fetcher.merge_candidates([days], now=t_later)
+            self.assertEqual(fetcher._day_cache[dec22_ts].source, "github")
+            self.assertEqual(fetcher.data["schedule_updates"][dec22_ts], "22.12.2026 16:10")
+
+    def test_github_info_refs_sha_and_zero_cdn_fetch(self) -> None:
+        self.assertEqual(
+            parse_github_raw_url("https://raw.githubusercontent.com/milkmann/gpv-zoe-zaporizhzhia/main/data/Zaporizhzhiaoblenergo.json"),
+            ("milkmann/gpv-zoe-zaporizhzhia", "main", "data/Zaporizhzhiaoblenergo.json"),
+        )
+        self.assertEqual(
+            parse_github_raw_url("https://raw.githubusercontent.com/org/repo/refs/heads/main/a/b.json"),
+            ("org/repo", "main", "a/b.json"),
+        )
+        self.assertIsNone(parse_github_raw_url("https://example.com/data.json"))
+
+        sha1 = "a" * 40
+        sha2 = "b" * 40
+        pkt_standard = (
+            "001e# service=git-upload-pack\n"
+            f"00000155{sha1} HEAD\x00multi_ack thin-pack\n"
+            f"003f{sha1} refs/heads/main\n"
+            f"0046{sha2} refs/heads/main-backup\n"
+            "0000"
+        )
+        self.assertEqual(extract_git_ref_sha(pkt_standard, "main"), sha1)
+        self.assertEqual(extract_git_ref_sha(pkt_standard, "main-backup"), sha2)
+        self.assertIsNone(extract_git_ref_sha(pkt_standard, "dev"))
+
+        # First-line pkt after flush packet (0000 + 4-hex len + 40-hex sha + \x00 capabilities)
+        pkt_first = f"001e# service=git-upload-pack\n00000120{sha2} refs/heads/main\x00side-band\n0000"
+        self.assertEqual(extract_git_ref_sha(pkt_first, "main"), sha2)
+
+        # End-to-end mocked _fetch_json: SHA unchanged skips raw download; new SHA fetches raw@sha; 429 falls back
+        raw_url = "https://raw.githubusercontent.com/milkmann/gpv-zoe-zaporizhzhia/main/data/Zaporizhzhiaoblenergo.json"
+        info_url = "https://github.com/milkmann/gpv-zoe-zaporizhzhia.git/info/refs?service=git-upload-pack"
+        dec22_ts = str(int(datetime(2026, 12, 22, 0, 0, tzinfo=KYIV_TZ).timestamp()))
+        payload_v1 = {
+            "lastUpdated": "2026-12-22T12:15:00Z",
+            "fact": {"today": int(dec22_ts), "update": "22.12.2026 14:12", "data": {dec22_ts: {"GPV1.1": _build_hours({"18": "no"})}}},
+        }
+        payload_v2 = {
+            "lastUpdated": "2026-12-22T13:45:00Z",
+            "fact": {"today": int(dec22_ts), "update": "22.12.2026 15:35", "data": {dec22_ts: {"GPV1.1": _build_hours({"19": "no"})}}},
+        }
+
+        class _FakeResp:
+            def __init__(self, status_code: int, text: str = "", json_data: dict | None = None, headers: dict | None = None) -> None:
+                self.status_code = status_code
+                self.text = text
+                self._json = json_data
+                self.headers = headers or {}
+                self.content = text.encode("utf-8")
+
+            def raise_for_status(self) -> None:
+                if self.status_code >= 400:
+                    raise RuntimeError(f"HTTP {self.status_code}")
+
+            def json(self) -> dict:
+                assert self._json is not None
+                return self._json
+
+        async def _run_scenario() -> None:
+            calls: list[str] = []
+            state = {"sha": sha1, "rate_limited": False}
+
+            class _FakeClient:
+                is_closed = False
+
+                async def get(self, url: str, **_kwargs: object) -> _FakeResp:
+                    calls.append(url)
+                    if url == info_url:
+                        if state["rate_limited"]:
+                            return _FakeResp(429, headers={"retry-after": "60"})
+                        return _FakeResp(200, text=f"001e# service=git-upload-pack\n0000003f{state['sha']} refs/heads/main\n0000")
+                    if url == f"https://raw.githubusercontent.com/milkmann/gpv-zoe-zaporizhzhia/{sha1}/data/Zaporizhzhiaoblenergo.json":
+                        return _FakeResp(200, json_data=payload_v1, headers={"etag": "e1"})
+                    if url == f"https://raw.githubusercontent.com/milkmann/gpv-zoe-zaporizhzhia/{sha2}/data/Zaporizhzhiaoblenergo.json":
+                        return _FakeResp(200, json_data=payload_v2, headers={"etag": "e2"})
+                    if url == raw_url:
+                        return _FakeResp(304)
+                    raise AssertionError(f"Unexpected URL: {url}")
+
+            with tempfile.TemporaryDirectory() as tmp:
+                fetcher = ScheduleFetcher(raw_url, "", Path(tmp) / "cache.json", zoe_schedule_url="", zoe_tg_url="", checkenergy_url="")
+                fetcher._client = _FakeClient()  # type: ignore[assignment]
+
+                # 1) First call: info/refs + raw@sha1
+                p1, fresh1 = await fetcher._fetch_json(raw_url)
+                self.assertTrue(fresh1)
+                self.assertEqual(p1, payload_v1)
+                self.assertEqual(len(calls), 2)
+
+                # 2) Same SHA: ONLY info/refs, NO raw fetch!
+                p1_cached, fresh1_cached = await fetcher._fetch_json(raw_url)
+                self.assertFalse(fresh1_cached)
+                self.assertEqual(p1_cached, payload_v1)
+                self.assertEqual(len(calls), 3)
+                self.assertEqual(calls[-1], info_url)
+
+                # 3) New SHA: info/refs + raw@sha2 immediately (0s CDN delay)
+                state["sha"] = sha2
+                p2, fresh2 = await fetcher._fetch_json(raw_url)
+                self.assertTrue(fresh2)
+                self.assertEqual(p2, payload_v2)
+                self.assertEqual(calls[-1], f"https://raw.githubusercontent.com/milkmann/gpv-zoe-zaporizhzhia/{sha2}/data/Zaporizhzhiaoblenergo.json")
+
+                # 4) On 429 from info/refs: transparently falls back to direct raw_url (304 cache hit)
+                state["rate_limited"] = True
+                p2_fb, fresh2_fb = await fetcher._fetch_json(raw_url)
+                self.assertFalse(fresh2_fb)
+                self.assertEqual(p2_fb, payload_v2)
+                self.assertEqual(calls[-1], raw_url)
+
+        asyncio.run(_run_scenario())
+
+    def test_checkenergy_unchanged_bytes_fast_skip(self) -> None:
+        raw_json = (
+            '{"days":{"2026-12-22":{"updated_time":"15:35","status":"gpv","queues":{'
+            '"1.1":"17:00 – 19:30","1.2":"17:00 – 19:30","2.1":"22:00 – 24:00",'
+            '"2.2":"07:30 – 10:30","3.1":"19:00 – 24:00","3.2":"19:00 – 24:00"'
+            '}}},"changed_at":"2026-12-22T15:37+02:00"}'
+        )
+
+        class _FakeResp:
+            status_code = 200
+            headers: dict[str, str] = {}
+            content = raw_json.encode("utf-8")
+
+            def raise_for_status(self) -> None:
+                pass
+
+            def json(self) -> dict:
+                import json
+
+                return json.loads(raw_json)
+
+        async def _run() -> None:
+            json_calls = 0
+
+            class _TrackedResp(_FakeResp):
+                def json(self) -> dict:
+                    nonlocal json_calls
+                    json_calls += 1
+                    return super().json()
+
+            class _FakeClient:
+                is_closed = False
+
+                async def get(self, _url: str, **_kwargs: object) -> _TrackedResp:
+                    return _TrackedResp()
+
+            with tempfile.TemporaryDirectory() as tmp:
+                fetcher = ScheduleFetcher(
+                    "", "", Path(tmp) / "cache.json",
+                    zoe_schedule_url="", zoe_tg_url="",
+                    checkenergy_url="https://checkenergy.zp.ua/api/schedule",
+                )
+                fetcher._client = _FakeClient()  # type: ignore[assignment]
+                now = datetime(2026, 12, 22, 15, 38, tzinfo=KYIV_TZ)
+
+                d1, fresh1, ok1, _ = await fetcher._fetch_checkenergy(now)
+                self.assertTrue(ok1 and fresh1 and d1)
+                self.assertEqual(json_calls, 1)
+
+                # Identical bytes on second tick -> zero JSON parsing!
+                d2, fresh2, ok2, _ = await fetcher._fetch_checkenergy(now)
+                self.assertTrue(ok2 and not fresh2 and d2 == d1)
+                self.assertEqual(json_calls, 1)
+
+        asyncio.run(_run())
 
 
 if __name__ == "__main__":

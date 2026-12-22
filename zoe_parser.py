@@ -2,7 +2,8 @@
 
 Parses schedules directly from:
 1. https://www.zoe.com.ua/графіки-погодинних-стабілізаційних/ (primary, 3s cache)
-2. https://t.me/s/Zaporizhzhyaoblenergo_news (official Telegram channel)
+2. https://checkenergy.zp.ua/api/schedule (fast public JSON mirror, ~1-2m after ZOE)
+3. https://t.me/s/Zaporizhzhyaoblenergo_news (official Telegram channel)
 
 Produces canonical schedule dictionaries matching the bot's internal JSON schema
 (`fact.data[day_ts]["GPV1.1"]["1".."24"]`).
@@ -89,6 +90,10 @@ _FULL_DAY_CANCEL_HINTS = (
     "відключення не застосову",
     "без відключень",
 )
+
+_CE_NO_GPV_STATUSES = frozenset({"no_gpv", "cancelled", "canceled", "no_outages", "none"})
+_TIME_HM_RE = re.compile(r"^(\d{1,2})[:.](\d{2})$")
+_QUEUES_SET = frozenset(QUEUES)
 
 
 @dataclass(frozen=True)
@@ -398,6 +403,139 @@ def parse_zoe_telegram_posts(posts: Iterable[ChannelPost], now: datetime | None 
             post_id=post.numeric_id,
             no_gpv=no_gpv,
             is_update=is_update,
+        )
+
+    return by_day
+
+
+def _parse_checkenergy_update_time(
+    raw_upd: str,
+    target_date: date,
+    now_kyiv: datetime,
+) -> tuple[datetime | None, str | None]:
+    text = raw_upd.strip()
+    if not text:
+        return None, None
+    for fmt in ("%d.%m.%Y %H:%M", "%d.%m.%Y %H:%M:%S"):
+        try:
+            dt = datetime.strptime(text, fmt).replace(tzinfo=KYIV_TZ)
+            ceiling = now_kyiv + timedelta(minutes=15)
+            if dt > ceiling:
+                shifted = dt - timedelta(days=1)
+                dt = shifted if shifted <= ceiling else now_kyiv.replace(second=0, microsecond=0)
+            return dt, dt.strftime("%d.%m.%Y %H:%M")
+        except ValueError:
+            continue
+    m = _TIME_HM_RE.match(text)
+    if m:
+        hh, mm = int(m.group(1)), int(m.group(2))
+        if 0 <= hh <= 23 and 0 <= mm <= 59:
+            upd_dt = _infer_update_dt(target_date, hh, mm, now_kyiv)
+            return upd_dt, upd_dt.strftime("%d.%m.%Y %H:%M")
+    return None, None
+
+
+def parse_checkenergy_json(
+    payload: Any,
+    now: datetime | None = None,
+) -> dict[str, ParsedDaySchedule]:
+    """Parse schedules from https://checkenergy.zp.ua/api/schedule JSON."""
+    if not isinstance(payload, dict):
+        return {}
+    days_raw = payload.get("days")
+    if not isinstance(days_raw, dict):
+        return {}
+
+    now_kyiv = (now or datetime.now(KYIV_TZ)).astimezone(KYIV_TZ)
+    ref_date = now_kyiv.date()
+
+    changed_at_dt: datetime | None = None
+    raw_changed = payload.get("changed_at")
+    if isinstance(raw_changed, str) and raw_changed.strip():
+        try:
+            parsed_ch = datetime.fromisoformat(raw_changed.strip().replace("Z", "+00:00"))
+            if parsed_ch.tzinfo is None:
+                parsed_ch = parsed_ch.replace(tzinfo=KYIV_TZ)
+            parsed_ch = parsed_ch.astimezone(KYIV_TZ)
+            if parsed_ch <= now_kyiv + timedelta(minutes=5):
+                changed_at_dt = parsed_ch
+            else:
+                changed_at_dt = now_kyiv.replace(second=0, microsecond=0)
+        except ValueError:
+            changed_at_dt = None
+
+    by_day: dict[str, ParsedDaySchedule] = {}
+    for iso_key, day_obj in days_raw.items():
+        if not isinstance(iso_key, str) or not isinstance(day_obj, dict):
+            continue
+        try:
+            target_date = date.fromisoformat(iso_key.strip())
+        except ValueError:
+            continue
+        if (target_date - ref_date).days < -2 or (target_date - ref_date).days > 3:
+            continue
+
+        status = str(day_obj.get("status") or "").strip().lower()
+        raw_queues = day_obj.get("queues")
+        no_gpv = False
+        queues: dict[str, dict[str, str]] = {}
+
+        if status in _CE_NO_GPV_STATUSES:
+            queues = {q: _all_yes_hours() for q in QUEUES}
+            no_gpv = True
+        elif status in ("gpv", "") and isinstance(raw_queues, dict):
+            matched_raw: dict[str, Any] = {}
+            for k, v in raw_queues.items():
+                if not isinstance(k, str):
+                    continue
+                clean_k = k.strip().upper()
+                q_key = clean_k if clean_k.startswith("GPV") else f"GPV{clean_k}"
+                if q_key in _QUEUES_SET:
+                    matched_raw[q_key] = v
+            if len(matched_raw) < 6:
+                continue
+
+            corrupt_day = False
+            parsed_queues: dict[str, dict[str, str]] = {}
+            for q_key, raw_val in matched_raw.items():
+                val_str = "" if raw_val is None else str(raw_val).strip()
+                low_val = val_str.lower()
+                if not val_str or val_str in ("-", "–", "—") or any(h in low_val for h in _NO_OUTAGE_QUEUE_HINTS):
+                    parsed_queues[q_key] = _all_yes_hours()
+                    continue
+                ranges = _parse_ranges_from_text(val_str)
+                if not ranges:
+                    if any(ch.isdigit() for ch in val_str):
+                        corrupt_day = True
+                        break
+                    parsed_queues[q_key] = _all_yes_hours()
+                else:
+                    parsed_queues[q_key] = _ranges_to_hours(ranges)
+            if corrupt_day:
+                continue
+            for q in QUEUES:
+                queues[q] = parsed_queues.get(q) or _all_yes_hours()
+        else:
+            continue
+
+        upd_dt, upd_label = _parse_checkenergy_update_time(
+            str(day_obj.get("updated_time") or ""),
+            target_date,
+            now_kyiv,
+        )
+        day_dt = datetime(target_date.year, target_date.month, target_date.day, 0, 0, tzinfo=KYIV_TZ)
+        day_ts = day_timestamp_for(day_dt)
+        by_day[day_ts] = ParsedDaySchedule(
+            day_dt=day_dt,
+            day_ts=day_ts,
+            queues=queues,
+            updated_at=upd_dt,
+            updated_label=upd_label,
+            source="checkenergy",
+            post_id=0,
+            no_gpv=no_gpv,
+            is_update=bool(upd_dt) or no_gpv,
+            payload_ts=changed_at_dt,
         )
 
     return by_day
