@@ -110,6 +110,17 @@ class Storage:
                         self._pg_conn = None
                     if attempt == 1:
                         raise
+                except Exception:
+                    if self._pg_conn is not None and not self._pg_conn.closed:
+                        try:
+                            self._pg_conn.rollback()
+                        except Exception:
+                            try:
+                                self._pg_conn.close()
+                            except Exception:
+                                pass
+                            self._pg_conn = None
+                    raise
 
     def _q(self, sql: str) -> str:
         """Convert SQLite '?' placeholders to PostgreSQL '%s' when using Postgres."""
@@ -187,6 +198,8 @@ class Storage:
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS show_schedule_card INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE schedule_snapshots ADD COLUMN IF NOT EXISTS hours_json TEXT",
+                "CREATE INDEX IF NOT EXISTS idx_user_places_chat ON user_places (chat_id)",
+                "CREATE INDEX IF NOT EXISTS idx_sent_notifications_ts ON sent_notifications (created_ts)",
             )
 
             def _pg_init(conn: Any) -> None:
@@ -256,6 +269,8 @@ class Storage:
             snap_cols = {r["name"] for r in conn.execute("PRAGMA table_info(schedule_snapshots)").fetchall()}
             if "hours_json" not in snap_cols:
                 conn.execute("ALTER TABLE schedule_snapshots ADD COLUMN hours_json TEXT")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_user_places_chat ON user_places (chat_id)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_sent_notifications_ts ON sent_notifications (created_ts)")
 
         self._run_tx(_sqlite_init)
 
@@ -313,10 +328,6 @@ class Storage:
 
     def list_active_users(self) -> list[UserConfig]:
         rows = self._fetchall("SELECT * FROM users WHERE queue IS NOT NULL AND paused = 0")
-        return [self._row_to_user(r) for r in rows]
-
-    def list_emergency_users(self) -> list[UserConfig]:
-        rows = self._fetchall("SELECT * FROM users WHERE notify_on_emergency = 1 AND paused = 0")
         return [self._row_to_user(r) for r in rows]
 
     def set_queue(self, chat_id: int, queue: str, username: str | None = None) -> UserConfig:
@@ -398,18 +409,31 @@ class Storage:
         )
         return (row["queue"], row["signature"]) if row else None
 
-    def get_snapshot_hours(self, chat_id: int, day_ts: str) -> dict[str, Any] | None:
+    def get_snapshot_with_hours(
+        self,
+        chat_id: int,
+        day_ts: str,
+    ) -> tuple[str, str, dict[str, Any] | None] | None:
         row = self._fetchone(
-            "SELECT hours_json FROM schedule_snapshots WHERE chat_id = ? AND day_ts = ?",
+            "SELECT queue, signature, hours_json FROM schedule_snapshots WHERE chat_id = ? AND day_ts = ?",
             (chat_id, day_ts),
         )
-        if not row or not row["hours_json"]:
+        if not row:
             return None
-        try:
-            parsed = json.loads(row["hours_json"])
-            return parsed if isinstance(parsed, dict) else None
-        except json.JSONDecodeError:
-            return None
+        hours: dict[str, Any] | None = None
+        raw_hours = row["hours_json"]
+        if raw_hours:
+            try:
+                parsed = json.loads(raw_hours)
+                if isinstance(parsed, dict):
+                    hours = parsed
+            except json.JSONDecodeError:
+                hours = None
+        return (str(row["queue"]), str(row["signature"]), hours)
+
+    def get_snapshot_hours(self, chat_id: int, day_ts: str) -> dict[str, Any] | None:
+        full = self.get_snapshot_with_hours(chat_id, day_ts)
+        return full[2] if full else None
 
     def set_snapshot(
         self,
@@ -430,23 +454,6 @@ class Storage:
                 hours_json = excluded.hours_json
             """,
             (chat_id, day_ts, queue, signature, hours_json),
-        )
-
-    def get_channel_watermark(self, channel: str) -> int | None:
-        row = self._fetchone(
-            "SELECT last_post_id FROM channel_watermarks WHERE channel = ?",
-            (channel,),
-        )
-        return int(row["last_post_id"]) if row else None
-
-    def set_channel_watermark(self, channel: str, last_post_id: int) -> None:
-        self._execute(
-            """
-            INSERT INTO channel_watermarks (channel, last_post_id)
-            VALUES (?, ?)
-            ON CONFLICT(channel) DO UPDATE SET last_post_id = excluded.last_post_id
-            """,
-            (channel, last_post_id),
         )
 
     def list_places(self, chat_id: int) -> list[UserPlace]:

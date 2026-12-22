@@ -166,7 +166,7 @@ def collect_timeline_intervals(
     all_slots: list[Slot] = []
     for offset in range(days_ahead):
         day_dt = base + timedelta(days=offset)
-        day_ts = str(int(day_dt.timestamp()))
+        day_ts = day_timestamp_for(day_dt)
         slots = extract_day_slots(data, day_ts, queue)
         if slots is None:
             break
@@ -240,8 +240,7 @@ def _format_interval_range(start: datetime, end: datetime, local_day: datetime) 
 
 def day_has_schedule_toggle(data: dict[str, Any], day_dt: datetime, queue: str) -> bool:
     """Return True when a day's schedule is published and has outages worth toggling."""
-    local_day = day_dt.astimezone(KYIV_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
-    day_ts = str(int(local_day.timestamp()))
+    day_ts = day_timestamp_for(day_dt)
     if data.get("availability", {}).get(day_ts) == "unpublished":
         return False
     slots = extract_day_slots(data, day_ts, queue)
@@ -260,7 +259,7 @@ def compute_hours_diff(
     if not old_hours or not new_hours:
         return None
     local_day = day_dt.astimezone(KYIV_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
-    day_ts = str(int(local_day.timestamp()))
+    day_ts = day_timestamp_for(local_day)
     old_slots = _slots_from_hours(old_hours, day_ts)
     new_slots = _slots_from_hours(new_hours, day_ts)
 
@@ -299,7 +298,7 @@ def format_day_schedule(
 ) -> str:
     """Format full schedule message for a given date and queue ('off' outages or 'on' light windows)."""
     local_day = day_dt.astimezone(KYIV_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
-    day_ts = str(int(local_day.timestamp()))
+    day_ts = day_timestamp_for(local_day)
     date_label = local_day.strftime("%d.%m.%Y")
     q_label = format_queue(queue)
 
@@ -455,7 +454,8 @@ def format_now_status(
             end_label = restore_dt.strftime("%d.%m %H:%M")
             return place_prefix + t(lang, "now_off_unknown_end", q=q_label, end=end_label) + f"\n{checked_line}"
 
-        remaining_min = max(1, int((restore_dt - local_now).total_seconds() // 60))
+        remaining_sec = restore_dt.timestamp() - local_now.timestamp()
+        remaining_min = max(1, int((remaining_sec + 59) // 60))
         day_prefix = "" if restore_dt.date() == local_now.date() else f"{restore_dt.strftime('%d.%m')} {at_word} "
         end_str = (
             "24:00"
@@ -464,8 +464,8 @@ def format_now_status(
         )
         span = f"{off_start.strftime('%H:%M')} – {end_str}"
         bar, pct = _progress_bar(
-            (local_now - off_start).total_seconds(),
-            (restore_dt - off_start).total_seconds(),
+            local_now.timestamp() - off_start.timestamp(),
+            restore_dt.timestamp() - off_start.timestamp(),
         )
         lines = [
             t(
@@ -487,7 +487,8 @@ def format_now_status(
             None,
         )
         if next_after_restore is not None:
-            on_dur_min = max(1, int((next_after_restore.start - restore_dt).total_seconds() // 60))
+            on_dur_sec = next_after_restore.start.timestamp() - restore_dt.timestamp()
+            on_dur_min = max(1, int((on_dur_sec + 59) // 60))
             until_prefix = (
                 ""
                 if next_after_restore.start.date() == local_now.date()
@@ -510,7 +511,8 @@ def format_now_status(
     if not next_outage:
         return place_prefix + t(lang, "now_on_clear", q=q_label) + f"\n{checked_line}"
 
-    until_min = max(1, int((next_outage.start - local_now).total_seconds() // 60))
+    until_sec = next_outage.start.timestamp() - local_now.timestamp()
+    until_min = max(1, int((until_sec + 59) // 60))
     day_prefix = "" if next_outage.start.date() == local_now.date() else f"{next_outage.start.strftime('%d.%m')} {at_word} "
     end_dt = next_outage.end
     next_idx = intervals.index(next_outage)
@@ -537,9 +539,10 @@ def format_now_status(
             end=end_s,
             dur=format_duration(until_min, lang),
         ),
-        _remaining_today_outages_line(intervals, end_dt, local_day, lang),
-        checked_line,
     ]
+    if next_outage.start.date() == local_now.date():
+        lines.append(_remaining_today_outages_line(intervals, end_dt, local_day, lang))
+    lines.append(checked_line)
     return place_prefix + "\n".join(lines)
 
 
@@ -575,7 +578,8 @@ def _queue_current_summary(
             restore_dt = nxt.end
         if not found_restore:
             return True, t(lang, "all_off_min_until", time=restore_dt.strftime("%d.%m %H:%M"))
-        rem_min = max(1, int((restore_dt - local_now).total_seconds() // 60))
+        rem_sec = restore_dt.timestamp() - local_now.timestamp()
+        rem_min = max(1, int((rem_sec + 59) // 60))
         day_prefix = "" if restore_dt.date() == local_now.date() else f"{restore_dt.strftime('%d.%m')} {at_word} "
         return True, t(
             lang,
@@ -588,7 +592,8 @@ def _queue_current_summary(
     next_off = next((iv for iv in intervals[current_idx + 1 :] if iv.state in ("off", "maybe")), None)
     if not next_off:
         return False, t(lang, "all_on_clear")
-    until_min = max(1, int((next_off.start - local_now).total_seconds() // 60))
+    until_sec = next_off.start.timestamp() - local_now.timestamp()
+    until_min = max(1, int((until_sec + 59) // 60))
     day_prefix = "" if next_off.start.date() == local_now.date() else f"{next_off.start.strftime('%d.%m')} {at_word} "
     return False, t(
         lang,

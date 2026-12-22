@@ -10,13 +10,26 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from bot import _send_alert_safe, build_now_keyboard, build_schedule_keyboard
+from bot import (
+    _edit_text_safe,
+    _put_bounded,
+    _send_alert_safe,
+    _telegram_text_len,
+    build_now_keyboard,
+    build_schedule_keyboard,
+)
 from card_renderer import render_schedule_card_png
 from channel_monitor import parse_channel_html
 from config import KYIV_TZ
 from fetcher import ScheduleFetcher, extract_days_from_json
 from notifier import evaluate_user_alerts, seed_user_snapshots
-from zoe_parser import parse_zoe_telegram_posts, parse_zoe_website_html
+from telegram.error import BadRequest
+from zoe_parser import (
+    _extract_target_date,
+    build_payload_from_parsed,
+    parse_zoe_telegram_posts,
+    parse_zoe_website_html,
+)
 from schedule import (
     collect_timeline_intervals,
     compute_hours_diff,
@@ -150,11 +163,73 @@ class ScheduleTests(unittest.TestCase):
         self.assertIn("16 ч", msg_off)
         self.assertIn("23:30 – 24:00", msg_off)
 
+        # Cross-midnight outage check (23:45 on Nov 25 -> restore on Nov 26 at 01:30)
+        late_before_midnight = datetime(2026, 11, 25, 23, 45, tzinfo=KYIV_TZ)
+        msg_late = format_now_status(self.sample_data, late_before_midnight, "GPV1.1", lang="uk")
+        self.assertIn("⏳ До включення: <b>1 год 45 хв</b>", msg_late)
+        self.assertNotIn("До включення: 26.11", msg_late)
+        self.assertIn("🔌 Включення за графіком: 26.11 о <b>01:30</b>", msg_late)
+
+        # Ceiling rounding: 14m 59s before 05:30 should show 15 хв (matching pre-outage alerts)
+        msg_ceil = format_now_status(self.sample_data, datetime(2026, 11, 25, 5, 15, 1, tzinfo=KYIV_TZ), "GPV1.1", lang="uk")
+        self.assertIn("через <b>15 хв</b>", msg_ceil)
+
         # Cross-midnight outage check (00:45 on Nov 26 should see 23:30 - 01:30 full span)
         cross_midnight = datetime(2026, 11, 26, 0, 45, tzinfo=KYIV_TZ)
         msg_cross = format_now_status(self.sample_data, cross_midnight, "GPV1.1", lang="uk")
         self.assertIn("23:30 – 01:30", msg_cross)
         self.assertIn("45 хв", msg_cross)
+
+    def test_dst_spring_and_fall_alerts_and_cards(self) -> None:
+        # Spring forward in Europe/Kyiv: 2026-03-29 skips 03:00 -> 04:00
+        spring_day = datetime(2026, 3, 29, 0, 0, tzinfo=KYIV_TZ)
+        spring_ts = str(int(spring_day.timestamp()))
+        dst_data = {
+            "fact": {
+                "today": int(spring_ts),
+                "update": "29.03.2026 01:00",
+                "data": {spring_ts: {"GPV1.1": _build_hours({"5": "no"})}},  # 04:00-05:00+03:00
+            },
+            "availability": {},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            storage = Storage(Path(tmp) / "dst.db")
+            try:
+                user = storage.set_queue(101, "GPV1.1")
+                seed_user_snapshots(storage, dst_data, 101, "GPV1.1", datetime(2026, 3, 29, 1, 0, tzinfo=KYIV_TZ))
+                # At 02:47+02:00, 04:00+03:00 is 13 REAL minutes away -> pre-outage alert MUST fire!
+                alerts = evaluate_user_alerts(
+                    user,
+                    dst_data,
+                    datetime(2026, 3, 29, 2, 47, tzinfo=KYIV_TZ),
+                    storage,
+                )
+                self.assertEqual(len(alerts), 1)
+                self.assertIn("04:00", alerts[0].text)
+                self.assertIn("13 хв", alerts[0].text)
+            finally:
+                storage.close()
+
+        # Cards must render cleanly on both 23h spring DST and 25h fall DST days
+        png_spring = render_schedule_card_png(dst_data, spring_day, "GPV1.1", "Сьогодні", lang="uk")
+        self.assertIsNotNone(png_spring)
+        assert png_spring is not None
+        self.assertTrue(png_spring.startswith(b"\x89PNG\r\n\x1a\n"))
+
+        fall_day = datetime(2026, 10, 25, 0, 0, tzinfo=KYIV_TZ)
+        fall_ts = str(int(fall_day.timestamp()))
+        fall_data = {
+            "fact": {
+                "today": int(fall_ts),
+                "update": "25.10.2026 01:00",
+                "data": {fall_ts: {"GPV1.1": _build_hours({"4": "no", "5": "no"})}},
+            },
+            "availability": {},
+        }
+        png_fall = render_schedule_card_png(fall_data, fall_day, "GPV1.1", "Сьогодні", lang="uk")
+        self.assertIsNotNone(png_fall)
+        assert png_fall is not None
+        self.assertTrue(png_fall.startswith(b"\x89PNG\r\n\x1a\n"))
 
 
 class NotifierTests(unittest.TestCase):
@@ -624,6 +699,89 @@ class DirectZoeParserTests(unittest.TestCase):
             self.assertEqual(fetcher.data["schedule_updates"][dec22_ts], "22.12.2026 14:12")
             self.assertEqual(fetcher.data["fact"]["data"][dec22_ts]["GPV4.1"]["17"], "no")
             self.assertEqual(fetcher.data["fact"]["data"][dec22_ts]["GPV4.1"]["7"], "yes")
+
+            # Atomic cache write leaves no stray .tmp file
+            self.assertTrue((Path(tmp) / "cache.json").is_file())
+            self.assertFalse((Path(tmp) / "cache.json.tmp").exists())
+
+    def test_parser_dot_time_and_deterministic_payload_fallback(self) -> None:
+        from datetime import date
+
+        ref = date(2026, 12, 22)
+        # Dot-formatted time '12.10' must NOT be misparsed as Oct 12 when Dec 22 is present
+        self.assertEqual(_extract_target_date("Оновлено о 12.10 графік на 22 грудня", ref), date(2026, 12, 22))
+        self.assertEqual(_extract_target_date("Станом на 14.12 графік на 22.12.2026", ref), date(2026, 12, 22))
+        self.assertIsNone(_extract_target_date("Оновлено 12.10 без дати", ref))
+
+        # Payload without updated_label uses payload_ts instead of volatile now_kyiv
+        dec22_dt = datetime(2026, 12, 22, 0, 0, tzinfo=KYIV_TZ)
+        dec22_ts = str(int(dec22_dt.timestamp()))
+        from zoe_parser import ParsedDaySchedule
+
+        day = ParsedDaySchedule(
+            day_dt=dec22_dt,
+            day_ts=dec22_ts,
+            queues={"GPV1.1": _build_hours()},
+            updated_at=None,
+            updated_label=None,
+            source="github",
+            payload_ts=datetime(2026, 12, 21, 20, 45, tzinfo=KYIV_TZ),
+        )
+        p1 = build_payload_from_parsed({dec22_ts: day}, now=datetime(2026, 12, 22, 10, 0, tzinfo=KYIV_TZ))
+        p2 = build_payload_from_parsed({dec22_ts: day}, now=datetime(2026, 12, 22, 10, 5, tzinfo=KYIV_TZ))
+        assert p1 is not None and p2 is not None
+        self.assertEqual(p1["fact"]["update"], "21.12.2026 20:45")
+        self.assertEqual(p1["fact"]["update"], p2["fact"]["update"])
+        self.assertEqual(p1["lastUpdated"], p2["lastUpdated"])
+
+    def test_bot_helpers_and_storage_rollback(self) -> None:
+        # Visible Telegram text length ignores HTML tags and counts UTF-16 code units (emoji = 2)
+        self.assertEqual(_telegram_text_len("<b>1234</b> 🔴"), 7)
+        self.assertEqual(_telegram_text_len("a &amp; b"), 5)
+
+        # FIFO bounded cache evicts oldest entry instead of wiping all
+        c: dict[str, int] = {}
+        for i in range(4):
+            _put_bounded(c, f"k{i}", i, max_size=3)
+        self.assertEqual(list(c.keys()), ["k1", "k2", "k3"])
+
+        # _edit_text_safe swallows benign BadRequest and re-raises others
+        q_ok = SimpleNamespace(edit_message_text=AsyncMock(side_effect=BadRequest("Message is not modified")))
+        asyncio.run(_edit_text_safe(q_ok, "hi"))
+        q_err = SimpleNamespace(edit_message_text=AsyncMock(side_effect=BadRequest("Bad HTML tag")))
+        with self.assertRaises(BadRequest):
+            asyncio.run(_edit_text_safe(q_err, "<b>bad"))
+
+        # Storage snapshot_with_hours and Postgres rollback safety
+        with tempfile.TemporaryDirectory() as tmp:
+            storage = Storage(Path(tmp) / "rb.db")
+            try:
+                hours = _build_hours({"10": "no"})
+                storage.set_snapshot(42, "1797890400", "GPV4.1", "abc123", hours=hours)
+                full = storage.get_snapshot_with_hours(42, "1797890400")
+                self.assertEqual(full, ("GPV4.1", "abc123", hours))
+
+                # Simulate Postgres transaction failure: rollback() MUST be called
+                class _FakePgConn:
+                    closed = False
+                    rolled_back = False
+
+                    def commit(self) -> None:
+                        pass
+
+                    def rollback(self) -> None:
+                        self.rolled_back = True
+
+                fake_conn = _FakePgConn()
+                storage._is_pg = True
+                storage._pg_conn = fake_conn
+                with self.assertRaises(RuntimeError):
+                    storage._run_tx(lambda _conn: (_ for _ in ()).throw(RuntimeError("boom")))
+                self.assertTrue(fake_conn.rolled_back)
+                storage._is_pg = False
+                storage._pg_conn = None
+            finally:
+                storage.close()
 
 
 if __name__ == "__main__":

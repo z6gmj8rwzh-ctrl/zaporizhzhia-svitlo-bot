@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import html
 import logging
+import re
 import time
 from datetime import datetime, timedelta
 from typing import Any
@@ -57,6 +58,92 @@ from storage import Storage, UserConfig, UserPlace
 logger = logging.getLogger(__name__)
 
 LEAD_OPTIONS = (5, 10, 15, 30, 60)
+
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_BENIGN_EDIT_ERRORS = (
+    "message is not modified",
+    "message to edit not found",
+    "message can't be edited",
+)
+
+
+def _telegram_text_len(html_text: str) -> int:
+    """Return visible Telegram text length in UTF-16 code units (excluding HTML markup)."""
+    plain = html.unescape(_HTML_TAG_RE.sub("", html_text))
+    return len(plain.encode("utf-16-le")) // 2
+
+
+def _put_bounded(cache: dict[Any, Any], key: Any, value: Any, max_size: int = 128) -> None:
+    if key in cache:
+        cache.pop(key, None)
+    while len(cache) >= max_size:
+        cache.pop(next(iter(cache)), None)
+    cache[key] = value
+
+
+def _spawn_bg(app: Application, coro: Any, *, name: str | None = None) -> asyncio.Task[Any]:
+    """Launch a background task while retaining a strong reference until completion."""
+    bg_tasks: set[asyncio.Task[Any]] = app.bot_data.setdefault("bg_tasks", set())
+    task = asyncio.create_task(coro, name=name)
+    bg_tasks.add(task)
+
+    def _on_done(t_obj: asyncio.Task[Any]) -> None:
+        bg_tasks.discard(t_obj)
+        if t_obj.cancelled():
+            return
+        exc = t_obj.exception()
+        if exc is not None:
+            logger.warning("Background task %s failed: %s", t_obj.get_name(), exc)
+
+    task.add_done_callback(_on_done)
+    return task
+
+
+async def _db(fn: Any, *args: Any, **kwargs: Any) -> Any:
+    """Run synchronous storage operations off the asyncio event loop."""
+    return await asyncio.to_thread(fn, *args, **kwargs)
+
+
+def _clear_place_input(context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data.pop("awaiting_place_name", None)
+
+
+async def _edit_text_safe(
+    query: Any,
+    text: str,
+    *,
+    parse_mode: str | None = ParseMode.HTML,
+    reply_markup: InlineKeyboardMarkup | None = None,
+) -> None:
+    try:
+        await query.edit_message_text(
+            text,
+            parse_mode=parse_mode,
+            reply_markup=reply_markup,
+        )
+    except BadRequest as exc:
+        low = str(exc).lower()
+        if not any(msg in low for msg in _BENIGN_EDIT_ERRORS):
+            raise
+
+
+async def _edit_caption_safe(
+    query: Any,
+    caption: str,
+    *,
+    parse_mode: str | None = ParseMode.HTML,
+    reply_markup: InlineKeyboardMarkup | None = None,
+) -> None:
+    try:
+        await query.edit_message_caption(
+            caption=caption,
+            parse_mode=parse_mode,
+            reply_markup=reply_markup,
+        )
+    except BadRequest as exc:
+        low = str(exc).lower()
+        if not any(msg in low for msg in _BENIGN_EDIT_ERRORS):
+            raise
 
 NOW_BUTTON_LABELS = {t(code, "btn_now") for code in SUPPORTED_LANGS}
 TODAY_BUTTON_LABELS = {t(code, "btn_today") for code in SUPPORTED_LANGS}
@@ -257,7 +344,6 @@ def format_settings_text(user: UserConfig) -> str:
         lead=user.lead_minutes,
         restore=t(lang, "yes" if user.notify_on_restore else "no"),
         change=t(lang, "yes" if user.notify_on_change else "no"),
-        emergency=t(lang, "yes" if user.notify_on_emergency else "no"),
         lang_name=LANG_DISPLAY_NAMES.get(lang, lang),
     )
 
@@ -274,8 +360,9 @@ def _tg_username(update: Update) -> str | None:
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_chat or not update.message:
         return
+    _clear_place_input(context)
     storage: Storage = context.application.bot_data["storage"]
-    user = storage.ensure_user(update.effective_chat.id, username=_tg_username(update))
+    user = await _db(storage.ensure_user, update.effective_chat.id, username=_tg_username(update))
     lang = user.lang
 
     text = t(lang, "start_intro")
@@ -298,8 +385,9 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_chat or not update.message:
         return
+    _clear_place_input(context)
     storage: Storage = context.application.bot_data["storage"]
-    user = storage.ensure_user(update.effective_chat.id)
+    user = await _db(storage.ensure_user, update.effective_chat.id, username=_tg_username(update))
     await update.message.reply_text(
         t(user.lang, "help_text", zoe_url=ZOE_OUTAGE_URL, zoe_tg=ZOE_TELEGRAM_URL),
         parse_mode=ParseMode.HTML,
@@ -311,15 +399,19 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def cmd_queue(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_chat or not update.message:
         return
+    _clear_place_input(context)
     storage: Storage = context.application.bot_data["storage"]
     fetcher: ScheduleFetcher = context.application.bot_data["fetcher"]
-    user = storage.ensure_user(update.effective_chat.id)
+    user = await _db(storage.ensure_user, update.effective_chat.id, username=_tg_username(update))
 
     if context.args:
         parsed = normalize_queue(context.args[0])
         if parsed:
-            user = storage.set_queue(update.effective_chat.id, parsed, username=_tg_username(update))
-            seed_user_snapshots(storage, fetcher.data, user.chat_id, parsed, datetime.now(KYIV_TZ))
+            user = await _db(storage.set_queue, update.effective_chat.id, parsed, username=_tg_username(update))
+            data = await _ensure_data(fetcher)
+            await _db(seed_user_snapshots, storage, data, user.chat_id, parsed, datetime.now(KYIV_TZ))
+            if user.show_schedule_card:
+                _spawn_bg(context.application, _prewarm_cards_for_user(context.application, user), name="prewarm_user")
             await update.message.reply_text(
                 t(user.lang, "queue_set", q=format_queue(parsed)),
                 parse_mode=ParseMode.HTML,
@@ -336,8 +428,9 @@ async def cmd_queue(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def _require_queue(update: Update, context: ContextTypes.DEFAULT_TYPE) -> UserConfig | None:
     if not update.effective_chat or not update.message:
         return None
+    _clear_place_input(context)
     storage: Storage = context.application.bot_data["storage"]
-    user = storage.ensure_user(update.effective_chat.id, username=_tg_username(update))
+    user = await _db(storage.ensure_user, update.effective_chat.id, username=_tg_username(update))
     if not user.queue:
         await update.message.reply_text(
             t(user.lang, "need_queue"),
@@ -375,7 +468,7 @@ async def cmd_now(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text(t(user.lang, "fetch_error"))
         return
     queue = user.queue or ""
-    places = storage.list_places(user.chat_id)
+    places = await _db(storage.list_places, user.chat_id)
     matched = _find_matching_place(places, queue)
     msg = format_now_status(
         data,
@@ -400,14 +493,15 @@ async def cmd_now(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def cmd_all(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_chat or not update.message:
         return
+    _clear_place_input(context)
     storage: Storage = context.application.bot_data["storage"]
     fetcher: ScheduleFetcher = context.application.bot_data["fetcher"]
-    user = storage.ensure_user(update.effective_chat.id)
+    user = await _db(storage.ensure_user, update.effective_chat.id, username=_tg_username(update))
     data = await _ensure_data(fetcher)
     if not data:
         await update.message.reply_text(t(user.lang, "fetch_error"))
         return
-    places = storage.list_places(user.chat_id)
+    places = await _db(storage.list_places, user.chat_id)
     msg = format_all_queues_status(
         data,
         datetime.now(KYIV_TZ),
@@ -425,11 +519,12 @@ async def cmd_all(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def cmd_places(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_chat or not update.message:
         return
+    _clear_place_input(context)
     storage: Storage = context.application.bot_data["storage"]
     fetcher: ScheduleFetcher = context.application.bot_data["fetcher"]
-    user = storage.ensure_user(update.effective_chat.id)
+    user = await _db(storage.ensure_user, update.effective_chat.id, username=_tg_username(update))
     data = fetcher.data or await _ensure_data(fetcher)
-    places = storage.list_places(user.chat_id)
+    places = await _db(storage.list_places, user.chat_id)
     msg = format_places_overview(
         data,
         datetime.now(KYIV_TZ),
@@ -479,9 +574,7 @@ async def _get_or_render_card_bytes(
     )
     if not png_bytes:
         return None
-    if len(bytes_cache) > 128:
-        bytes_cache.clear()
-    bytes_cache[key] = png_bytes
+    _put_bounded(bytes_cache, key, png_bytes, max_size=128)
     return key, png_bytes
 
 
@@ -495,7 +588,7 @@ async def _prewarm_cards_for_user(app: Application, user: UserConfig) -> None:
         return
     today = datetime.now(KYIV_TZ)
     tomorrow = today + timedelta(days=1)
-    places = await asyncio.to_thread(storage.list_places, user.chat_id)
+    places = await _db(storage.list_places, user.chat_id)
     targets: list[tuple[str, str | None]] = [(user.queue, None)]
     matched = _find_matching_place(places, user.queue)
     if matched:
@@ -513,7 +606,7 @@ async def _prewarm_cards_for_user(app: Application, user: UserConfig) -> None:
 
 async def _prewarm_active_cards(app: Application) -> None:
     storage: Storage = app.bot_data["storage"]
-    users = await asyncio.to_thread(storage.list_active_users)
+    users = await _db(storage.list_active_users)
     for user in users:
         if user.show_schedule_card:
             await _prewarm_cards_for_user(app, user)
@@ -530,18 +623,18 @@ async def _send_card_photo_to_chat(
     caption: str,
     reply_markup: InlineKeyboardMarkup | None = None,
 ) -> bool:
-    if len(caption) > 1024:
+    if _telegram_text_len(caption) > 1024:
         return False
     key = _card_cache_key(data, target_dt, queue, card_title, lang)
     if not key:
         return False
     card_cache: dict[tuple[str, str, str, str, str, str], str] = app.bot_data.setdefault("card_file_ids", {})
-    cached_file_id = card_cache.get(key)
-    if cached_file_id:
+
+    async def _try_send_cached(file_id: str) -> bool:
         try:
             await app.bot.send_photo(
                 chat_id=chat_id,
-                photo=cached_file_id,
+                photo=file_id,
                 caption=caption,
                 parse_mode=ParseMode.HTML,
                 reply_markup=reply_markup,
@@ -551,29 +644,46 @@ async def _send_card_photo_to_chat(
             raise
         except TelegramError:
             card_cache.pop(key, None)
+            return False
 
-    rendered = await _get_or_render_card_bytes(app, data, target_dt, queue, card_title, lang)
-    if not rendered:
-        return False
-    _, png_bytes = rendered
-    try:
-        sent = await app.bot.send_photo(
-            chat_id=chat_id,
-            photo=png_bytes,
-            caption=caption,
-            parse_mode=ParseMode.HTML,
-            reply_markup=reply_markup,
-        )
-    except Forbidden:
-        raise
-    except TelegramError as exc:
-        logger.warning("Failed to send schedule card to %s; falling back to text: %s", chat_id, exc)
-        return False
-    if sent.photo:
-        if len(card_cache) > 128:
-            card_cache.clear()
-        card_cache[key] = sent.photo[-1].file_id
-    return True
+    cached_file_id = card_cache.get(key)
+    if cached_file_id and await _try_send_cached(cached_file_id):
+        return True
+
+    # Serialize initial upload per card key so alert fanout uploads PNG once and reuses file_id
+    upload_locks: dict[tuple[str, str, str, str, str, str], asyncio.Lock] = app.bot_data.setdefault(
+        "card_upload_locks", {}
+    )
+    key_lock = upload_locks.get(key)
+    if key_lock is None:
+        key_lock = asyncio.Lock()
+        _put_bounded(upload_locks, key, key_lock, max_size=128)
+
+    async with key_lock:
+        cached_file_id = card_cache.get(key)
+        if cached_file_id and await _try_send_cached(cached_file_id):
+            return True
+
+        rendered = await _get_or_render_card_bytes(app, data, target_dt, queue, card_title, lang)
+        if not rendered:
+            return False
+        _, png_bytes = rendered
+        try:
+            sent = await app.bot.send_photo(
+                chat_id=chat_id,
+                photo=png_bytes,
+                caption=caption,
+                parse_mode=ParseMode.HTML,
+                reply_markup=reply_markup,
+            )
+        except Forbidden:
+            raise
+        except TelegramError as exc:
+            logger.warning("Failed to send schedule card to %s; falling back to text: %s", chat_id, exc)
+            return False
+        if sent.photo:
+            _put_bounded(card_cache, key, sent.photo[-1].file_id, max_size=128)
+        return True
 
 
 async def _reply_day_schedule(
@@ -588,7 +698,7 @@ async def _reply_day_schedule(
         return
     storage: Storage = context.application.bot_data["storage"]
     queue = user.queue or ""
-    places = storage.list_places(user.chat_id)
+    places = await _db(storage.list_places, user.chat_id)
     matched = _find_matching_place(places, queue)
     full_title = f"{html.escape(matched.name)} · {title}" if matched else title
     card_title = f"{matched.name} · {title}" if matched else title
@@ -649,8 +759,9 @@ async def cmd_tomorrow(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 async def cmd_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_chat or not update.message:
         return
+    _clear_place_input(context)
     storage: Storage = context.application.bot_data["storage"]
-    user = storage.ensure_user(update.effective_chat.id)
+    user = await _db(storage.ensure_user, update.effective_chat.id, username=_tg_username(update))
     await update.message.reply_text(
         format_settings_text(user),
         parse_mode=ParseMode.HTML,
@@ -673,19 +784,20 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     storage: Storage = context.application.bot_data["storage"]
     fetcher: ScheduleFetcher = context.application.bot_data["fetcher"]
     chat_id = query.message.chat.id
+    username = _tg_username(update)
     action, _, payload = query.data.partition(":")
 
     if action == "place" and payload == "add":
-        user = storage.ensure_user(chat_id)
-        places = storage.list_places(chat_id)
+        user = await _db(storage.ensure_user, chat_id, username=username)
+        places = await _db(storage.list_places, chat_id)
         if len(places) >= 8:
             await query.answer(t(user.lang, "place_limit_reached"), show_alert=True)
             return
-        asyncio.create_task(_answer_query_safe(query))
+        _spawn_bg(context.application, _answer_query_safe(query), name="answer_cb")
         context.user_data["awaiting_place_name"] = True
-        await query.edit_message_text(
+        await _edit_text_safe(
+            query,
             t(user.lang, "place_ask_name"),
-            parse_mode=ParseMode.HTML,
             reply_markup=InlineKeyboardMarkup(
                 [[InlineKeyboardButton(t(user.lang, "btn_cancel"), callback_data="place:cancel")]]
             ),
@@ -693,21 +805,23 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
 
     # Acknowledge callback concurrently so message edits are not delayed by an extra round-trip.
-    asyncio.create_task(_answer_query_safe(query))
+    _spawn_bg(context.application, _answer_query_safe(query), name="answer_cb")
 
     if action == "q":
         normalized = normalize_queue(payload)
         if not normalized:
             return
-        user = storage.set_queue(chat_id, normalized, username=_tg_username(update))
+        user = await _db(storage.set_queue, chat_id, normalized, username=username)
         data = await _ensure_data(fetcher)
-        seed_user_snapshots(storage, data, chat_id, normalized, datetime.now(KYIV_TZ))
+        await _db(seed_user_snapshots, storage, data, chat_id, normalized, datetime.now(KYIV_TZ))
+        if user.show_schedule_card:
+            _spawn_bg(context.application, _prewarm_cards_for_user(context.application, user), name="prewarm_user")
         extra = ""
         if data:
             extra = "\n\n" + format_now_status(data, datetime.now(KYIV_TZ), normalized, lang=user.lang)
-        await query.edit_message_text(
+        await _edit_text_safe(
+            query,
             t(user.lang, "queue_selected", q=format_queue(normalized), mins=user.lead_minutes) + extra,
-            parse_mode=ParseMode.HTML,
         )
         return
 
@@ -718,10 +832,13 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             return
         if minutes not in LEAD_OPTIONS:
             return
-        user = storage.set_lead_minutes(chat_id, minutes)
-        await query.edit_message_text(
+        prev = await _db(storage.ensure_user, chat_id, username=username)
+        if prev.lead_minutes == minutes:
+            return
+        user = await _db(storage.set_lead_minutes, chat_id, minutes)
+        await _edit_text_safe(
+            query,
             format_settings_text(user),
-            parse_mode=ParseMode.HTML,
             reply_markup=build_settings_keyboard(user),
         )
         return
@@ -729,13 +846,13 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if action == "lang":
         if payload not in SUPPORTED_LANGS:
             return
-        prev = storage.ensure_user(chat_id)
+        prev = await _db(storage.ensure_user, chat_id, username=username)
         if prev.lang == payload:
             return
-        user = storage.set_lang(chat_id, payload)
-        await query.edit_message_text(
+        user = await _db(storage.set_lang, chat_id, payload)
+        await _edit_text_safe(
+            query,
             format_settings_text(user),
-            parse_mode=ParseMode.HTML,
             reply_markup=build_settings_keyboard(user),
         )
         await context.bot.send_message(
@@ -748,20 +865,23 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if action == "toggle":
         if payload not in ("notify_on_restore", "notify_on_change", "paused", "show_schedule_card"):
             return
-        user = storage.toggle_field(chat_id, payload)
-        await query.edit_message_text(
+        await _db(storage.ensure_user, chat_id, username=username)
+        user = await _db(storage.toggle_field, chat_id, payload)
+        await _edit_text_safe(
+            query,
             format_settings_text(user),
-            parse_mode=ParseMode.HTML,
             reply_markup=build_settings_keyboard(user),
         )
         if payload == "show_schedule_card" and user.show_schedule_card:
-            asyncio.create_task(_prewarm_cards_for_user(context.application, user))
+            _spawn_bg(context.application, _prewarm_cards_for_user(context.application, user), name="prewarm_user")
         return
 
     if action == "action" and payload == "choose_queue":
-        user = storage.ensure_user(chat_id)
-        await query.edit_message_text(
+        user = await _db(storage.ensure_user, chat_id, username=username)
+        await _edit_text_safe(
+            query,
             t(user.lang, "choose_queue"),
+            parse_mode=None,
             reply_markup=build_queue_keyboard(user.lang),
         )
         return
@@ -780,11 +900,11 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             target_dt = datetime.strptime(date_iso, "%Y-%m-%d").replace(tzinfo=KYIV_TZ)
         except ValueError:
             return
-        user = storage.ensure_user(chat_id)
+        user = await _db(storage.ensure_user, chat_id, username=username)
         data = await _ensure_data(fetcher)
         if not data:
             return
-        places = storage.list_places(chat_id)
+        places = await _db(storage.list_places, chat_id)
         matched = _find_matching_place(places, normalized_q, place_id or None)
         today_date = datetime.now(KYIV_TZ).date()
         if target_dt.date() == today_date:
@@ -806,7 +926,17 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             active_place_id=matched.id if matched else None,
             user_queue=user.queue,
         )
-        if getattr(query.message, "photo", None) and len(msg) <= 1024:
+        is_photo_msg = bool(getattr(query.message, "photo", None))
+        if is_photo_msg:
+            if _telegram_text_len(msg) > 1024:
+                # Never call edit_message_text on a photo message; send a fresh text message instead.
+                await context.bot.send_message(
+                    chat_id=chat_id,
+                    text=msg,
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=markup,
+                )
+                return
             if refresh_media:
                 key = _card_cache_key(data, target_dt, normalized_q, card_title, user.lang)
                 card_cache: dict[tuple[str, str, str, str, str, str], str] = context.application.bot_data.setdefault(
@@ -821,7 +951,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                         )
                         return
                     except BadRequest as exc:
-                        if "message is not modified" in str(exc).lower():
+                        if any(m in str(exc).lower() for m in _BENIGN_EDIT_ERRORS):
                             return
                         if key:
                             card_cache.pop(key, None)
@@ -839,32 +969,14 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                             reply_markup=markup,
                         )
                         if key and getattr(edited, "photo", None):
-                            if len(card_cache) > 128:
-                                card_cache.clear()
-                            card_cache[key] = edited.photo[-1].file_id
+                            _put_bounded(card_cache, key, edited.photo[-1].file_id, max_size=128)
                         return
                     except BadRequest as exc:
-                        if "message is not modified" in str(exc).lower():
+                        if any(m in str(exc).lower() for m in _BENIGN_EDIT_ERRORS):
                             return
-            try:
-                await query.edit_message_caption(
-                    caption=msg,
-                    parse_mode=ParseMode.HTML,
-                    reply_markup=markup,
-                )
-            except BadRequest as exc:
-                if "message is not modified" not in str(exc).lower():
-                    raise
+            await _edit_caption_safe(query, msg, reply_markup=markup)
         else:
-            try:
-                await query.edit_message_text(
-                    msg,
-                    parse_mode=ParseMode.HTML,
-                    reply_markup=markup,
-                )
-            except BadRequest as exc:
-                if "message is not modified" not in str(exc).lower():
-                    raise
+            await _edit_text_safe(query, msg, reply_markup=markup)
         return
 
     if action == "now":
@@ -876,12 +988,12 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         normalized_q = normalize_queue(cb_queue)
         if not normalized_q:
             return
-        user = storage.ensure_user(chat_id)
+        user = await _db(storage.ensure_user, chat_id, username=username)
         data = await _ensure_data(fetcher)
         if not data:
             return
         now_dt = datetime.now(KYIV_TZ)
-        places = storage.list_places(chat_id)
+        places = await _db(storage.list_places, chat_id)
         matched = _find_matching_place(places, normalized_q, place_id or None)
         if subaction == "refresh":
             msg = format_now_status(
@@ -891,21 +1003,17 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 lang=user.lang,
                 place_name=matched.name if matched else None,
             )
-            try:
-                await query.edit_message_text(
-                    msg,
-                    parse_mode=ParseMode.HTML,
-                    reply_markup=build_now_keyboard(
-                        normalized_q,
-                        lang=user.lang,
-                        places=places,
-                        active_place_id=matched.id if matched else None,
-                        user_queue=user.queue,
-                    ),
-                )
-            except BadRequest as exc:
-                if "message is not modified" not in str(exc).lower():
-                    raise
+            await _edit_text_safe(
+                query,
+                msg,
+                reply_markup=build_now_keyboard(
+                    normalized_q,
+                    lang=user.lang,
+                    places=places,
+                    active_place_id=matched.id if matched else None,
+                    user_queue=user.queue,
+                ),
+            )
         elif subaction == "today":
             base_title = t(user.lang, "today_title")
             full_title = f"{html.escape(matched.name)} · {base_title}" if matched else base_title
@@ -937,19 +1045,15 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 )
                 if sent:
                     return
-            await query.edit_message_text(
-                msg,
-                parse_mode=ParseMode.HTML,
-                reply_markup=markup,
-            )
+            await _edit_text_safe(query, msg, reply_markup=markup)
         return
 
     if action == "all" and payload == "refresh":
-        user = storage.ensure_user(chat_id)
+        user = await _db(storage.ensure_user, chat_id, username=username)
         data = await _ensure_data(fetcher)
         if not data:
             return
-        places = storage.list_places(chat_id)
+        places = await _db(storage.list_places, chat_id)
         msg = format_all_queues_status(
             data,
             datetime.now(KYIV_TZ),
@@ -957,24 +1061,16 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             places=places,
             lang=user.lang,
         )
-        try:
-            await query.edit_message_text(
-                msg,
-                parse_mode=ParseMode.HTML,
-                reply_markup=build_all_keyboard(user.lang),
-            )
-        except BadRequest as exc:
-            if "message is not modified" not in str(exc).lower():
-                raise
+        await _edit_text_safe(query, msg, reply_markup=build_all_keyboard(user.lang))
         return
 
     if action == "place":
-        user = storage.ensure_user(chat_id)
+        user = await _db(storage.ensure_user, chat_id, username=username)
         subaction, _, sub_id = payload.partition(":")
         if subaction == "settings":
-            await query.edit_message_text(
+            await _edit_text_safe(
+                query,
                 format_settings_text(user),
-                parse_mode=ParseMode.HTML,
                 reply_markup=build_settings_keyboard(user),
             )
             return
@@ -982,14 +1078,14 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             context.user_data.pop("awaiting_place_name", None)
             context.user_data.pop("pending_place_name", None)
         elif subaction == "del" and sub_id.isdigit():
-            storage.delete_place(chat_id, int(sub_id))
+            await _db(storage.delete_place, chat_id, int(sub_id))
         elif subaction == "now" and sub_id.isdigit():
-            place = storage.get_place(chat_id, int(sub_id))
+            place = await _db(storage.get_place, chat_id, int(sub_id))
             if place:
                 data = await _ensure_data(fetcher)
                 if not data:
                     return
-                places = storage.list_places(chat_id)
+                places = await _db(storage.list_places, chat_id)
                 msg = format_now_status(
                     data,
                     datetime.now(KYIV_TZ),
@@ -997,9 +1093,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                     lang=user.lang,
                     place_name=place.name,
                 )
-                await query.edit_message_text(
+                await _edit_text_safe(
+                    query,
                     msg,
-                    parse_mode=ParseMode.HTML,
                     reply_markup=build_now_keyboard(
                         place.queue,
                         lang=user.lang,
@@ -1011,7 +1107,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             return
 
         data = fetcher.data or await _ensure_data(fetcher)
-        places = storage.list_places(chat_id)
+        places = await _db(storage.list_places, chat_id)
         msg = format_places_overview(
             data,
             datetime.now(KYIV_TZ),
@@ -1019,37 +1115,35 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             user_queue=user.queue,
             lang=user.lang,
         )
-        await query.edit_message_text(
-            msg,
-            parse_mode=ParseMode.HTML,
-            reply_markup=build_places_keyboard(places, lang=user.lang),
-        )
+        await _edit_text_safe(query, msg, reply_markup=build_places_keyboard(places, lang=user.lang))
         return
 
     if action == "place_q":
         normalized_q = normalize_queue(payload)
         pending_name = context.user_data.pop("pending_place_name", None)
-        user = storage.ensure_user(chat_id)
-        if not normalized_q or not pending_name:
-            places = storage.list_places(chat_id)
+        user = await _db(storage.ensure_user, chat_id, username=username)
+        existing_places = await _db(storage.list_places, chat_id)
+        if not normalized_q or not pending_name or len(existing_places) >= 8:
             data = fetcher.data
-            await query.edit_message_text(
-                format_places_overview(data, datetime.now(KYIV_TZ), places, user_queue=user.queue, lang=user.lang),
-                parse_mode=ParseMode.HTML,
-                reply_markup=build_places_keyboard(places, lang=user.lang),
+            await _edit_text_safe(
+                query,
+                format_places_overview(
+                    data, datetime.now(KYIV_TZ), existing_places, user_queue=user.queue, lang=user.lang
+                ),
+                reply_markup=build_places_keyboard(existing_places, lang=user.lang),
             )
             return
-        new_place = storage.add_place(chat_id, str(pending_name), normalized_q)
+        new_place = await _db(storage.add_place, chat_id, str(pending_name), normalized_q)
         data = fetcher.data or await _ensure_data(fetcher)
         if not user.queue:
-            user = storage.set_queue(chat_id, normalized_q)
-            seed_user_snapshots(storage, data, chat_id, normalized_q, datetime.now(KYIV_TZ))
-        places = storage.list_places(chat_id)
+            user = await _db(storage.set_queue, chat_id, normalized_q, username=username)
+            await _db(seed_user_snapshots, storage, data, chat_id, normalized_q, datetime.now(KYIV_TZ))
+        places = await _db(storage.list_places, chat_id)
         banner = t(user.lang, "place_added", name=html.escape(new_place.name), q=format_queue(normalized_q))
         overview = format_places_overview(data, datetime.now(KYIV_TZ), places, user_queue=user.queue, lang=user.lang)
-        await query.edit_message_text(
+        await _edit_text_safe(
+            query,
             f"{banner}\n\n{overview}",
-            parse_mode=ParseMode.HTML,
             reply_markup=build_places_keyboard(places, lang=user.lang),
         )
 
@@ -1059,20 +1153,20 @@ async def on_text_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return
     text = update.message.text.strip()
     if text in NOW_BUTTON_LABELS:
-        context.user_data.pop("awaiting_place_name", None)
+        _clear_place_input(context)
         await cmd_now(update, context)
     elif text in TODAY_BUTTON_LABELS:
-        context.user_data.pop("awaiting_place_name", None)
+        _clear_place_input(context)
         await cmd_today(update, context)
     elif text in TOMORROW_BUTTON_LABELS:
-        context.user_data.pop("awaiting_place_name", None)
+        _clear_place_input(context)
         await cmd_tomorrow(update, context)
     elif text in SETTINGS_BUTTON_LABELS:
-        context.user_data.pop("awaiting_place_name", None)
+        _clear_place_input(context)
         await cmd_settings(update, context)
     elif context.user_data.pop("awaiting_place_name", False) and update.effective_chat:
         storage: Storage = context.application.bot_data["storage"]
-        user = storage.ensure_user(update.effective_chat.id)
+        user = await _db(storage.ensure_user, update.effective_chat.id, username=_tg_username(update))
         cleaned = " ".join(text.split())[:24]
         if not cleaned:
             context.user_data["awaiting_place_name"] = True
@@ -1136,7 +1230,7 @@ async def _fetch_loop(app: Application, config: Config) -> None:
             new_data = await fetcher.refresh()
             if new_data is not None and fetcher.content_version != prev_version:
                 await _run_alert_pass(app)
-                asyncio.create_task(_prewarm_active_cards(app))
+                _spawn_bg(app, _prewarm_active_cards(app), name="prewarm_active")
             now_mono = time.monotonic()
             if (now_mono - last_cleanup) >= 3600.0:
                 cutoff = int((datetime.now(KYIV_TZ) - timedelta(days=3)).timestamp())
@@ -1276,8 +1370,8 @@ async def post_init(app: Application) -> None:
     fetcher: ScheduleFetcher = app.bot_data["fetcher"]
     await _register_bot_commands(app)
     await fetcher.refresh()
+    _spawn_bg(app, _prewarm_active_cards(app), name="prewarm_cards")
     app.bot_data["tasks"] = [
-        asyncio.create_task(_prewarm_active_cards(app), name="prewarm_cards"),
         asyncio.create_task(_fetch_loop(app, config), name="fetch_loop"),
         asyncio.create_task(_alert_loop(app, config), name="alert_loop"),
     ]
@@ -1289,7 +1383,8 @@ async def post_init(app: Application) -> None:
 
 
 async def post_shutdown(app: Application) -> None:
-    for task in app.bot_data.get("tasks", []):
+    all_tasks = list(app.bot_data.get("tasks", [])) + list(app.bot_data.get("bg_tasks", set()))
+    for task in all_tasks:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task

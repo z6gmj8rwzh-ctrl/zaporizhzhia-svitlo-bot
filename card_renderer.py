@@ -349,13 +349,18 @@ def render_schedule_card_png(
         st: _vertical_gradient(1, bar_h, top_c, bot_c) for st, (top_c, bot_c) in state_gradients.items()
     }
 
-    day_start_ts = local_day.timestamp()
-    day_seconds = 24 * 3600.0
+    def _wall_minutes(dt: datetime) -> float:
+        if dt.date() > local_day.date():
+            return 1440.0
+        if dt.date() < local_day.date():
+            return 0.0
+        return dt.hour * 60.0 + dt.minute + dt.second / 60.0
+
     gap_px = 3
     num_iv = len(intervals)
     for idx, iv in enumerate(intervals):
-        start_frac = max(0.0, min(1.0, (iv.start.timestamp() - day_start_ts) / day_seconds))
-        end_frac = max(0.0, min(1.0, (iv.end.timestamp() - day_start_ts) / day_seconds))
+        start_frac = max(0.0, min(1.0, _wall_minutes(iv.start) / 1440.0))
+        end_frac = max(0.0, min(1.0, _wall_minutes(iv.end) / 1440.0))
         sx0 = int(round(start_frac * bar_w))
         sx1 = int(round(end_frac * bar_w))
         if idx > 0:

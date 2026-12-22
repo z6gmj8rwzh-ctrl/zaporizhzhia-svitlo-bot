@@ -6,8 +6,9 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -264,6 +265,7 @@ class ScheduleFetcher:
         self._zoe_web_backoff_until: float = 0.0
         self._etags: dict[str, str] = {}
         self._json_cache_by_url: dict[str, dict[str, Any]] = {}
+        self._last_built_date: date | None = None
 
     @property
     def data(self) -> dict[str, Any] | None:
@@ -309,7 +311,9 @@ class ScheduleFetcher:
     def _save_disk_cache(self, payload: dict[str, Any]) -> None:
         try:
             self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-            self.cache_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            tmp_path = self.cache_path.with_suffix(f"{self.cache_path.suffix}.tmp")
+            tmp_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp_path, self.cache_path)
         except OSError as exc:
             logger.warning("Failed to save disk cache %s: %s", self.cache_path, exc)
 
@@ -344,25 +348,27 @@ class ScheduleFetcher:
         self._json_cache_by_url[url] = payload
         return payload
 
-    async def _fetch_json(self, url: str) -> dict[str, Any] | None:
+    async def _fetch_json(self, url: str) -> tuple[dict[str, Any] | None, bool]:
+        """Return (payload_or_None, is_fresh_200)."""
         if not url:
-            return None
+            return None, False
         req_headers: dict[str, str] = {}
         if url in self._etags:
             req_headers["If-None-Match"] = self._etags[url]
         try:
             resp = await self._get_client().get(url, timeout=10.0, headers=req_headers)
             if resp.status_code == 304 and url in self._json_cache_by_url:
-                return self._json_cache_by_url[url]
+                return self._json_cache_by_url[url], False
             resp.raise_for_status()
             payload = resp.json()
             if _is_valid_payload(payload):
-                return self._accept_json_for_url(url, payload, etag=resp.headers.get("etag"))
+                accepted = self._accept_json_for_url(url, payload, etag=resp.headers.get("etag"))
+                return accepted, (accepted is payload)
             logger.warning("Invalid schedule payload from %s", url)
         except (httpx.HTTPError, ValueError) as exc:
             detail = str(exc) or type(exc).__name__
             logger.warning("Failed to fetch schedule from %s: %s", url, detail)
-        return None
+        return None, False
 
     def _stabilize_label(self, day: ParsedDaySchedule, now_kyiv: datetime) -> ParsedDaySchedule:
         """Keep a stable first-seen timestamp for initial posts without '(оновлено HH:MM)'."""
@@ -429,6 +435,7 @@ class ScheduleFetcher:
         if self._data is None or updated_any or _content_hash(new_payload) != _content_hash(self._data):
             self._data = new_payload
             self._save_disk_cache(new_payload)
+        self._last_built_date = now_kyiv.date()
         return self._data
 
     async def refresh(self) -> dict[str, Any] | None:
@@ -500,7 +507,22 @@ class ScheduleFetcher:
 
         if sync_github:
             self._last_github_sync = now_mono
-            gh_payloads = [r for r in gh_results if isinstance(r, dict)]
+            gh_payloads: list[dict[str, Any]] = []
+            any_gh_fresh = False
+            for r in gh_results:
+                if isinstance(r, tuple) and len(r) == 2 and isinstance(r[0], dict):
+                    gh_payloads.append(r[0])
+                    if r[1]:
+                        any_gh_fresh = True
+            # Skip redundant re-parsing/merging on idle 304 ticks unless date rolled over at midnight
+            if (
+                not zoe_html
+                and not tg_html
+                and not any_gh_fresh
+                and self._data is not None
+                and self._last_built_date == now_kyiv.date()
+            ):
+                return self._data
             gh_payloads.sort(key=lambda p: _parse_last_updated(p) or datetime.min.replace(tzinfo=KYIV_TZ))
             for payload in gh_payloads:
                 candidate_maps.append(extract_days_from_json(payload, source="github", now=now_kyiv))

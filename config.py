@@ -50,7 +50,6 @@ class Config:
     fallback_url: str
     fetch_interval_seconds: int
     alert_tick_seconds: int
-    channel_check_interval_seconds: int
     log_level: str
     database_url: str = ""
     zoe_schedule_url: str = DEFAULT_ZOE_SCHEDULE_URL
@@ -73,7 +72,6 @@ def load_config(base_dir: Path | None = None) -> Config:
         fallback_url=os.environ.get("FALLBACK_DATA_URL", DEFAULT_FALLBACK_URL).strip(),
         fetch_interval_seconds=max(5, int(os.environ.get("FETCH_INTERVAL_SECONDS", "10"))),
         alert_tick_seconds=max(3, int(os.environ.get("ALERT_TICK_SECONDS", "5"))),
-        channel_check_interval_seconds=max(10, int(os.environ.get("CHANNEL_CHECK_INTERVAL_SECONDS", "15"))),
         log_level=os.environ.get("LOG_LEVEL", "INFO").upper(),
         database_url=(os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or "").strip(),
         zoe_schedule_url=os.environ.get("ZOE_SCHEDULE_URL", DEFAULT_ZOE_SCHEDULE_URL).strip(),

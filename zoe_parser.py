@@ -44,7 +44,11 @@ _DATE_UK_RE = re.compile(
     r"(січ\w*|лют\w*|берез\w*|квіт\w*|трав\w*|черв\w*|лип\w*|серп\w*|верес\w*|жовт\w*|листопад\w*|груд\w*)",
     re.I,
 )
-_DATE_NUM_RE = re.compile(r"\b(\d{1,2})\.(\d{2})(?:\.(\d{4}))?\b")
+_DATE_NUM_FULL_RE = re.compile(r"\b(\d{1,2})\.(\d{2})\.(\d{4})\b")
+_DATE_NUM_SHORT_RE = re.compile(
+    r"(?<!\d)(?<!о\s)(?<!в\s)(?<!оновлено\s)(?<!на\s)\b(\d{1,2})\.(\d{2})\b(?!\.\d)",
+    re.I,
+)
 _UPDATED_TIME_RE = re.compile(
     r"(?:оновлено|станом\s+на)\s*(?:о\s*)?(\d{1,2})[:.](\d{2})",
     re.I,
@@ -124,6 +128,13 @@ def _resolve_closest_date(day_num: int, month_num: int, ref_date: date, explicit
 
 
 def _extract_target_date(text: str, ref_date: date) -> date | None:
+    m_full = _DATE_NUM_FULL_RE.search(text)
+    if m_full:
+        day_num, month_num, year_num = int(m_full.group(1)), int(m_full.group(2)), int(m_full.group(3))
+        if 1 <= month_num <= 12:
+            resolved = _resolve_closest_date(day_num, month_num, ref_date, explicit_year=year_num)
+            if resolved:
+                return resolved
     m = _DATE_UK_RE.search(text)
     if m:
         day_num = int(m.group(1))
@@ -133,13 +144,14 @@ def _extract_target_date(text: str, ref_date: date) -> date | None:
                 resolved = _resolve_closest_date(day_num, month_num, ref_date)
                 if resolved:
                     return resolved
-    m_num = _DATE_NUM_RE.search(text)
+    # Strip '(оновлено HH.MM)' / 'станом на HH.MM' fragments before matching short DD.MM
+    cleaned_for_short = _UPDATED_TIME_RE.sub(" ", text)
+    m_num = _DATE_NUM_SHORT_RE.search(cleaned_for_short)
     if m_num:
         day_num = int(m_num.group(1))
         month_num = int(m_num.group(2))
-        year_num = int(m_num.group(3)) if m_num.group(3) else None
         if 1 <= month_num <= 12:
-            return _resolve_closest_date(day_num, month_num, ref_date, explicit_year=year_num)
+            return _resolve_closest_date(day_num, month_num, ref_date)
     return None
 
 
@@ -251,20 +263,24 @@ def parse_queues_from_lines(lines: Iterable[str]) -> dict[str, dict[str, str]]:
 
 
 def _infer_update_dt(day_date: date, hh: int, mm: int, now_kyiv: datetime) -> datetime:
-    """Resolve an '(оновлено HH:MM)' timestamp to a concrete Kyiv datetime."""
+    """Resolve an '(оновлено HH:MM)' timestamp to a concrete Kyiv datetime, never in the future."""
     if day_date > now_kyiv.date():
         # Tomorrow's schedule updated today (e.g. evening before)
         upd_date = now_kyiv.date()
     elif day_date == now_kyiv.date():
         candidate = datetime(day_date.year, day_date.month, day_date.day, hh, mm, tzinfo=KYIV_TZ)
         # If HH:MM is in the future (e.g. 23:51 when it's 00:30), it happened late yesterday
-        if candidate > now_kyiv + timedelta(minutes=10):
+        if candidate > now_kyiv + timedelta(minutes=15):
             upd_date = day_date - timedelta(days=1)
         else:
             upd_date = day_date
     else:
         upd_date = day_date
-    return datetime(upd_date.year, upd_date.month, upd_date.day, hh, mm, tzinfo=KYIV_TZ)
+    resolved = datetime(upd_date.year, upd_date.month, upd_date.day, hh, mm, tzinfo=KYIV_TZ)
+    if resolved > now_kyiv + timedelta(minutes=15):
+        shifted = resolved - timedelta(days=1)
+        return shifted if shifted <= now_kyiv + timedelta(minutes=15) else now_kyiv.replace(second=0, microsecond=0)
+    return resolved
 
 
 def parse_zoe_website_html(page_html: str, now: datetime | None = None) -> dict[str, ParsedDaySchedule]:
@@ -405,6 +421,7 @@ def build_payload_from_parsed(
     availability: dict[str, str] = {}
     latest_upd: datetime | None = None
     latest_label: str | None = None
+    latest_payload_ts: datetime | None = None
 
     for day_ts, parsed in sorted(days.items(), key=lambda kv: int(kv[0]), reverse=True):
         fact_data[day_ts] = parsed.queues
@@ -415,17 +432,20 @@ def build_payload_from_parsed(
         if parsed.updated_at and (latest_upd is None or parsed.updated_at > latest_upd):
             latest_upd = parsed.updated_at
             latest_label = parsed.updated_label
+        if parsed.payload_ts and (latest_payload_ts is None or parsed.payload_ts > latest_payload_ts):
+            latest_payload_ts = parsed.payload_ts
 
     if tomorrow_ts not in fact_data:
         availability[tomorrow_ts] = "unpublished"
 
-    last_updated_iso = (latest_upd or now_kyiv).isoformat()
+    fallback_dt = latest_upd or latest_payload_ts or now_kyiv
+    last_updated_iso = fallback_dt.isoformat()
     return {
         "regionId": "Zaporizhzhia",
         "lastUpdated": last_updated_iso,
         "fact": {
             "today": int(today_ts),
-            "update": latest_label or now_kyiv.strftime("%d.%m.%Y %H:%M"),
+            "update": latest_label or fallback_dt.strftime("%d.%m.%Y %H:%M"),
             "data": fact_data,
         },
         "availability": availability,

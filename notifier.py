@@ -51,7 +51,7 @@ def seed_user_snapshots(storage: Storage, data: dict[str, Any] | None, chat_id: 
     now_ts = int(local_now.timestamp())
     local_today = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
     for offset in (0, 1):
-        day_ts = str(int((local_today + timedelta(days=offset)).timestamp()))
+        day_ts = day_timestamp_for(local_today + timedelta(days=offset))
         sig = schedule_signature(data, day_ts, queue)
         if sig:
             hours = extract_day_hours(data, day_ts, queue)
@@ -83,18 +83,21 @@ def evaluate_user_alerts(
     today_ts = day_timestamp_for(today_dt)
     tomorrow_ts = day_timestamp_for(tomorrow_dt)
 
-    # Capture before the loop so seeding today on a brand-new user cannot trigger a bogus tomorrow alert
-    had_today_before = storage.get_snapshot(user.chat_id, today_ts) is not None
+    # Fetch today & tomorrow snapshots once to reduce Postgres round-trips
+    today_snap = storage.get_snapshot_with_hours(user.chat_id, today_ts)
+    tomorrow_snap = storage.get_snapshot_with_hours(user.chat_id, tomorrow_ts)
+    had_today_before = today_snap is not None
 
     # 1. Schedule change & newly published tomorrow schedule alerts
-    for day_dt, day_ts, label_key in (
-        (today_dt, today_ts, "today_title"),
-        (tomorrow_dt, tomorrow_ts, "tomorrow_title"),
+    for day_dt, day_ts, label_key, snap in (
+        (today_dt, today_ts, "today_title", today_snap),
+        (tomorrow_dt, tomorrow_ts, "tomorrow_title", tomorrow_snap),
     ):
         sig = schedule_signature(data, day_ts, queue)
         if not sig:
             continue
-        prev = storage.get_snapshot(user.chat_id, day_ts)
+        prev = (snap[0], snap[1]) if snap is not None else None
+        prev_hours = snap[2] if (snap is not None and snap[0] == queue) else None
         label = t(lang, label_key)
         new_hours = extract_day_hours(data, day_ts, queue)
         sig_key = f"sched_sig:{day_ts}:{queue}:{sig}"
@@ -123,7 +126,6 @@ def evaluate_user_alerts(
             storage.set_snapshot(user.chat_id, day_ts, queue, sig, hours=new_hours)
             storage.mark_notified(user.chat_id, sig_key, now_ts)
         elif prev != (queue, sig):
-            prev_hours = storage.get_snapshot_hours(user.chat_id, day_ts) if prev[0] == queue else None
             storage.set_snapshot(user.chat_id, day_ts, queue, sig, hours=new_hours)
             # Never re-send an identical schedule signature we already notified (prevents A->B->A duplicates),
             # and skip no-op metadata changes where all 48 half-hour slots stayed identical.
@@ -149,10 +151,11 @@ def evaluate_user_alerts(
     intervals = collect_timeline_intervals(data, queue, today_dt, days_ahead=2, collapse_outage_types=True)
     lead_seconds = user.lead_minutes * 60
     at_word = t(lang, "at_word")
+    local_now_ts = local_now.timestamp()
 
     for idx, iv in enumerate(intervals):
         if iv.state == "off":
-            seconds_until = (iv.start - local_now).total_seconds()
+            seconds_until = iv.start.timestamp() - local_now_ts
             if 0 < seconds_until <= lead_seconds:
                 event_key = f"pre_off:{int(iv.start.timestamp())}:{user.lead_minutes}"
                 if not storage.was_notified(user.chat_id, event_key):
@@ -177,7 +180,7 @@ def evaluate_user_alerts(
                     storage.mark_notified(user.chat_id, event_key, now_ts)
 
         elif iv.state == "on" and user.notify_on_restore and idx > 0 and intervals[idx - 1].state == "off":
-            seconds_since_restore = (local_now - iv.start).total_seconds()
+            seconds_since_restore = local_now_ts - iv.start.timestamp()
             if 0 <= seconds_since_restore <= 300:
                 event_key = f"restore:{int(iv.start.timestamp())}"
                 if not storage.was_notified(user.chat_id, event_key):

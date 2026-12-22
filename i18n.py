@@ -59,8 +59,6 @@ STRINGS: dict[str, dict[str, str]] = {
         "toggle_restore_off": "🔕 Про включення світла: ВИМК",
         "toggle_change_on": "🔄 Про зміни графіка: УВІМК",
         "toggle_change_off": "🔕 Про зміни графіка: ВИМК",
-        "toggle_emergency_on": "🚨 Термінові перебої/обстріли: УВІМК",
-        "toggle_emergency_off": "🔕 Термінові перебої/обстріли: ВИМК",
         "toggle_pause_resume": "▶️ Відновити сповіщення",
         "toggle_pause_stop": "⏸ Пауза сповіщень",
         "toggle_card_on": "🖼 Картка-графік: УВІМК",
@@ -139,7 +137,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "now_off_maybe": "Можливе відключення",
         "now_off_detail": (
             "🔴 <b>Світла зараз немає</b> ({span}, черга {q})\n"
-            "⏳ До включення: {day_prefix}<b>{dur}</b> ({bar} {pct}%)\n"
+            "⏳ До включення: <b>{dur}</b> ({bar} {pct}%)\n"
             "🔌 Включення за графіком: {day_prefix}<b>{time}</b>"
         ),
         "now_after_on_until": "💡 Потім світло буде: <b>{dur}</b> (до {until})",
@@ -171,14 +169,6 @@ STRINGS: dict[str, dict[str, str]] = {
             "За графіком для черги <b>{q}</b> електропостачання має відновитися о <b>{time}</b>.{extra}"
         ),
         "alert_restore_next": "\n⚡ Наступне відключення за графіком: {day_prefix}<b>{time}</b>.",
-        "emergency_alert": (
-            "🚨 <b>Термінове повідомлення про світло ({channel}, {time})</b>\n\n"
-            "{text}\n\n"
-            "🔗 <a href='{url}'>Джерело повідомлення</a>"
-        ),
-        "incidents_empty": "🟢 За останні 24 години термінових повідомлень про перебої/аварії в каналах @ProZaporizhzhia та @Zaporizhzhyaoblenergo_news не знайдено.",
-        "incidents_header": "🚨 <b>Останні повідомлення про перебої (24 год):</b>\n",
-        "incidents_link": "[посилання]",
     },
     "ru": {
         "btn_now": "⚡ Сейчас",
@@ -227,8 +217,6 @@ STRINGS: dict[str, dict[str, str]] = {
         "toggle_restore_off": "🔕 О включении света: ВЫКЛ",
         "toggle_change_on": "🔄 Об изменениях графика: ВКЛ",
         "toggle_change_off": "🔕 Об изменениях графика: ВЫКЛ",
-        "toggle_emergency_on": "🚨 Срочные перебои/обстрелы: ВКЛ",
-        "toggle_emergency_off": "🔕 Срочные перебои/обстрелы: ВЫКЛ",
         "toggle_pause_resume": "▶️ Возобновить уведомления",
         "toggle_pause_stop": "⏸ Пауза уведомлений",
         "toggle_card_on": "🖼 Карточка-график: ВКЛ",
@@ -307,7 +295,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "now_off_maybe": "Возможное отключение",
         "now_off_detail": (
             "🔴 <b>Света сейчас нет</b> ({span}, очередь {q})\n"
-            "⏳ До включения: {day_prefix}<b>{dur}</b> ({bar} {pct}%)\n"
+            "⏳ До включения: <b>{dur}</b> ({bar} {pct}%)\n"
             "🔌 Включение по графику: {day_prefix}<b>{time}</b>"
         ),
         "now_after_on_until": "💡 Потом свет будет: <b>{dur}</b> (до {until})",
@@ -339,14 +327,6 @@ STRINGS: dict[str, dict[str, str]] = {
             "По графику для очереди <b>{q}</b> электроснабжение должно возобновиться в <b>{time}</b>.{extra}"
         ),
         "alert_restore_next": "\n⚡ Следующее отключение по графику: {day_prefix}<b>{time}</b>.",
-        "emergency_alert": (
-            "🚨 <b>Срочное сообщение о свете ({channel}, {time})</b>\n\n"
-            "{text}\n\n"
-            "🔗 <a href='{url}'>Источник сообщения</a>"
-        ),
-        "incidents_empty": "🟢 За последние 24 часа срочных сообщений о перебоях/авариях в каналах @ProZaporizhzhia и @Zaporizhzhyaoblenergo_news не найдено.",
-        "incidents_header": "🚨 <b>Последние сообщения о перебоях (24 ч):</b>\n",
-        "incidents_link": "[ссылка]",
     },
     "en": {
         "btn_now": "⚡ Now",
@@ -395,8 +375,6 @@ STRINGS: dict[str, dict[str, str]] = {
         "toggle_restore_off": "🔕 Power restore alerts: OFF",
         "toggle_change_on": "🔄 Schedule change alerts: ON",
         "toggle_change_off": "🔕 Schedule change alerts: OFF",
-        "toggle_emergency_on": "🚨 Urgent outage/attack alerts: ON",
-        "toggle_emergency_off": "🔕 Urgent outage/attack alerts: OFF",
         "toggle_pause_resume": "▶️ Resume notifications",
         "toggle_pause_stop": "⏸ Pause notifications",
         "toggle_card_on": "🖼 Schedule card image: ON",
@@ -475,7 +453,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "now_off_maybe": "Possible outage",
         "now_off_detail": (
             "🔴 <b>Power is currently OFF</b> ({span}, queue {q})\n"
-            "⏳ Until restore: {day_prefix}<b>{dur}</b> ({bar} {pct}%)\n"
+            "⏳ Until restore: <b>{dur}</b> ({bar} {pct}%)\n"
             "🔌 Scheduled restore: {day_prefix}<b>{time}</b>"
         ),
         "now_after_on_until": "💡 Power will stay ON for: <b>{dur}</b> (until {until})",
@@ -507,14 +485,6 @@ STRINGS: dict[str, dict[str, str]] = {
             "According to schedule for queue <b>{q}</b>, power should return at <b>{time}</b>.{extra}"
         ),
         "alert_restore_next": "\n⚡ Next scheduled outage: {day_prefix}<b>{time}</b>.",
-        "emergency_alert": (
-            "🚨 <b>Urgent power report ({channel}, {time})</b>\n\n"
-            "{text}\n\n"
-            "🔗 <a href='{url}'>Source message</a>"
-        ),
-        "incidents_empty": "🟢 No urgent outage reports in @ProZaporizhzhia or @Zaporizhzhyaoblenergo_news over the last 24 hours.",
-        "incidents_header": "🚨 <b>Recent urgent outage reports (24h):</b>\n",
-        "incidents_link": "[link]",
     },
 }
 
