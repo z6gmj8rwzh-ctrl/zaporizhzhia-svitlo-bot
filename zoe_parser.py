@@ -91,6 +91,14 @@ _FULL_DAY_CANCEL_HINTS = (
     "без відключень",
 )
 
+_GPV_CONTEXT_HINTS = (
+    "гпв",
+    "погодинних відключень",
+    "години відсутності",
+    "по чергам",
+    "підчергам",
+)
+
 _CE_NO_GPV_STATUSES = frozenset({"no_gpv", "cancelled", "canceled", "no_outages", "none"})
 _TIME_HM_RE = re.compile(r"^(\d{1,2})[:.](\d{2})$")
 _QUEUES_SET = frozenset(QUEUES)
@@ -207,10 +215,11 @@ def _parse_ranges_from_text(text: str) -> list[tuple[int, int]]:
     return ranges
 
 
-def parse_queues_from_lines(lines: Iterable[str]) -> dict[str, dict[str, str]]:
+def parse_queues_from_lines(lines: Iterable[str], min_queues: int = 6) -> dict[str, dict[str, str]]:
     """Parse queue schedules from inline ('1.1: 00:00 - 02:00') or multiline ('Черга 1.1\\nз 00:00 до 02:00') lines."""
     collected: dict[str, list[tuple[int, int]]] = {}
     seen_queues: set[str] = set()
+    substantive_queues: set[str] = set()
     current_queue: str | None = None
 
     for raw_line in lines:
@@ -234,9 +243,12 @@ def parse_queues_from_lines(lines: Iterable[str]) -> dict[str, dict[str, str]]:
             rest = im.group(2).strip()
             ranges = _parse_ranges_from_text(rest)
             lower_rest = rest.lower()
-            if ranges or any(h in lower_rest for h in _NO_OUTAGE_QUEUE_HINTS) or rest in ("", "-", "–", "—"):
+            has_no_outage_hint = any(h in lower_rest for h in _NO_OUTAGE_QUEUE_HINTS)
+            if ranges or has_no_outage_hint or rest in ("", "-", "–", "—"):
                 current_queue = q_key
                 seen_queues.add(q_key)
+                if ranges or has_no_outage_hint:
+                    substantive_queues.add(q_key)
                 collected.setdefault(q_key, []).extend(ranges)
                 continue
 
@@ -250,12 +262,14 @@ def parse_queues_from_lines(lines: Iterable[str]) -> dict[str, dict[str, str]]:
             ranges = _parse_ranges_from_text(line)
             if ranges:
                 collected[current_queue].extend(ranges)
+                substantive_queues.add(current_queue)
             elif any(h in lower for h in _NO_OUTAGE_QUEUE_HINTS):
                 seen_queues.add(current_queue)
+                substantive_queues.add(current_queue)
             else:
                 current_queue = None
 
-    if len(seen_queues) < 6:
+    if len(seen_queues) < min_queues or not substantive_queues:
         return {}
 
     result: dict[str, dict[str, str]] = {}
@@ -319,7 +333,9 @@ def parse_zoe_website_html(page_html: str, now: datetime | None = None) -> dict[
         if existing is not None and (existing.post_id >= post_id or post_id == 0):
             continue
 
-        queues = parse_queues_from_lines(lines)
+        lower_context = (title_text + " " + " ".join(lines[:4])).lower()
+        has_gpv_ctx = any(h in lower_context for h in _GPV_CONTEXT_HINTS)
+        queues = parse_queues_from_lines(lines, min_queues=1 if has_gpv_ctx else 6)
         no_gpv = False
         if not queues:
             lower_all = (title_text + " " + " ".join(lines[:6])).lower()
@@ -378,7 +394,8 @@ def parse_zoe_telegram_posts(posts: Iterable[ChannelPost], now: datetime | None 
         if (target_date - now_kyiv.date()).days < -2 or (target_date - now_kyiv.date()).days > 3:
             continue
 
-        queues = parse_queues_from_lines(lines)
+        has_gpv_ctx = any(h in header_text.lower() for h in _GPV_CONTEXT_HINTS)
+        queues = parse_queues_from_lines(lines, min_queues=1 if has_gpv_ctx else 6)
         no_gpv = False
         if not queues:
             lower_head = header_text.lower()
@@ -492,7 +509,7 @@ def parse_checkenergy_json(
                 q_key = clean_k if clean_k.startswith("GPV") else f"GPV{clean_k}"
                 if q_key in _QUEUES_SET:
                     matched_raw[q_key] = v
-            if len(matched_raw) < 6:
+            if not matched_raw:
                 continue
 
             corrupt_day = False

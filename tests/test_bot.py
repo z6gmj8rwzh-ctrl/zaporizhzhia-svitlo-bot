@@ -1076,6 +1076,84 @@ class DirectZoeParserTests(unittest.TestCase):
 
         asyncio.run(_run())
 
+    def test_partial_queues_under_six_and_missing_queue_backfill(self) -> None:
+        """Replays Dec 26-27: 1-queue ZOE/checkenergy updates and yaroslav omitting no-outage queues."""
+        now26 = datetime(2026, 12, 26, 17, 45, tzinfo=KYIV_TZ)
+        dec26_ts = str(int(datetime(2026, 12, 26, 0, 0, tzinfo=KYIV_TZ).timestamp()))
+
+        # 1) checkenergy with only 1 active queue (1.1: 21:00-24:00) MUST parse and backfill other 11 queues as 'yes'
+        ce_one_queue = {
+            "days": {
+                "2026-12-26": {
+                    "date": "26 грудня 2026",
+                    "updated_time": "17:39",
+                    "status": "gpv",
+                    "queues": {"1.1": "21:00 – 24:00"},
+                }
+            },
+            "changed_at": "2026-12-26T17:40+02:00",
+        }
+        ce_days = parse_checkenergy_json(ce_one_queue, now=now26)
+        self.assertIn(dec26_ts, ce_days)
+        self.assertEqual(len(ce_days[dec26_ts].queues), 12)
+        self.assertEqual(ce_days[dec26_ts].queues["GPV1.1"]["22"], "no")
+        self.assertTrue(all(v == "yes" for v in ce_days[dec26_ts].queues["GPV2.1"].values()))
+        self.assertTrue(all(v == "yes" for v in ce_days[dec26_ts].queues["GPV4.1"].values()))
+
+        # 2) zoe.com.ua HTML with 1-queue newest post (post-394379, 17:39) MUST beat older 12-queue post (07:25)
+        zoe_html = """
+        <article id="post-394379">
+          <h2>ОНОВЛЕНО ГПВ НА 26 ГРУДНЯ ПО ЗАПОРІЗЬКІЙ ОБЛАСТІ (оновлено 17:39)</h2>
+          <div class="content"><p>
+            Години відсутності електропостачання по чергам (підчергам):<br />
+            1.1: 21:00 – 24:00
+          </p></div>
+        </article>
+        <article id="post-394370">
+          <h2>ОНОВЛЕНО ГПВ НА 26 ГРУДНЯ ПО ЗАПОРІЗЬКІЙ ОБЛАСТІ (оновлено 07:25)</h2>
+          <div class="content"><p>
+            1.1: 21:00 – 24:00<br />1.2: 07:30 – 12:30<br />4.1: 12:00 – 17:00<br />
+            4.2: 12:00 – 17:00<br />5.1: 07:30 – 12:30<br />6.1: 16:30 – 20:30
+          </p></div>
+        </article>
+        """
+        web_days = parse_zoe_website_html(zoe_html, now=now26)
+        self.assertIn(dec26_ts, web_days)
+        self.assertEqual(web_days[dec26_ts].post_id, 394379)
+        self.assertEqual(web_days[dec26_ts].updated_label, "26.12.2026 17:39")
+        self.assertEqual(web_days[dec26_ts].queues["GPV1.1"]["22"], "no")
+        self.assertTrue(all(v == "yes" for v in web_days[dec26_ts].queues["GPV4.1"].values()))
+
+        # 3) extract_days_from_json MUST backfill omitted queues (e.g. yaroslav2901 Dec 27 omitting 2.1..5.2)
+        now27 = datetime(2026, 12, 27, 0, 25, tzinfo=KYIV_TZ)
+        dec27_ts = str(int(datetime(2026, 12, 27, 0, 0, tzinfo=KYIV_TZ).timestamp()))
+        dec28_ts = str(int(datetime(2026, 12, 28, 0, 0, tzinfo=KYIV_TZ).timestamp()))
+        yaro_partial = {
+            "lastUpdated": "2026-12-26T22:02:00Z",
+            "fact": {
+                "today": int(dec27_ts),
+                "update": "27.12.2026 00:02",
+                "data": {
+                    dec27_ts: {
+                        "GPV1.1": _build_hours({"22": "no", "23": "no", "24": "no"}),
+                        "GPV4.1": _build_hours({"13": "no", "14": "no", "15": "no", "16": "no", "17": "no"}),
+                    },
+                    dec28_ts: {"GPV1.1": _build_hours()},
+                },
+            },
+            "availability": {dec28_ts: "unpublished"},
+        }
+        gh_days = extract_days_from_json(yaro_partial, source="github", now=now27)
+        self.assertIn(dec27_ts, gh_days)
+        self.assertNotIn(dec28_ts, gh_days)  # unpublished day must NOT be fabricated
+        self.assertEqual(len(gh_days[dec27_ts].queues), 12)
+        self.assertTrue(all(v == "yes" for v in gh_days[dec27_ts].queues["GPV2.1"].values()))
+        built = build_payload_from_parsed(gh_days, now=now27)
+        assert built is not None
+        msg_21 = format_day_schedule(built, now27, "GPV2.1", "Сьогодні", lang="ru")
+        self.assertNotIn("пока нет", msg_21)
+        self.assertIn("отключений по графику на этот день нет", msg_21.lower())
+
 
 if __name__ == "__main__":
     unittest.main()

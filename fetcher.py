@@ -17,8 +17,10 @@ import httpx
 
 from channel_monitor import parse_channel_html
 from config import DEFAULT_CHECKENERGY_URL, DEFAULT_ZOE_SCHEDULE_URL, DEFAULT_ZOE_TG_URL, KYIV_TZ
+from schedule import QUEUES
 from zoe_parser import (
     ParsedDaySchedule,
+    _all_yes_hours,
     build_payload_from_parsed,
     parse_checkenergy_json,
     parse_zoe_telegram_posts,
@@ -32,8 +34,8 @@ _GITHUB_INFO_REFS_MIN_INTERVAL = 10.0
 _TG_SYNC_INTERVAL_SECONDS = 15.0
 _ZOE_WEB_TIMEOUT_SECONDS = 2.5
 _ZOE_WEB_BACKOFF_STEPS = (60.0, 300.0, 1800.0, 3600.0)
-_CHECKENERGY_TIMEOUT_SECONDS = 3.5
-_CHECKENERGY_BACKOFF_STEPS = (30.0, 120.0, 600.0, 1800.0)
+_CHECKENERGY_TIMEOUT_SECONDS = 6.0
+_CHECKENERGY_BACKOFF_STEPS = (15.0, 30.0, 60.0, 120.0)
 _INFO_REFS_BACKOFF_SECONDS = 60.0
 
 _RAW_GITHUB_RE = re.compile(
@@ -140,13 +142,24 @@ def extract_days_from_json(
     ref_dt = payload_ts if (payload_ts is not None and payload_ts <= now_kyiv + timedelta(minutes=5)) else now_kyiv
     fact_today = str(payload.get("fact", {}).get("today") or "")
 
-    for day_ts, queues in fact_data.items():
-        if not isinstance(queues, dict) or not queues:
+    for day_ts, raw_queues in fact_data.items():
+        if not isinstance(raw_queues, dict) or not raw_queues:
+            continue
+        if availability.get(str(day_ts)) == "unpublished":
             continue
         try:
             day_dt = datetime.fromtimestamp(int(day_ts), tz=KYIV_TZ)
         except (ValueError, OSError):
             continue
+
+        # Mirrors like yaroslav2901 omit queues that have no outages for the day.
+        # Backfill omitted canonical queues with all-day light so no queue falsely shows "no data".
+        present_canonical = {q: raw_queues[q] for q in QUEUES if isinstance(raw_queues.get(q), dict)}
+        if not present_canonical:
+            continue
+        queues: dict[str, dict[str, str]] = {
+            q: present_canonical.get(q) or _all_yes_hours() for q in QUEUES
+        }
 
         raw_upd = sched_updates.get(day_ts)
         raw_upd_dt = _parse_kyiv_label(raw_upd)

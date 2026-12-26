@@ -1304,6 +1304,9 @@ async def _alert_loop(app: Application, config: Config) -> None:
 
 async def _on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     err = context.error
+    if isinstance(err, Forbidden):
+        logger.info("Ignoring Forbidden error (bot blocked by user): %s", err)
+        return
     if isinstance(err, (NetworkError, TimedOut)):
         logger.warning("Transient Telegram network error: %s", err)
         return
