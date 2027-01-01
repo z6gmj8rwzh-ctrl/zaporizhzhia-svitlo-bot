@@ -1501,8 +1501,10 @@ class DirectZoeParserTests(unittest.TestCase):
         expired_init = _sign_init_data({"id": 7001, "first_name": "Old"}, now_ts - 100000)
         self.assertIsNone(verify_telegram_webapp_init_data(expired_init, bot_token, now_ts=now_ts))
 
-        # Anti-cheat score plausibility
+        # Anti-cheat score plausibility (must allow high x6 combo + multi-kill runs, reject impossible scores)
         self.assertTrue(_is_plausible_score(3400, 4, 22))
+        self.assertTrue(_is_plausible_score(42000, 4, 25))
+        self.assertTrue(_is_plausible_score(180000, 10, 95))
         self.assertFalse(_is_plausible_score(999999, 1, 5))
         self.assertFalse(_is_plausible_score(50000, 1, 0))
 

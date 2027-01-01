@@ -82,14 +82,15 @@ def format_player_name(user_obj: dict[str, Any]) -> str:
 
 
 def _is_plausible_score(score: int, wave: int, kills: int) -> bool:
-    if score < 0 or score > 500_000:
+    if score < 0 or score > 5_000_000:
         return False
     if wave < 1 or wave > 999:
         return False
-    if kills < 0 or kills > 25_000:
+    if kills < 0 or kills > 50_000:
         return False
-    # Generous upper bound accounting for x6 combos, wave bonuses, and multi-kills
-    max_possible = kills * 600 + wave * 1200 + 2500
+    # Max per kill: missile(300)*combo(6) + multi-kill(120*6) = 2520 -> generous 3500 headroom.
+    # Cumulative wave clear bonus grows quadratically: sum(150*w + 225) = 75*w*(w+1) + 225*w.
+    max_possible = kills * 3500 + 150 * wave * (wave + 1) + 500 * wave + 3000
     return score <= max_possible
 
 
@@ -225,6 +226,7 @@ class GameWebServer:
                 init_data = str(payload.get("initData") or "")
                 user_obj = verify_telegram_webapp_init_data(init_data, bot_token)
                 if not user_obj:
+                    logger.warning("Rejected game score: invalid_auth (initData_len=%d)", len(init_data))
                     self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "invalid_auth"})
                     return
 
@@ -237,6 +239,13 @@ class GameWebServer:
                     return
 
                 if not _is_plausible_score(score, wave, kills):
+                    logger.warning(
+                        "Rejected game score: implausible_score user=%s score=%d wave=%d kills=%d",
+                        user_obj.get("id"),
+                        score,
+                        wave,
+                        kills,
+                    )
                     self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "implausible_score"})
                     return
 
@@ -244,6 +253,17 @@ class GameWebServer:
                     chat_id = int(user_obj["id"])
                     name = format_player_name(user_obj)
                     is_record, rec, rank = storage.record_game_score(chat_id, name, score, wave, kills)
+                    logger.info(
+                        "Saved game score: user=%s (%s) score=%d wave=%d kills=%d best=%d rank=#%d new_record=%s",
+                        chat_id,
+                        name,
+                        score,
+                        wave,
+                        kills,
+                        rec.best_score,
+                        rank,
+                        is_record,
+                    )
                     board = storage.get_game_leaderboard(limit=15)
                     items = [
                         {

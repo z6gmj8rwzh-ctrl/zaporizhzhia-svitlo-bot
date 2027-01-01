@@ -1094,6 +1094,7 @@
   }
 
   async function triggerGameOver() {
+    if (state.mode !== "playing") return;
     state.mode = "gameover";
     state.pointerDown = false;
     updateDroneHum();
@@ -1139,24 +1140,31 @@
   async function submitScoreAndRefreshLb() {
     const initData = tg ? tg.initData : "";
     if (!initData) { await loadLeaderboard(); return; }
-    try {
-      const r = await fetch("/api/game/score", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ initData, score: state.score, wave: state.wave, kills: state.kills })
-      });
-      const j = await r.json();
-      if (j && j.ok) {
-        renderLeaderboard("overLb", j.leaderboard);
-        renderLeaderboard("startLb", j.leaderboard);
-        $("goRankTag").textContent = T.rankTag.replace("{rank}", j.rank);
-        if (j.is_new_record && state.score > 0) {
-          $("recordBanner").textContent = T.newRecord.replace("{rank}", j.rank);
-          $("recordBanner").classList.add("show");
-          haptic("notify", "success");
+    const body = JSON.stringify({ initData, score: state.score, wave: state.wave, kills: state.kills });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await fetch("/api/game/score", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body
+        });
+        const j = await r.json();
+        if (j && j.ok) {
+          renderLeaderboard("overLb", j.leaderboard);
+          renderLeaderboard("startLb", j.leaderboard);
+          $("goRankTag").textContent = T.rankTag.replace("{rank}", j.rank);
+          if (j.is_new_record && state.score > 0) {
+            $("recordBanner").textContent = T.newRecord.replace("{rank}", j.rank);
+            $("recordBanner").classList.add("show");
+            haptic("notify", "success");
+          }
+          return;
         }
-      } else { await loadLeaderboard(); }
-    } catch (_) { await loadLeaderboard(); }
+        if (r.status < 500) break;
+      } catch (_) {}
+      if (attempt === 0) await new Promise((res) => setTimeout(res, 600));
+    }
+    await loadLeaderboard();
   }
 
   function updateHud() {
