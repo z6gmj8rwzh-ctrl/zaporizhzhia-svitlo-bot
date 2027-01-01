@@ -802,6 +802,7 @@
       kabDown: "КАБ ЗНИЩЕНО", ballisticDown: "БАЛІСТИКУ ПЕРЕХОПЛЕНО",
       banderolDown: "БАНДЕРОЛЬ ЗНИЩЕНО", geran5Down: "ГЕРАНЬ-5 ЗНИЩЕНО",
       fab3000Down: "ФАБ-3000 ЗНИЩЕНО!!", fab3000Impact: "УДАР ФАБ-3000 // БАЗУ ЗНИЩЕНО!",
+      buildingHit: "ПРИЛІТ У БУДИНОК!",
       warnKab: "КАБ", warnBallistic: "БАЛІСТИКА",
       alertTagBallistic: "ППО // ТРИВОГА БАЛІСТИКИ", alertTagKab: "ППО // ТАКТИЧНА АВІАЦІЯ",
       ballisticAlerts: [
@@ -884,6 +885,7 @@
       kabDown: "КАБ УНИЧТОЖЕН", ballisticDown: "БАЛЛИСТИКА ПЕРЕХВАЧЕНА",
       banderolDown: "БАНДЕРОЛЬ СБИТА", geran5Down: "ГЕРАНЬ-5 СБИТА",
       fab3000Down: "ФАБ-3000 УНИЧТОЖЕНА!!", fab3000Impact: "УДАР ФАБ-3000 // БАЗА УНИЧТОЖЕНА!",
+      buildingHit: "ПРИЛЁТ В ДОМ!",
       warnKab: "КАБ", warnBallistic: "БАЛЛИСТИКА",
       alertTagBallistic: "ПВО // ТРЕВОГА БАЛЛИСТИКИ", alertTagKab: "ПВО // ТАКТИЧЕСКАЯ АВИАЦИЯ",
       ballisticAlerts: [
@@ -966,6 +968,7 @@
       kabDown: "KAB DESTROYED", ballisticDown: "BALLISTIC INTERCEPTED",
       banderolDown: "BANDEROL DOWN", geran5Down: "GERAN-5 DOWN",
       fab3000Down: "FAB-3000 DESTROYED!!", fab3000Impact: "FAB-3000 IMPACT // BASE WIPED!",
+      buildingHit: "BUILDING HIT!",
       warnKab: "KAB", warnBallistic: "BALLISTIC",
       alertTagBallistic: "AD // BALLISTIC ALERT", alertTagKab: "AD // TACTICAL AVIATION",
       ballisticAlerts: [
@@ -1563,6 +1566,17 @@
       playNoise(0.32, 0.18, "bandpass", 3600, 950, 3.2, x, { delay: 0.05, saturate: true, reverb: 0.45 });
       playNoise(0.18, 0.12, "bandpass", 4200, 1400, 4.0, x, { delay: 0.32, reverb: 0.4 });
     },
+    buildingHit: (x) => {
+      // Missile slamming into background concrete apartment block:
+      // heavy warhead concussion + cascading concrete slab collapse + shattering window glass + distant echo!
+      playNoise(0.032, 0.3, "highpass", 2400, 720, 0.7, x, { attack: 0.001, saturate: true, reverb: 0.72 });
+      playTone(76, 18, 0.72, "sawtooth", 0.3, x, { lp: 220, saturate: true, reverb: 0.9 });
+      playNoise(0.95, 0.38, "lowpass", 920, 65, 0.72, x, { pink: true, saturate: true, reverb: 0.92 });
+      // Cascading concrete collapse rumble + glass shatter bursts
+      playNoise(0.55, 0.2, "bandpass", 1450, 320, 1.4, x, { pink: true, delay: 0.12, attack: 0.03, reverb: 0.7 });
+      playNoise(0.28, 0.12, "highpass", 3600, 1800, 1.8, x, { delay: 0.07, reverb: 0.45 });
+      playNoise(0.65, 0.16, "bandpass", 780, 180, 1.2, x, { pink: true, delay: 0.34, attack: 0.05, reverb: 0.78 });
+    },
     patriot: () => {
       // Patriot PAC-3 cold-launch canister THOOM -> roaring solid-rocket booster tearing into sky
       const cx = W * 0.5;
@@ -2071,10 +2085,14 @@
       const wins = [];
       for (let wy = 7; wy < bh - 7; wy += 8) {
         for (let wx = 4; wx < bw - 5; wx += 6.5) {
-          if (Math.random() < 0.46) wins.push({ wx, wy, warm: Math.random() < 0.78 });
+          if (Math.random() < 0.46) wins.push({ wx, wy, warm: Math.random() < 0.78, broken: false });
         }
       }
-      buildings.push({ x: bx, w: bw, h: bh, zone, hasAntenna, depth, wins });
+      const jagged = [0, 0.22, 0.45, 0.72, 1].map((t) => ({ t, dy: (Math.random() - 0.15) * 6.5 }));
+      buildings.push({
+        x: bx, w: bw, h: bh, origH: bh, zone, hasAntenna, origAntenna: hasAntenna, depth, wins,
+        hit: 0, hitFlash: 0, burnTimer: 0, ruinedRoof: false, craters: [], jagged
+      });
       bx += bw + 2.5;
     }
   }
@@ -2402,6 +2420,11 @@
     env.splashes = [];
     env.fogAmt = 0; env.rainAmt = 0; env.overcastAmt = 0;
     setWeatherMode("clear");
+    for (const b of buildings) {
+      b.h = b.origH; b.hasAntenna = b.origAntenna;
+      b.hit = 0; b.hitFlash = 0; b.burnTimer = 0; b.ruinedRoof = false; b.craters = [];
+      for (const win of b.wins) win.broken = false;
+    }
     makePlantsAndTurrets();
     document.body.classList.remove("in-menu");
     $("startOverlay").classList.add("hidden");
@@ -2657,6 +2680,80 @@
 
   function livingPlants() { return state.plants.filter((p) => p.hp > 0); }
 
+  function pickTargetBuilding() {
+    if (!buildings.length) return -1;
+    const cands = [];
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
+      const cx = b.x + b.w * 0.5;
+      if (cx >= 26 && cx <= W - 26 && b.h >= 24) cands.push(i);
+    }
+    if (!cands.length) return -1;
+    // Prefer taller, less-damaged visible skyline blocks so impacts look super clear behind the stations
+    const tall = cands.filter((i) => buildings[i].h >= 36 && buildings[i].hit < 2);
+    const pool = tall.length ? tall : cands;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function buildingImpactPoint(bIdx) {
+    const b = buildings[bIdx];
+    if (!b) return null;
+    const cx = b.x + b.w * (0.28 + Math.random() * 0.44);
+    const iy = groundY - Math.max(14, b.h * (0.45 + Math.random() * 0.42));
+    return { x: Math.max(22, Math.min(W - 22, cx)), y: iy };
+  }
+
+  function damageBuilding(b, e) {
+    if (!b) return;
+    const cx = Math.max(b.x + 4, Math.min(b.x + b.w - 4, e.x));
+    const topY = groundY - b.h;
+    const hitY = Math.max(topY + 3, Math.min(groundY - 10, e.y));
+    const isHeavyHit = e.kind === "ballistic" || e.kind === "missile" || e.kind === "kab";
+    b.hit += 1;
+    b.hitFlash = 0.62;
+    b.burnTimer = Math.max(b.burnTimer || 0, 28 + Math.random() * 14);
+    b.hasAntenna = false;
+    // Carve visible glowing blast breach into facade (and collapse top stories on high hits!)
+    const crR = isHeavyHit ? Math.min(b.w * 0.44, 9.5) : Math.min(b.w * 0.36, 7.2);
+    if (hitY <= topY + b.h * 0.45 && b.h > 22) {
+      const drop = Math.min(isHeavyHit ? 18 : 11, b.h * 0.28);
+      b.h = Math.max(18, b.h - drop);
+      b.ruinedRoof = true;
+    }
+    const relX = Math.max(3, Math.min(b.w - 3, cx - b.x));
+    const relY = Math.max(4, Math.min(b.h - 6, hitY - (groundY - b.h)));
+    if (b.craters.length < 3) {
+      b.craters.push({ ox: relX, oy: relY, r: crR, phase: Math.random() * 6.28 });
+    }
+    // Blow out windows near impact (or extinguish whole building on heavy missile hit)
+    for (const win of b.wins) {
+      if (isHeavyHit || Math.hypot(win.wx - relX, win.wy - relY) < crR * 2.1) {
+        win.broken = true;
+      }
+    }
+    // Audio, camera recoil, 3D shockwave burst, concrete rubble & rising fireball!
+    state.combo = 1;
+    state.shake = Math.max(state.shake, isHeavyHit ? 15 : 10);
+    kickCamZoom(isHeavyHit ? 0.022 : 0.013);
+    state.skyFlash = Math.max(state.skyFlash, isHeavyHit ? 0.34 : 0.22);
+    sfx.buildingHit(cx);
+    haptic("impact", isHeavyHit ? "heavy" : "medium");
+    const br = isHeavyHit ? 48 : 34;
+    state.bursts.push({
+      x: cx, y: hitY, r: 8, maxR: br, life: 0.46, maxLife: 0.46, isPatriot: false,
+      lobes: [
+        { ox: -10, oy: -4, sr: 0.52 }, { ox: 10, oy: -5, sr: 0.5 },
+        { ox: 0, oy: -14, sr: 0.6 }, { ox: -6, oy: 6, sr: 0.42 }, { ox: 6, oy: 5, sr: 0.42 }
+      ],
+      tilt: (Math.random() - 0.5) * 0.35
+    });
+    addParticles(cx, hitY, "#fb923c", isHeavyHit ? 30 : 20, 220, 0.78, true);
+    addParticles(cx, hitY, "#fde047", isHeavyHit ? 16 : 10, 170, 0.52, true);
+    addParticles(cx, hitY, "#94a3b8", isHeavyHit ? 18 : 12, 145, 0.7, false); // flying concrete chunks
+    addSmokePuff(cx, hitY - 8, isHeavyHit ? 22 : 16, "rgba(24,28,36,0.68)", 2.8, -20);
+    addFloatText(cx, Math.min(hitY - 22, groundY - b.h - 14), T.buildingHit, "#fb923c", 12.5);
+  }
+
   function spawnEnemy(forcedKind = null, startX = null) {
     const alive = livingPlants();
     if (!alive.length) return;
@@ -2717,12 +2814,17 @@
       sfx.waveStart();
       haptic("impact", "heavy");
       for (let k = 0; k < salvoCount; k++) {
+        // In 2-3 missile ballistic salvos, occasionally divert 1 missile into a background city building!
+        const hitBld = k === salvoCount - 1 && salvoCount >= 2 && Math.random() < 0.62;
+        const bldIdx = hitBld ? pickTargetBuilding() : -1;
+        const bPt = bldIdx >= 0 ? buildingImpactPoint(bldIdx) : null;
         const bTarget = alive[(startPlantIdx + k) % alive.length];
-        const bx = Math.max(28, Math.min(W - 28, bTarget.x + (Math.random() - 0.5) * 68));
+        const aimX = bPt ? bPt.x : bTarget.x;
+        const bx = Math.max(28, Math.min(W - 28, aimX + (Math.random() - 0.5) * 68));
         const bDelay = delay + k * (0.48 + Math.random() * 0.25);
         state.warnings.push({
           kind: "ballistic", salvoId, isLead: k === 0, origin: originTag, alertMsg: alertMsgTpl,
-          x: bx, targetId: bTarget.id,
+          x: bx, targetId: bTarget.id, targetBldIdx: bldIdx, bldX: bPt ? bPt.x : 0, bldY: bPt ? bPt.y : 0,
           timer: bDelay, maxTimer: bDelay, speed: baseSpeed * 3.05, terminalWarned: false
         });
       }
@@ -2764,12 +2866,16 @@
       haptic("impact", "light");
       spawnSu34Sortie(side, packCount, baseAnchorX, originTag, false);
       for (let k = 0; k < packCount; k++) {
+        // 1-2 KAB bombs in a salvo can veer into background city buildings!
+        const hitBld = k > 0 && Math.random() < 0.34;
+        const bldIdx = hitBld ? pickTargetBuilding() : -1;
+        const bPt = bldIdx >= 0 ? buildingImpactPoint(bldIdx) : null;
         const bombTarget = alive[(startPlantIdx + k) % alive.length];
         const bx = Math.max(24, Math.min(W - 24, baseAnchorX + (k - (packCount - 1) * 0.5) * 26));
         const bDelay = delay + k * 0.55; // tight staggered echelon salvo
         state.warnings.push({
           kind: "kab", salvoId, isLead: k === 0, origin: originTag, alertMsg: alertMsgTpl,
-          x: bx, targetId: bombTarget.id,
+          x: bx, targetId: bombTarget.id, targetBldIdx: bldIdx, bldX: bPt ? bPt.x : 0, bldY: bPt ? bPt.y : 0,
           timer: bDelay, maxTimer: bDelay, speed: baseSpeed * 0.94, terminalWarned: false
         });
       }
@@ -2779,20 +2885,24 @@
 
     if (kind === "banderol") {
       state.waveBanderolSent = (state.waveBanderolSent || 0) + 1;
+      const bldIdx = Math.random() < 0.36 ? pickTargetBuilding() : -1;
+      const bPt = bldIdx >= 0 ? buildingImpactPoint(bldIdx) : null;
       sfx.banderolWarn(sx);
       haptic("impact", "light");
       state.warnings.push({
-        kind: "banderol", x: sx, targetId: target.id,
+        kind: "banderol", x: sx, targetId: target.id, targetBldIdx: bldIdx, bldX: bPt ? bPt.x : 0, bldY: bPt ? bPt.y : 0,
         timer: 0.85, maxTimer: 0.85, speed: baseSpeed * 1.92
       });
       return;
     }
 
     if (kind === "missile") {
+      const bldIdx = Math.random() < 0.38 ? pickTargetBuilding() : -1;
+      const bPt = bldIdx >= 0 ? buildingImpactPoint(bldIdx) : null;
       sfx.missileWarn(sx);
       haptic("impact", "medium");
       state.warnings.push({
-        kind: "missile", x: sx, targetId: target.id,
+        kind: "missile", x: sx, targetId: target.id, targetBldIdx: bldIdx, bldX: bPt ? bPt.x : 0, bldY: bPt ? bPt.y : 0,
         timer: 0.9, maxTimer: 0.9, speed: baseSpeed * 2.25
       });
       return;
@@ -2804,12 +2914,19 @@
     else if (kind === "heavy") { speed = baseSpeed * 0.78; hp = 2; radius = 20; pts = 220; weaveAmp = 5; }
     else if (kind === "decoy") { speed = baseSpeed * 1.15; hp = 1; radius = 14; pts = 0; weaveAmp = 34; weaveFreq = 4.2; }
 
-    const dx = target.x - sx, dy = (target.y - 18) - sy;
+    // Some jet drones / Geran-5 can also dive into background city blocks!
+    const bldIdx = (kind === "geran5" && Math.random() < 0.28) || (kind === "jet" && Math.random() < 0.2)
+      ? pickTargetBuilding() : -1;
+    const bPt = bldIdx >= 0 ? buildingImpactPoint(bldIdx) : null;
+    const aimX = bPt ? bPt.x : target.x;
+    const aimY = bPt ? bPt.y : (target.y - 18);
+    const dx = aimX - sx, dy = aimY - sy;
     const dist = Math.hypot(dx, dy) || 1;
     state.enemies.push({
       kind, x: sx, y: sy, baseX: sx,
       vx: (dx / dist) * speed, vy: (dy / dist) * speed, speed,
       hp, maxHp: hp, radius, pts, targetId: target.id,
+      targetBldIdx: bldIdx, bldX: bPt ? bPt.x : 0, bldY: bPt ? bPt.y : 0,
       age: 0, phase: Math.random() * Math.PI * 2, weaveAmp, weaveFreq,
       trail: [], hitFlash: 0
     });
@@ -3576,6 +3693,18 @@
       if (tr.recoil > 0) tr.recoil = Math.max(0, tr.recoil - dt * 45);
       if (tr.flash > 0) tr.flash = Math.max(0, tr.flash - dt);
     }
+    // Tick damaged & burning background skyline buildings (rising dark smoke plumes & fading blast flash)
+    for (const b of buildings) {
+      if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt * 1.35);
+      if (b.burnTimer > 0) {
+        b.burnTimer = Math.max(0, b.burnTimer - dt);
+        if (Math.random() < dt * 2.2) {
+          addSmokePuff(b.x + b.w * 0.5 + (Math.random() - 0.5) * b.w * 0.5, groundY - b.h - 4, 8 + Math.random() * 5, "rgba(28,32,40,0.44)", 2.3, -15);
+        }
+      } else if (b.hit > 0 && Math.random() < dt * 0.55) {
+        addSmokePuff(b.x + b.w * 0.5, groundY - b.h - 2, 7, "rgba(38,44,54,0.28)", 1.9, -12);
+      }
+    }
     for (const pl of state.plants) {
       if (pl.hitFlash > 0) pl.hitFlash = Math.max(0, pl.hitFlash - dt);
       // Active timed field Repair Crew (5s light / 10s heavy / 15s ruins)
@@ -3663,10 +3792,14 @@
         const target = state.plants[wn.targetId] && state.plants[wn.targetId].hp > 0
           ? state.plants[wn.targetId]
           : (livingPlants()[0] || null);
-        if (target) {
+        const bldIdx = typeof wn.targetBldIdx === "number" && wn.targetBldIdx >= 0 && buildings[wn.targetBldIdx] ? wn.targetBldIdx : -1;
+        if (target || bldIdx >= 0) {
           const sy = -18;
-          const dx = target.x - wn.x, dy = (target.y - 16) - sy;
+          const aimX = bldIdx >= 0 ? wn.bldX : target.x;
+          const aimY = bldIdx >= 0 ? wn.bldY : (target.y - 16);
+          const dx = aimX - wn.x, dy = aimY - sy;
           const dist = Math.hypot(dx, dy) || 1;
+          const bldMeta = { targetBldIdx: bldIdx, bldX: bldIdx >= 0 ? wn.bldX : 0, bldY: bldIdx >= 0 ? wn.bldY : 0 };
           if (wn.kind === "fab3000") {
             // Solo 3-ton super-heavy glide bomb: slow heavy arc, 4 HP steel casing!
             const totalT = Math.max(4.6, dist / wn.speed);
@@ -3677,7 +3810,8 @@
             state.enemies.push({
               kind: "fab3000", x: wn.x, y: sy - 8, baseX: wn.x,
               vx: initVx, vy: Math.max(30, initVy), gKab, speed: wn.speed,
-              hp: 4, maxHp: 4, radius: 23, pts: 650, targetId: target.id,
+              hp: 4, maxHp: 4, radius: 23, pts: 650, targetId: target ? target.id : 1,
+              targetBldIdx: -1, bldX: 0, bldY: 0,
               age: 0, phase: Math.random() * Math.PI * 2, weaveAmp: 0, weaveFreq: 0, trail: [], hitFlash: 0
             });
           } else if (wn.kind === "ballistic") {
@@ -3688,7 +3822,7 @@
             state.enemies.push({
               kind: "ballistic", x: wn.x, y: sy, baseX: wn.x,
               vx: (dx / dist) * wn.speed, vy: (dy / dist) * wn.speed, speed: wn.speed,
-              hp: 2, maxHp: 2, radius: 15, pts: 450, targetId: target.id,
+              hp: 2, maxHp: 2, radius: 15, pts: 450, targetId: target ? target.id : 0, ...bldMeta,
               age: 0, phase: 0, weaveAmp: 0, weaveFreq: 0, trail: [], hitFlash: 0
             });
           } else if (wn.kind === "kab") {
@@ -3700,7 +3834,7 @@
             state.enemies.push({
               kind: "kab", x: wn.x, y: sy, baseX: wn.x,
               vx: initVx, vy: Math.max(38, initVy), gKab, speed: wn.speed,
-              hp: 2, maxHp: 2, radius: 17, pts: 280, targetId: target.id,
+              hp: 2, maxHp: 2, radius: 17, pts: 280, targetId: target ? target.id : 0, ...bldMeta,
               age: 0, phase: Math.random() * Math.PI * 2, weaveAmp: 0, weaveFreq: 0, trail: [], hitFlash: 0
             });
           } else if (wn.kind === "banderol") {
@@ -3708,14 +3842,14 @@
             state.enemies.push({
               kind: "banderol", x: wn.x, y: sy, baseX: wn.x,
               vx: (dx / dist) * wn.speed, vy: (dy / dist) * wn.speed, speed: wn.speed,
-              hp: 1, maxHp: 1, radius: 14, pts: 290, targetId: target.id,
+              hp: 1, maxHp: 1, radius: 14, pts: 290, targetId: target ? target.id : 0, ...bldMeta,
               age: 0, phase: Math.random() * Math.PI * 2, weaveAmp: 15, weaveFreq: 2.6, trail: [], hitFlash: 0
             });
           } else {
             state.enemies.push({
               kind: "missile", x: wn.x, y: sy, baseX: wn.x,
               vx: (dx / dist) * wn.speed, vy: (dy / dist) * wn.speed, speed: wn.speed,
-              hp: 1, maxHp: 1, radius: 13, pts: 300, targetId: target.id,
+              hp: 1, maxHp: 1, radius: 13, pts: 300, targetId: target ? target.id : 0, ...bldMeta,
               age: 0, phase: 0, weaveAmp: 0, weaveFreq: 0, trail: [], hitFlash: 0
             });
           }
@@ -3737,8 +3871,9 @@
       e.age += dt;
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
 
+      const bldTarget = typeof e.targetBldIdx === "number" && e.targetBldIdx >= 0 ? buildings[e.targetBldIdx] : null;
       let target = state.plants[e.targetId];
-      if (!target || target.hp <= 0) {
+      if (!bldTarget && (!target || target.hp <= 0)) {
         const alive = livingPlants();
         if (alive.length) {
           target = alive[Math.floor(Math.random() * alive.length)];
@@ -3750,10 +3885,12 @@
       }
 
       if ((e.kind === "kab" || e.kind === "fab3000") && e.gKab) {
-        // Curved aerodynamic glide bomb dive + gentle homing trim onto target
+        // Curved aerodynamic glide bomb dive + gentle homing trim onto target (plant or background building)
         e.vy += e.gKab * dt;
-        if (target && e.y < groundY - 40) {
-          const desiredVx = (target.x - e.baseX) / Math.max(0.35, ((target.y - 18) - e.y) / Math.max(60, e.vy));
+        const aimX = bldTarget ? e.bldX : (target ? target.x : e.baseX);
+        const aimY = bldTarget ? e.bldY : (target ? target.y - 18 : groundY - 18);
+        if ((bldTarget || target) && e.y < aimY - 24) {
+          const desiredVx = (aimX - e.baseX) / Math.max(0.35, (aimY - e.y) / Math.max(60, e.vy));
           e.vx += (desiredVx - e.vx) * Math.min(1, dt * 1.9);
         }
       } else if (e.kind === "ballistic") {
@@ -3783,6 +3920,14 @@
       // Wounded armored targets trail dark smoke & burning sparks
       if ((e.kind === "heavy" || e.kind === "kab" || e.kind === "geran5" || e.kind === "fab3000") && e.hp < e.maxHp && Math.random() < dt * 14) {
         addSmokePuff(e.x, e.y, e.kind === "fab3000" ? 10 : 7, "rgba(15,23,42,0.54)", 0.95, -8);
+      }
+
+      // Impact into background skyline building!
+      if (bldTarget && e.y >= Math.min(groundY - 16, e.bldY || (groundY - bldTarget.h * 0.55))) {
+        damageBuilding(bldTarget, e);
+        state.enemies.splice(i, 1);
+        updateHud();
+        continue;
       }
 
       if (e.y >= groundY - 14) {
@@ -6270,11 +6415,49 @@
       }
       if (zoneLit && winVis > 0.06) {
         for (const win of b.wins) {
+          if (win.broken || win.wy > b.h - 6) continue;
           if (zonePlant.hp === 1 && (win.wx + win.wy) % 2 === 0) continue;
           ctx.fillStyle = win.warm
             ? `rgba(253, 224, 71, ${(0.36 * winVis).toFixed(3)})`
             : `rgba(147, 197, 253, ${(0.28 * winVis).toFixed(3)})`;
           ctx.fillRect(b.x + win.wx, topY + win.wy, 2.8, 3.8);
+        }
+      }
+      // 3D Missile-Struck Skyline Destruction: jagged collapsed roofline, dark scorch craters & active flickering building fires!
+      if (b.hit > 0) {
+        if (b.ruinedRoof && b.jagged) {
+          // Jagged collapsed concrete rubble cap along roof
+          ctx.fillStyle = "#0b0e14";
+          ctx.beginPath();
+          ctx.moveTo(b.x, topY - 1);
+          for (const jp of b.jagged) ctx.lineTo(b.x + jp.t * b.w, topY + Math.max(0, jp.dy));
+          ctx.lineTo(b.x + b.w, topY - 1);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // Scorched impact craters & glowing fire tongues inside blown-out floors
+        for (const cr of b.craters) {
+          const fx = b.x + cr.ox;
+          const fy = topY + Math.min(b.h - 4, cr.oy);
+          ctx.fillStyle = "rgba(7, 9, 13, 0.9)";
+          ctx.beginPath(); ctx.ellipse(fx, fy, cr.r, cr.r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+          if (b.burnTimer > 0) {
+            const bInt = Math.min(1, b.burnTimer / 8);
+            const flH = (5.5 + 4.5 * Math.abs(Math.sin(state.time * 16 + cr.phase))) * bInt;
+            const fg = ctx.createRadialGradient(fx, fy, 0.8, fx, fy - flH * 0.35, flH * 1.45);
+            fg.addColorStop(0, `rgba(255, 251, 235, ${(0.9 * bInt).toFixed(2)})`);
+            fg.addColorStop(0.38, `rgba(251, 146, 60, ${(0.82 * bInt).toFixed(2)})`);
+            fg.addColorStop(0.75, `rgba(220, 38, 38, ${(0.45 * bInt).toFixed(2)})`);
+            fg.addColorStop(1, "rgba(220, 38, 38, 0)");
+            ctx.fillStyle = fg;
+            ctx.beginPath(); ctx.arc(fx, fy - flH * 0.2, flH * 1.45, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        // Blinding impact flash illumination across the struck building facade
+        if (b.hitFlash > 0) {
+          const fa = Math.min(1, b.hitFlash / 0.62);
+          ctx.fillStyle = `rgba(254, 215, 102, ${(fa * 0.42).toFixed(3)})`;
+          ctx.fillRect(b.x, topY, b.w, b.h);
         }
       }
     }
@@ -6465,6 +6648,9 @@
       if ((wn.kind === "fab3000" && wn.timer > 2.4) || (wn.kind === "ballistic" && wn.timer > 2.0) || (wn.kind === "kab" && wn.timer > 1.7)) continue;
       const pulse = 0.5 + 0.5 * Math.sin(state.time * (wn.kind === "ballistic" || wn.kind === "fab3000" ? 38 : 28));
       const target = state.plants[wn.targetId];
+      const bldTgt = typeof wn.targetBldIdx === "number" && wn.targetBldIdx >= 0 && buildings[wn.targetBldIdx]
+        ? { x: wn.bldX, y: wn.bldY + 18 }
+        : target;
       if (wn.kind === "fab3000") {
         if (target) {
           ctx.strokeStyle = `rgba(249, 115, 22, ${0.42 + pulse * 0.52})`;
@@ -6481,14 +6667,14 @@
         ctx.fillStyle = "#fffbeb"; ctx.font = "900 7.5px ui-monospace, monospace"; ctx.textAlign = "center";
         ctx.fillText("3000", bx, 72.5);
       } else if (wn.kind === "ballistic") {
-        if (target) {
+        if (bldTgt) {
           ctx.strokeStyle = `rgba(244, 63, 94, ${0.38 + pulse * 0.5})`;
           ctx.setLineDash([8, 6]); ctx.lineWidth = 2.0;
-          ctx.beginPath(); ctx.moveTo(wn.x, 78); ctx.lineTo(target.x, target.y - 18); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(wn.x, 78); ctx.lineTo(bldTgt.x, bldTgt.y - 18); ctx.stroke();
           ctx.setLineDash([]);
           const cr = 18 + pulse * 6;
           ctx.strokeStyle = `rgba(254, 205, 211, ${0.5 + pulse * 0.45})`; ctx.lineWidth = 1.4;
-          ctx.beginPath(); ctx.ellipse(target.x, target.y - 6, cr * 1.15, cr * 0.35, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(bldTgt.x, bldTgt.y - 6, cr * 1.15, cr * 0.35, 0, 0, Math.PI * 2); ctx.stroke();
         }
         const bx = Math.max(36, Math.min(W - 36, wn.x));
         ctx.fillStyle = `rgba(225, 29, 72, ${0.82 + pulse * 0.18})`;
@@ -6496,12 +6682,12 @@
         ctx.fillStyle = "#fff"; ctx.font = "900 9.5px ui-monospace, monospace"; ctx.textAlign = "center";
         ctx.fillText("!", bx, 74);
       } else if (wn.kind === "kab") {
-        if (target) {
+        if (bldTgt) {
           ctx.strokeStyle = `rgba(251, 191, 36, ${0.22 + pulse * 0.32})`;
           ctx.setLineDash([5, 6]); ctx.lineWidth = 1.2;
           ctx.beginPath();
           ctx.moveTo(wn.x, 72);
-          ctx.quadraticCurveTo((wn.x + target.x) * 0.5, groundY * 0.28, target.x, target.y - 18);
+          ctx.quadraticCurveTo((wn.x + bldTgt.x) * 0.5, groundY * 0.28, bldTgt.x, bldTgt.y - 18);
           ctx.stroke();
           ctx.setLineDash([]);
         }
@@ -6511,8 +6697,8 @@
       } else if (wn.kind === "banderol") {
         ctx.strokeStyle = `rgba(56, 189, 248, ${0.32 + pulse * 0.45})`;
         ctx.setLineDash([6, 4]); ctx.lineWidth = 1.6;
-        if (target) {
-          ctx.beginPath(); ctx.moveTo(wn.x, 56); ctx.lineTo(target.x, target.y - 16); ctx.stroke();
+        if (bldTgt) {
+          ctx.beginPath(); ctx.moveTo(wn.x, 56); ctx.lineTo(bldTgt.x, bldTgt.y - 16); ctx.stroke();
         }
         ctx.setLineDash([]);
         ctx.fillStyle = `rgba(14, 165, 233, ${0.78 + pulse * 0.22})`;
@@ -6522,8 +6708,8 @@
       } else {
         ctx.strokeStyle = `rgba(244, 63, 94, ${0.28 + pulse * 0.5})`;
         ctx.setLineDash([7, 5]); ctx.lineWidth = 1.8;
-        if (target) {
-          ctx.beginPath(); ctx.moveTo(wn.x, 56); ctx.lineTo(target.x, target.y - 16); ctx.stroke();
+        if (bldTgt) {
+          ctx.beginPath(); ctx.moveTo(wn.x, 56); ctx.lineTo(bldTgt.x, bldTgt.y - 16); ctx.stroke();
         }
         ctx.setLineDash([]);
         ctx.fillStyle = `rgba(244, 63, 94, ${0.65 + pulse * 0.35})`;
