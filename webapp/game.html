@@ -4136,12 +4136,29 @@
 
   function drawEnemy(e) {
     ctx.save();
-    // 3D Approach Depth Scale (starts distant 0.64x high in sky, scales smoothly up to 1.16x near plants!)
+    // 3D Approach Depth Scale (starts distant 0.68x high in sky, scales smoothly up to 1.24x near plants!)
     const depthFrac = Math.max(0, Math.min(1, (e.y + 22) / Math.max(1, groundY)));
-    const zScale = 0.64 + 0.52 * Math.pow(depthFrac, 0.85);
+    const zScale = 0.68 + 0.56 * Math.pow(depthFrac, 0.85);
     const latV = e.vx + (e.weaveAmp > 0 ? Math.cos(e.age * e.weaveFreq + e.phase) * e.weaveAmp * e.weaveFreq : 0);
-    const bank = Math.max(-0.82, Math.min(0.82, latV / Math.max(90, e.speed * 1.15)));
-    const bankScaleX = 1 - Math.abs(bank) * 0.25;
+    const rollBase = Math.max(-0.92, Math.min(0.92, latV / Math.max(85, e.speed * 1.05)));
+    const vpShift = Math.max(-1, Math.min(1, ((W * 0.5 - cam.x * 2.4) - e.x) / Math.max(180, W * 0.45)));
+    // True 3D axial roll + slight camera-angle perspective roll
+    const rollAng = rollBase * 0.72 + vpShift * 0.24 + Math.sin(state.time * 2.4 + e.phase) * 0.08;
+    const cosR = Math.cos(rollAng);
+    const sinR = Math.sin(rollAng);
+    const pitchTilt = 0.28 + depthFrac * 0.16;
+    // 3D -> 2D aircraft local projection: X=wingspan, Y=nose-to-tail, Z=dorsal height!
+    const px = (x, z = 0) => x * cosR + z * sinR;
+    const py = (y, z = 0) => y - z * pitchTilt;
+    const poly3 = (pts) => {
+      ctx.beginPath();
+      ctx.moveTo(px(pts[0][0], pts[0][2] || 0), py(pts[0][1], pts[0][2] || 0));
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(px(pts[i][0], pts[i][2] || 0), py(pts[i][1], pts[i][2] || 0));
+      }
+      ctx.closePath();
+    };
+    const rightLit = (sinR + 0.25) >= 0; // dynamic 3D facet lighting based on bank & moon direction
 
     // Realistic exhaust contrails & condensation trails (depth-tapered!)
     if (e.trail.length > 1) {
@@ -4149,11 +4166,11 @@
         const a = i / e.trail.length;
         ctx.strokeStyle = e.kind === "ballistic"
           ? (a > 0.72 ? `rgba(255, 251, 235, ${a * 0.92})` : `rgba(251, 146, 60, ${a * 0.72})`)
-          : (e.kind === "missile" ? `rgba(226, 232, 240, ${a * 0.55})`
-          : (e.kind === "kab" ? `rgba(203, 213, 225, ${a * 0.24})`
-          : (e.kind === "jet" ? `rgba(253, 186, 116, ${a * 0.45})`
-          : (e.kind === "decoy" ? `rgba(196, 181, 253, ${a * 0.24})` : `rgba(148, 163, 184, ${a * 0.22})`))));
-        ctx.lineWidth = (e.kind === "ballistic" ? 5.2 : (e.kind === "missile" ? 3.8 : (e.kind === "jet" ? 2.6 : 1.6))) * a * zScale;
+          : (e.kind === "missile" ? `rgba(226, 232, 240, ${a * 0.58})`
+          : (e.kind === "kab" ? `rgba(203, 213, 225, ${a * 0.26})`
+          : (e.kind === "jet" ? `rgba(253, 186, 116, ${a * 0.48})`
+          : (e.kind === "decoy" ? `rgba(196, 181, 253, ${a * 0.25})` : `rgba(148, 163, 184, ${a * 0.24})`))));
+        ctx.lineWidth = (e.kind === "ballistic" ? 5.4 : (e.kind === "missile" ? 4.0 : (e.kind === "jet" ? 2.8 : 1.7))) * a * zScale;
         ctx.beginPath(); ctx.moveTo(e.trail[i - 1].x, e.trail[i - 1].y); ctx.lineTo(e.trail[i].x, e.trail[i].y); ctx.stroke();
       }
     }
@@ -4180,238 +4197,366 @@
     const angle = Math.atan2(e.vy, e.vx);
     ctx.translate(e.x, e.y);
     ctx.rotate(angle - Math.PI / 2);
-    // Atmospheric aerial perspective + 3D depth scaling + dynamic 3D wing-bank foreshortening
-    ctx.globalAlpha = 0.82 + depthFrac * 0.18;
-    ctx.scale(zScale * bankScaleX, zScale);
+    ctx.globalAlpha = 0.84 + depthFrac * 0.16;
+    ctx.scale(zScale, zScale);
 
     if (e.kind === "decoy") {
-      // EW foam glider / chaff radar ghost echo
-      const flicker = 0.4 + 0.45 * Math.sin(state.time * 22 + e.phase);
-      const jit = (Math.random() - 0.5) * 2.2;
-      ctx.strokeStyle = `rgba(196, 181, 253, ${flicker})`; ctx.lineWidth = 1.1; ctx.setLineDash([3, 3]);
+      // True 3D spinning EW wireframe prism decoy + fluttering metallic chaff
+      const spin = state.time * 4.5 + e.phase;
+      const cs = Math.cos(spin), sn = Math.sin(spin);
+      const dxp = (x, z) => x * cs + z * sn;
+      const dyp = (y, z) => y - z * 0.35;
+      const flicker = 0.42 + 0.45 * Math.sin(state.time * 22 + e.phase);
+      ctx.strokeStyle = `rgba(196, 181, 253, ${flicker})`; ctx.lineWidth = 1.15; ctx.setLineDash([3, 2.5]);
       ctx.beginPath();
-      ctx.moveTo(jit, 12); ctx.lineTo(13 + jit, -7); ctx.lineTo(jit, -4); ctx.lineTo(-13 + jit, -7); ctx.closePath();
+      ctx.moveTo(dxp(0, 0), dyp(13, 0)); ctx.lineTo(dxp(13, 0), dyp(-7, 0));
+      ctx.lineTo(dxp(0, 0), dyp(-4, 0)); ctx.lineTo(dxp(-13, 0), dyp(-7, 0)); ctx.closePath();
+      // 3D dorsal spine prism wireframe
+      ctx.moveTo(dxp(0, 0), dyp(13, 0)); ctx.lineTo(dxp(0, 5.5), dyp(-4, 5.5));
+      ctx.lineTo(dxp(13, 0), dyp(-7, 0)); ctx.moveTo(dxp(0, 5.5), dyp(-4, 5.5)); ctx.lineTo(dxp(-13, 0), dyp(-7, 0));
       ctx.stroke(); ctx.setLineDash([]);
-      // Fluttering metallic chaff foil glints
       ctx.fillStyle = `rgba(224, 242, 254, ${flicker * 0.9})`;
       ctx.fillRect(Math.sin(state.time * 18 + e.phase) * 9, -8, 2.5, 1.4);
       ctx.fillRect(Math.cos(state.time * 21 + e.phase) * 8, 5, 2.2, 1.4);
-      ctx.scale(1 / bankScaleX, 1);
       ctx.rotate(-(angle - Math.PI / 2));
       ctx.fillStyle = `rgba(233, 213, 255, ${flicker})`;
       ctx.font = "800 11px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText("?", 0, 0);
     } else if (e.kind === "ballistic") {
-      // Realistic Iskander-M Quasi-Ballistic Missile: blazing atmospheric reentry bow-shock plasma + conical warhead + cropped steering fins!
-      const pFl = 18 + Math.random() * 10;
-      // Intense fiery ionized plasma wake behind reentry body
-      const wake = ctx.createLinearGradient(0, 12, 0, -24 - pFl);
+      // True 3D Iskander-M Quasi-Ballistic Reentry Missile: 3D conical metallic body, 3D cruciform steering fins & layered 3D Mach plasma shock shells!
+      const pFl = 20 + Math.random() * 10;
+      const wake = ctx.createLinearGradient(0, 12, 0, -26 - pFl);
       wake.addColorStop(0, "rgba(255, 255, 255, 0.95)");
-      wake.addColorStop(0.35, "rgba(253, 186, 116, 0.85)");
-      wake.addColorStop(0.7, "rgba(234, 88, 12, 0.45)");
+      wake.addColorStop(0.32, "rgba(253, 186, 116, 0.88)");
+      wake.addColorStop(0.68, "rgba(234, 88, 12, 0.45)");
       wake.addColorStop(1, "rgba(220, 38, 38, 0)");
       ctx.fillStyle = wake;
-      ctx.beginPath(); ctx.moveTo(-6, 4); ctx.lineTo(0, -26 - pFl); ctx.lineTo(6, 4); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-6.5, 4); ctx.lineTo(0, -28 - pFl); ctx.lineTo(6.5, 4); ctx.closePath(); ctx.fill();
 
-      // Atmospheric reentry plasma bow-shock glow hugging the nosecone
-      const bow = ctx.createRadialGradient(0, 19, 1, 0, 17, 17);
+      // 3D Atmospheric reentry plasma bow-shock cone wrapping nosecone
+      const bow = ctx.createRadialGradient(0, 19, 1, 0, 17, 19);
       bow.addColorStop(0, "rgba(255, 255, 255, 0.98)");
-      bow.addColorStop(0.38, "rgba(186, 230, 253, 0.85)");
-      bow.addColorStop(0.72, "rgba(251, 146, 60, 0.55)");
+      bow.addColorStop(0.36, "rgba(186, 230, 253, 0.85)");
+      bow.addColorStop(0.7, "rgba(251, 146, 60, 0.55)");
       bow.addColorStop(1, "rgba(239, 68, 68, 0)");
       ctx.fillStyle = bow;
-      ctx.beginPath(); ctx.arc(0, 17, 17, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 17, 19, 0, Math.PI * 2); ctx.fill();
 
-      // 4 short cropped rear aerodynamic steering fins
-      ctx.fillStyle = "#475569";
-      ctx.beginPath();
-      ctx.moveTo(0, -9); ctx.lineTo(9.5, -16); ctx.lineTo(9.5, -19); ctx.lineTo(-9.5, -19); ctx.lineTo(-9.5, -16); ctx.closePath();
-      ctx.fill();
-
-      // Sleek conical ballistic airframe (3D metallic white-grey gradient + scorched graphite heat-shield tip)
-      const bg = ctx.createLinearGradient(-4.8, 0, 4.8, 0);
-      bg.addColorStop(0, "#475569"); bg.addColorStop(0.38, e.hitFlash > 0 ? "#ffffff" : "#f1f5f9"); bg.addColorStop(0.78, "#94a3b8"); bg.addColorStop(1, "#334155");
-      ctx.fillStyle = bg;
-      ctx.beginPath();
-      ctx.moveTo(0, 23); ctx.lineTo(4.6, 5); ctx.lineTo(4.6, -18); ctx.lineTo(-4.6, -18); ctx.lineTo(-4.6, 5); ctx.closePath();
-      ctx.fill();
+      // 3D Ventral rear steering fin (behind missile body)
       ctx.fillStyle = "#1e293b";
-      ctx.beginPath(); ctx.moveTo(0, 23); ctx.lineTo(2.4, 14); ctx.lineTo(-2.4, 14); ctx.closePath(); ctx.fill();
-      // Subtle heated red/orange bow-shock rim on nose
-      ctx.strokeStyle = "rgba(255, 251, 235, 0.92)"; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(0, 18.5, 6.5, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
-    } else if (e.kind === "kab") {
-      // Realistic FAB-500 + UMPK Guided Glide Bomb: cast-iron olive bomb casing, wide straight pop-out UMPK wings, boxy rear tail shroud
-      // Wide high-aspect metallic UMPK pop-out glide wings
-      const wg = ctx.createLinearGradient(-22, 0, 22, 0);
-      wg.addColorStop(0, "#64748b"); wg.addColorStop(0.5, e.hitFlash > 0 ? "#ffffff" : "#cbd5e1"); wg.addColorStop(1, "#475569");
-      ctx.fillStyle = wg;
-      ctx.beginPath();
-      ctx.moveTo(-22, -2); ctx.lineTo(22, -2); ctx.lineTo(20, -6.5); ctx.lineTo(-20, -6.5); ctx.closePath();
+      poly3([[0, -10, 0], [0, -16, -6.5], [0, -19.5, -6.5], [0, -18, 0]]);
       ctx.fill();
-      ctx.strokeStyle = "rgba(241, 245, 249, 0.55)"; ctx.lineWidth = 0.8; ctx.stroke();
+      // 3D Left & Right lateral cropped steering fins (shaded asymmetrically!)
+      ctx.fillStyle = rightLit ? "#334155" : "#64748b";
+      poly3([[-4, -10, 0], [-10.5, -16, 0], [-10.5, -19.5, 0], [-4, -18.5, 0]]);
+      ctx.fill();
+      ctx.fillStyle = rightLit ? "#64748b" : "#334155";
+      poly3([[4, -10, 0], [10.5, -16, 0], [10.5, -19.5, 0], [4, -18.5, 0]]);
+      ctx.fill();
 
-      // Boxy rear bomb stabilizer shroud & V-tail fins
-      ctx.fillStyle = "#3f4a3e";
-      ctx.fillRect(-5.5, -16, 11, 5.5);
-      ctx.strokeStyle = "rgba(203, 213, 225, 0.4)"; ctx.lineWidth = 0.7;
-      ctx.strokeRect(-5.5, -16, 11, 5.5);
-
-      // Heavy rounded FAB-500 cast-iron bomb fuselage
-      const bg = ctx.createLinearGradient(-5, 0, 5, 0);
-      bg.addColorStop(0, "#353e34"); bg.addColorStop(0.4, e.hitFlash > 0 ? "#ffffff" : "#6c7969"); bg.addColorStop(1, "#272e26");
+      // 3D Cylindrical-Conical Ballistic Body (rolling metallic specular sheen!)
+      const specX = Math.max(0.22, Math.min(0.78, 0.42 + sinR * 0.24));
+      const bg = ctx.createLinearGradient(-5.2, 0, 5.2, 0);
+      bg.addColorStop(0, "#1e293b");
+      bg.addColorStop(specX, e.hitFlash > 0 ? "#ffffff" : "#f8fafc");
+      bg.addColorStop(Math.min(0.92, specX + 0.26), "#94a3b8");
+      bg.addColorStop(1, "#273449");
       ctx.fillStyle = bg;
       ctx.beginPath();
-      ctx.moveTo(0, 16); ctx.quadraticCurveTo(5.2, 13.5, 5.2, 7.5); ctx.lineTo(4.2, -13);
-      ctx.lineTo(-4.2, -13); ctx.lineTo(-5.2, 7.5); ctx.quadraticCurveTo(-5.2, 13.5, 0, 16); ctx.closePath();
+      ctx.moveTo(0, 24); ctx.lineTo(5.0, 5); ctx.lineTo(4.9, -18.5); ctx.lineTo(-4.9, -18.5); ctx.lineTo(-5.0, 5); ctx.closePath();
       ctx.fill();
-      // Yellow HE ordnance nose band + subtle armor pip / sparks if damaged
-      ctx.fillStyle = "#eab308";
-      ctx.fillRect(-4.8, 8.2, 9.6, 2.2);
-      // Faint white aerodynamic wingtip vortices (NO engine exhaust!)
-      ctx.strokeStyle = "rgba(226, 232, 240, 0.35)"; ctx.lineWidth = 0.9;
+      // 3D Circular exhaust nozzle base ring
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath(); ctx.ellipse(0, -18.5, 4.4, 1.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255, 251, 235, 0.9)";
+      ctx.beginPath(); ctx.ellipse(0, -18.5, 2.6, 0.9, 0, 0, Math.PI * 2); ctx.fill();
+      // 3D Scorched graphite conical heat-shield tip
+      ctx.fillStyle = "#111827";
+      ctx.beginPath(); ctx.moveTo(0, 24); ctx.lineTo(2.7, 14); ctx.quadraticCurveTo(0, 15.2, -2.7, 14); ctx.closePath(); ctx.fill();
+      // 3D Dorsal vertical steering fin rising OUT of body!
+      ctx.fillStyle = "#94a3b8";
+      poly3([[0, -10, 3.2], [0, -16, 8.8], [0, -19.5, 8.5], [0, -18.5, 3.2]]);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(226, 232, 240, 0.55)"; ctx.lineWidth = 0.7; ctx.stroke();
+      // Dual 3D curved parabolic Mach shockwave arcs hugging nosecone
+      ctx.strokeStyle = "rgba(255, 251, 235, 0.94)"; ctx.lineWidth = 1.65;
+      ctx.beginPath(); ctx.arc(0, 18.8, 7.0, 0.14 * Math.PI, 0.86 * Math.PI); ctx.stroke();
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.62)"; ctx.lineWidth = 1.05;
+      ctx.beginPath(); ctx.arc(0, 16.5, 10.5, 0.18 * Math.PI, 0.82 * Math.PI); ctx.stroke();
+    } else if (e.kind === "kab") {
+      // True 3D FAB-500 + UMPK Guided Glide Bomb: hanging 3D cast-iron bomb casing BELOW elevated 3D UMPK wing kit!
+      // 1) Hanging FAB-500 cast-iron cylindrical bomb body (Z = -3.4 .. -0.6)
+      const bx0 = px(0, -2.6), by0 = py(0, -2.6);
+      const specK = Math.max(0.22, Math.min(0.76, 0.42 + sinR * 0.22));
+      const bg = ctx.createLinearGradient(bx0 - 5.4, 0, bx0 + 5.4, 0);
+      bg.addColorStop(0, "#1c221b");
+      bg.addColorStop(specK, e.hitFlash > 0 ? "#ffffff" : "#768572");
+      bg.addColorStop(1, "#20271f");
+      ctx.fillStyle = bg;
       ctx.beginPath();
-      ctx.moveTo(-21, -6.5); ctx.lineTo(-21, -15);
-      ctx.moveTo(21, -6.5); ctx.lineTo(21, -15);
+      ctx.moveTo(bx0, by0 + 16.5);
+      ctx.quadraticCurveTo(bx0 + 5.4, by0 + 13.5, bx0 + 5.2, by0 + 7.2);
+      ctx.lineTo(bx0 + 4.2, by0 - 13.5);
+      ctx.lineTo(bx0 - 4.2, by0 - 13.5);
+      ctx.lineTo(bx0 - 5.2, by0 + 7.2);
+      ctx.quadraticCurveTo(bx0 - 5.4, by0 + 13.5, bx0, by0 + 16.5);
+      ctx.closePath();
+      ctx.fill();
+      // Curved 3D yellow ordnance band wrapping around cylinder
+      ctx.strokeStyle = "#eab308"; ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      ctx.moveTo(bx0 - 4.7, by0 + 8.5);
+      ctx.quadraticCurveTo(bx0, by0 + 10.2, bx0 + 4.7, by0 + 8.5);
+      ctx.stroke();
+      // 3D Hollow Cylindrical Rear Tail Stabilizer Drum Shroud
+      ctx.fillStyle = "#2f382e";
+      ctx.fillRect(bx0 - 5.4, by0 - 16.5, 10.8, 5.2);
+      ctx.fillStyle = "#0e1310";
+      ctx.beginPath(); ctx.ellipse(bx0, by0 - 16.5, 5.2, 1.8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(203, 213, 225, 0.45)"; ctx.lineWidth = 0.85; ctx.stroke();
+
+      // 2) Elevated 3D UMPK Wing Module Strut & Thick Airfoil Glide Wings (Z = +2.2)
+      // Shadow underside bevel of UMPK wings (Z = +1.0)
+      ctx.fillStyle = "#334155";
+      poly3([[-22.5, -1.6, 0.8], [22.5, -1.6, 0.8], [20.5, -6.5, 0.8], [-20.5, -6.5, 0.8]]);
+      ctx.fill();
+      // Upper 3D faceted left & right UMPK wings (Z = +2.4)
+      ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : (rightLit ? "#94a3b8" : "#cbd5e1");
+      poly3([[-22.5, -1.8, 2.4], [0, -1.2, 2.8], [0, -6.4, 2.8], [-20.5, -6.6, 2.4]]);
+      ctx.fill();
+      ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : (rightLit ? "#cbd5e1" : "#94a3b8");
+      poly3([[0, -1.2, 2.8], [22.5, -1.8, 2.4], [20.5, -6.6, 2.4], [0, -6.4, 2.8]]);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(248, 250, 252, 0.65)"; ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(px(-22.5, 2.4), py(-1.8, 2.4)); ctx.lineTo(px(0, 2.8), py(-1.2, 2.8)); ctx.lineTo(px(22.5, 2.4), py(-1.8, 2.4));
+      ctx.stroke();
+      // 3D UMPK Dorsal Electronics Spine & V-Tail Fins
+      ctx.fillStyle = "#64748b";
+      poly3([[-1.8, 5, 3.2], [1.8, 5, 3.2], [1.4, -12, 3.0], [-1.4, -12, 3.0]]);
+      ctx.fill();
+      ctx.fillStyle = "#94a3b8";
+      poly3([[0, -10.5, 2.8], [-6.8, -15.5, 5.4], [-5.2, -17, 5.2], [0, -13.5, 2.8]]);
+      ctx.fill();
+      poly3([[0, -10.5, 2.8], [6.8, -15.5, 5.4], [5.2, -17, 5.2], [0, -13.5, 2.8]]);
+      ctx.fill();
+      // Wingtip aerodynamic vortices
+      ctx.strokeStyle = "rgba(226, 232, 240, 0.36)"; ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(px(-21.2, 2.4), py(-6.6, 2.4)); ctx.lineTo(px(-21.2, 2.4), py(-15.5, 2.4));
+      ctx.moveTo(px(21.2, 2.4), py(-6.6, 2.4)); ctx.lineTo(px(21.2, 2.4), py(-15.5, 2.4));
       ctx.stroke();
       if (e.hp === 1) {
         ctx.fillStyle = "rgba(251, 146, 60, 0.92)";
-        ctx.beginPath(); ctx.arc(2.5, -1, 2.6 + Math.random() * 1.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(px(2.5, 2.2), py(-1, 2.2), 2.8 + Math.random() * 1.5, 0, Math.PI * 2); ctx.fill();
       }
     } else if (e.kind === "missile") {
-      // Realistic Kalibr / Kh-101 Cruise Missile: brushed aluminum cylindrical body, folded-out straight wings, cruciform tail & roaring turbojet
-      const fl = 13 + Math.random() * 8;
-      const jg = ctx.createRadialGradient(0, -17, 1, 0, -19, fl);
+      // True 3D Kalibr / Kh-101 Cruise Missile: 3D brushed-aluminum cylinder, beveled airfoil wings, 3D dorsal vertical fin & recessed turbojet!
+      const fl = 14 + Math.random() * 8;
+      const jg = ctx.createRadialGradient(0, -17.5, 1, 0, -19.5, fl);
       jg.addColorStop(0, "#ffffff");
       jg.addColorStop(0.35, "#fef08a");
-      jg.addColorStop(0.7, "rgba(249, 115, 22, 0.7)");
+      jg.addColorStop(0.7, "rgba(249, 115, 22, 0.72)");
       jg.addColorStop(1, "rgba(239, 68, 68, 0)");
-      ctx.fillStyle = jg; ctx.beginPath(); ctx.arc(0, -18, fl, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = jg; ctx.beginPath(); ctx.arc(0, -18.5, fl, 0, Math.PI * 2); ctx.fill();
 
-      // Mid-body straight swept cruise wings
-      ctx.fillStyle = "#64748b";
-      ctx.beginPath();
-      ctx.moveTo(0, 4); ctx.lineTo(15, -3); ctx.lineTo(14, -6.5); ctx.lineTo(0, -1);
-      ctx.lineTo(-14, -6.5); ctx.lineTo(-15, -3); ctx.closePath();
+      // 3D Mid-body wing underside thickness (Z = -1.2) + sunlit top facets (Z = 0)
+      ctx.fillStyle = "#334155";
+      poly3([[0, 3.6, -1.2], [15.5, -3.2, -1.2], [14.5, -6.6, -1.2], [0, -1.2, -1.2], [-14.5, -6.6, -1.2], [-15.5, -3.2, -1.2]]);
       ctx.fill();
-      ctx.strokeStyle = "rgba(241, 245, 249, 0.45)"; ctx.lineWidth = 0.7; ctx.stroke();
+      ctx.fillStyle = rightLit ? "#64748b" : "#94a3b8";
+      poly3([[0, 4.2, 0.2], [-15.5, -2.8, 0.2], [-14.5, -6.4, 0.2], [0, -0.8, 0.2]]);
+      ctx.fill();
+      ctx.fillStyle = rightLit ? "#94a3b8" : "#64748b";
+      poly3([[0, 4.2, 0.2], [15.5, -2.8, 0.2], [14.5, -6.4, 0.2], [0, -0.8, 0.2]]);
+      ctx.fill();
 
-      // Rear cruciform tail fins
+      // 3D Horizontal rear stabilizers
       ctx.fillStyle = "#475569";
-      ctx.beginPath();
-      ctx.moveTo(0, -10); ctx.lineTo(7.5, -15); ctx.lineTo(7.5, -17); ctx.lineTo(-7.5, -17); ctx.lineTo(-7.5, -15); ctx.closePath();
+      poly3([[0, -10.5, 0], [8.2, -15.2, 0], [8.2, -17.4, 0], [-8.2, -17.4, 0], [-8.2, -15.2, 0]]);
       ctx.fill();
 
-      // Cylindrical metallic fuselage with 3D shading + dark radar nosecone
-      const fg = ctx.createLinearGradient(-4, 0, 4, 0);
-      fg.addColorStop(0, "#475569"); fg.addColorStop(0.35, "#e2e8f0"); fg.addColorStop(0.75, "#94a3b8"); fg.addColorStop(1, "#334155");
+      // 3D Cylindrical brushed-aluminum fuselage with rolling specular highlight
+      const specM = Math.max(0.2, Math.min(0.8, 0.38 + sinR * 0.26));
+      const fg = ctx.createLinearGradient(-4.2, 0, 4.2, 0);
+      fg.addColorStop(0, "#334155");
+      fg.addColorStop(specM, "#f8fafc");
+      fg.addColorStop(Math.min(0.92, specM + 0.25), "#94a3b8");
+      fg.addColorStop(1, "#1e293b");
       ctx.fillStyle = fg;
       ctx.beginPath();
-      ctx.moveTo(0, 19); ctx.quadraticCurveTo(3.6, 13, 3.6, 8); ctx.lineTo(3.6, -15);
-      ctx.lineTo(-3.6, -15); ctx.lineTo(-3.6, 8); ctx.quadraticCurveTo(-3.6, 13, 0, 19); ctx.closePath();
+      ctx.moveTo(0, 19.5); ctx.quadraticCurveTo(3.9, 13.2, 3.9, 8); ctx.lineTo(3.8, -15.5);
+      ctx.lineTo(-3.8, -15.5); ctx.lineTo(-3.9, 8); ctx.quadraticCurveTo(-3.9, 13.2, 0, 19.5); ctx.closePath();
       ctx.fill();
-      // Dark tactical radome tip + subtle red warhead stripe
-      ctx.fillStyle = "#1e293b";
-      ctx.beginPath(); ctx.moveTo(0, 19); ctx.quadraticCurveTo(2.7, 14, 2.8, 11.5); ctx.lineTo(-2.8, 11.5); ctx.quadraticCurveTo(-2.7, 14, 0, 19); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "#dc2626";
-      ctx.fillRect(-3.5, 6.5, 7.0, 2.0);
+      // 3D Exhaust nozzle rim
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath(); ctx.ellipse(0, -15.5, 3.4, 1.2, 0, 0, Math.PI * 2); ctx.fill();
+      // 3D Hemispherical dark radome nosecone + curved specular glint + wrapped red warhead ring
+      ctx.fillStyle = "#111827";
+      ctx.beginPath(); ctx.moveTo(0, 19.5); ctx.quadraticCurveTo(3.0, 14.2, 3.1, 11.4); ctx.quadraticCurveTo(0, 12.6, -3.1, 11.4); ctx.quadraticCurveTo(-3.0, 14.2, 0, 19.5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(226, 232, 240, 0.55)";
+      ctx.beginPath(); ctx.ellipse((specM - 0.5) * 3.5, 14.5, 0.9, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 2.0;
+      ctx.beginPath(); ctx.moveTo(-3.7, 6.8); ctx.quadraticCurveTo(0, 8.2, 3.7, 6.8); ctx.stroke();
+      // True 3D Tall Dorsal Vertical Tail Fin rising out of cylinder (Z = +3.2 -> +8.2)!
+      ctx.fillStyle = "#cbd5e1";
+      poly3([[0, -10, 2.8], [0, -15.2, 8.2], [0, -17.6, 7.8], [0, -15.5, 2.8]]);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(248, 250, 252, 0.55)"; ctx.lineWidth = 0.7; ctx.stroke();
     } else if (e.kind === "heavy") {
-      // Realistic Heavy Armored Assault UAV: gunmetal-olive riveted armor hull, wide wings, twin engines
-      const hg = ctx.createLinearGradient(-20, 0, 20, 0);
-      hg.addColorStop(0, "#373d33"); hg.addColorStop(0.45, e.hitFlash > 0 ? "#ffffff" : "#6c7663"); hg.addColorStop(1, "#2a3027");
-      ctx.fillStyle = hg;
-      // Wide armored delta-swept airframe + wingtip stabilizers
-      ctx.beginPath();
-      ctx.moveTo(0, 19); ctx.lineTo(6, 7); ctx.lineTo(21, -7); ctx.lineTo(20, -13); ctx.lineTo(15, -11);
-      ctx.lineTo(7, -9); ctx.lineTo(5, -13); ctx.lineTo(-5, -13); ctx.lineTo(-7, -9);
-      ctx.lineTo(-15, -11); ctx.lineTo(-20, -13); ctx.lineTo(-21, -7); ctx.lineTo(-6, 7); ctx.closePath();
+      // True 3D Heavy Armored Assault UAV: beveled lower armor hull, faceted olive wings, raised 3D turtleback carapace, twin engine nacelles & 3D tail fins!
+      // 1) Dark shadowed 3D lower armor thickness plate (Z = -2.2)
+      ctx.fillStyle = "#161b15";
+      poly3([[0, 19, -2.2], [6.2, 7, -2.2], [21.5, -7.2, -2.2], [20, -13.2, -2.2], [15, -11, -2.2], [7, -9, -2.2], [5, -13, -2.2], [-5, -13, -2.2], [-7, -9, -2.2], [-15, -11, -2.2], [-20, -13.2, -2.2], [-21.5, -7.2, -2.2], [-6.2, 7, -2.2]]);
       ctx.fill();
-      // Metallic leading-edge moonlight specular + central armored spine
+      // 2) Faceted 3D Left & Right armored delta wings (Z = 0)
+      ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : (rightLit ? "#3f473a" : "#64705c");
+      poly3([[0, 19.2, 0], [-6.2, 7, 0], [-21.5, -7, 0], [-20, -13, 0], [-15, -11, 0], [-7, -9, 0], [-5, -13, 0], [0, -13, 0]]);
+      ctx.fill();
+      ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : (rightLit ? "#64705c" : "#3f473a");
+      poly3([[0, 19.2, 0], [6.2, 7, 0], [21.5, -7, 0], [20, -13, 0], [15, -11, 0], [7, -9, 0], [5, -13, 0], [0, -13, 0]]);
+      ctx.fill();
       ctx.strokeStyle = e.hp > 1 ? "rgba(251, 191, 36, 0.72)" : "rgba(226, 232, 240, 0.45)";
-      ctx.lineWidth = e.hp > 1 ? 1.5 : 1.0; ctx.stroke();
-      ctx.fillStyle = "#1e241d";
-      ctx.beginPath(); ctx.ellipse(0, 2, 4.2, 11, 0, 0, Math.PI * 2); ctx.fill();
-      // Dual wing-pod spinning propellers
-      const pSpan = 3.2 + 2.2 * Math.abs(Math.sin(state.time * 42 + e.phase));
-      ctx.strokeStyle = "rgba(203, 213, 225, 0.65)"; ctx.lineWidth = 1.4;
+      ctx.lineWidth = e.hp > 1 ? 1.4 : 0.95;
       ctx.beginPath();
-      ctx.moveTo(-10 - pSpan, -11); ctx.lineTo(-10 + pSpan, -11);
-      ctx.moveTo(10 - pSpan, -11); ctx.lineTo(10 + pSpan, -11);
+      ctx.moveTo(px(-21.5, 0), py(-7, 0)); ctx.lineTo(px(-6.2, 0), py(7, 0)); ctx.lineTo(px(0, 0), py(19.2, 0));
+      ctx.lineTo(px(6.2, 0), py(7, 0)); ctx.lineTo(px(21.5, 0), py(-7, 0));
       ctx.stroke();
-      // Subtle armor pip / scorched breach indicator
+
+      // 3) Raised 3D Dorsal Armored Turtleback Carapace (Z = +4.4)
+      ctx.fillStyle = rightLit ? "#2a3126" : "#4b5544";
+      poly3([[0, 16, 1.8], [-4.6, 5, 1.2], [-4.2, -11, 1.0], [0, -11, 4.4], [0, 8, 4.6]]);
+      ctx.fill();
+      ctx.fillStyle = rightLit ? "#4b5544" : "#2a3126";
+      poly3([[0, 16, 1.8], [4.6, 5, 1.2], [4.2, -11, 1.0], [0, -11, 4.4], [0, 8, 4.6]]);
+      ctx.fill();
+
+      // 4) True 3D Vertical Wingtip Stabilizer Fins rising out of wingtips (Z = 0 -> +5.2)
+      for (const s of [-1, 1]) {
+        ctx.fillStyle = (s > 0) === rightLit ? "#56614e" : "#262c22";
+        poly3([[s * 20.8, -7.2, 0], [s * 20, -13, 0], [s * 19.6, -13.5, 5.2], [s * 20.4, -8.5, 4.5]]);
+        ctx.fill();
+      }
+      // 5) Raised 3D Twin Engine Nacelle Pods + 3D Elliptical Spinning Propellers
+      const propA = 0.45 + 0.35 * Math.abs(Math.sin(state.time * 44 + e.phase));
+      for (const sx of [-10, 10]) {
+        const nx = px(sx, 2.2), ny = py(-7.5, 2.2);
+        ctx.fillStyle = "#1d231b";
+        ctx.beginPath(); ctx.ellipse(nx, ny, 2.4, 5.2, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = `rgba(226, 232, 240, ${propA})`; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.ellipse(px(sx, 2.0), py(-12.2, 2.0), 4.6 * Math.abs(cosR) + 1.2, 1.5, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      // Armor chevron or wounded glowing breach
       if (e.hp > 1) {
-        ctx.fillStyle = "#fbbf24";
-        ctx.fillRect(-3.5, 4, 7, 2.2);
+        ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(px(-3.4, 2.2), py(4, 2.2)); ctx.lineTo(px(0, 4.5), py(6, 4.5)); ctx.lineTo(px(3.4, 2.2), py(4, 2.2));
+        ctx.stroke();
       } else {
-        // Wounded flame flicker on breached armor
-        ctx.fillStyle = "rgba(251, 146, 60, 0.9)";
-        ctx.beginPath(); ctx.arc(3, -3, 2.5 + Math.random() * 1.8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(251, 146, 60, 0.94)";
+        ctx.beginPath(); ctx.arc(px(2.6, 3.2), py(-2, 3.2), 2.8 + Math.random() * 1.8, 0, Math.PI * 2); ctx.fill();
       }
     } else if (e.kind === "jet") {
-      // Realistic Shahed-238 Stealth Jet Drone: matte black-graphite composite delta wing, dorsal intake & blue-orange Mach afterburner!
-      const flameL = 13 + Math.random() * 9;
-      const fg = ctx.createLinearGradient(0, -8, 0, -8 - flameL);
+      // True 3D Shahed-238 Stealth Jet Drone: faceted stealth delta body, raised 3D dorsal turbojet scoop, 3D wingtip fins & Mach-diamond plume!
+      const flameL = 15 + Math.random() * 9;
+      const nx0 = px(0, 1.2), ny0 = py(-8.8, 1.2);
+      const fg = ctx.createLinearGradient(nx0, ny0, nx0, ny0 - flameL);
       fg.addColorStop(0, "rgba(224, 242, 254, 0.98)");
-      fg.addColorStop(0.35, "rgba(251, 191, 36, 0.92)");
-      fg.addColorStop(0.75, "rgba(234, 88, 12, 0.65)");
+      fg.addColorStop(0.32, "rgba(251, 191, 36, 0.92)");
+      fg.addColorStop(0.72, "rgba(234, 88, 12, 0.65)");
       fg.addColorStop(1, "rgba(234, 88, 12, 0)");
       ctx.fillStyle = fg;
-      ctx.beginPath(); ctx.moveTo(-3.4, -8); ctx.lineTo(0, -8 - flameL); ctx.lineTo(3.4, -8); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(nx0 - 3.6, ny0); ctx.lineTo(nx0, ny0 - flameL); ctx.lineTo(nx0 + 3.6, ny0); ctx.closePath(); ctx.fill();
+      // Luminous Mach shock diamonds inside plume
+      ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+      ctx.beginPath(); ctx.arc(nx0, ny0 - 4.2, 1.5, 0, Math.PI * 2); ctx.arc(nx0, ny0 - 8.4, 1.0, 0, Math.PI * 2); ctx.fill();
 
-      const jg = ctx.createLinearGradient(-15, 0, 15, 0);
-      jg.addColorStop(0, "#181e28"); jg.addColorStop(0.45, "#3a4556"); jg.addColorStop(1, "#141922");
-      ctx.fillStyle = jg;
-      ctx.beginPath();
-      ctx.moveTo(0, 17); ctx.lineTo(16, -8); ctx.lineTo(15, -13); ctx.lineTo(11, -10);
-      ctx.lineTo(3.5, -8); ctx.lineTo(-3.5, -8); ctx.lineTo(-11, -10); ctx.lineTo(-15, -13); ctx.lineTo(-16, -8); ctx.closePath();
+      // 3D Underbelly shadow plate (Z = -1.8)
+      ctx.fillStyle = "#0b0f17";
+      poly3([[0, 17.5, -1.8], [16.5, -8, -1.8], [15, -13, -1.8], [11, -10, -1.8], [3.5, -8, -1.8], [-3.5, -8, -1.8], [-11, -10, -1.8], [-15, -13, -1.8], [-16.5, -8, -1.8]]);
       ctx.fill();
-      // Crisp cool moonlight rim + dorsal jet intake scoop
-      ctx.strokeStyle = "rgba(253, 186, 116, 0.62)"; ctx.lineWidth = 1.05; ctx.stroke();
-      ctx.fillStyle = "#0f172a";
-      ctx.beginPath(); ctx.ellipse(0, 2, 2.4, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+      // 3D Faceted Stealth Left & Right Delta Halves (sharp lighting contrast along dorsal ridge!)
+      ctx.fillStyle = rightLit ? "#161d29" : "#3b475c";
+      poly3([[0, 17.5, 0.5], [-16.5, -8, 0], [-15, -13, 0], [-11, -10, 0], [-3.5, -8, 0], [0, -8.5, 3.6]]);
+      ctx.fill();
+      ctx.fillStyle = rightLit ? "#3b475c" : "#161d29";
+      poly3([[0, 17.5, 0.5], [16.5, -8, 0], [15, -13, 0], [11, -10, 0], [3.5, -8, 0], [0, -8.5, 3.6]]);
+      ctx.fill();
+      // Crisp warm leading-edge bevel
+      ctx.strokeStyle = "rgba(253, 186, 116, 0.65)"; ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(px(-16.5, 0), py(-8, 0)); ctx.lineTo(px(0, 0.5), py(17.5, 0.5)); ctx.lineTo(px(16.5, 0), py(-8, 0));
+      ctx.stroke();
+      // 3D Vertical Wingtip Stabilizers rising out of wingtips (Z = 0 -> +5.2)
+      for (const s of [-1, 1]) {
+        ctx.fillStyle = (s > 0) === rightLit ? "#475569" : "#141a24";
+        poly3([[s * 16, -8.2, 0], [s * 15, -13, 0], [s * 14.4, -13.4, 5.2], [s * 15.4, -9.2, 4.4]]);
+        ctx.fill();
+      }
+      // Raised 3D Dorsal Turbojet Air Intake Scoop (Z = +4.6) with dark mouth
+      ctx.fillStyle = "#1e293b";
+      poly3([[-2.4, 3.5, 3.2], [2.4, 3.5, 3.2], [2.8, -8.5, 3.8], [-2.8, -8.5, 3.8]]);
+      ctx.fill();
+      ctx.fillStyle = "#060911";
+      ctx.beginPath(); ctx.ellipse(px(0, 3.6), py(3.6, 3.6), 2.1, 1.1, 0, 0, Math.PI * 2); ctx.fill();
+      // 3D Circular jet exhaust nozzle ring
+      ctx.strokeStyle = "rgba(253, 186, 116, 0.72)"; ctx.lineWidth = 1.0;
+      ctx.beginPath(); ctx.ellipse(nx0, ny0, 2.8, 1.1, 0, 0, Math.PI * 2); ctx.stroke();
     } else {
-      // Realistic Shahed-136 (Geran-2): matte charcoal-grey cropped delta flying wing, vertical wingtip endplates, fuselage spine, pitot nose & spinning 2-blade pusher prop!
-      const sg = ctx.createLinearGradient(-16, 0, 16, 0);
-      sg.addColorStop(0, "#353c46");
-      sg.addColorStop(0.42, "#626c7a"); // subtle moonlight sheen on composite wing
-      sg.addColorStop(0.68, "#47505d");
-      sg.addColorStop(1, "#293038");
-      ctx.fillStyle = sg;
-      ctx.beginPath();
-      ctx.moveTo(0, 16.5);          // pointed nosecone
-      ctx.lineTo(2.8, 10);
-      ctx.lineTo(17.5, -8.5);       // swept leading edge right
-      ctx.lineTo(16.8, -13.5);      // cropped vertical wingtip rudder right
-      ctx.lineTo(14.0, -10.5);
-      ctx.lineTo(3.5, -7.8);        // trailing edge right
-      ctx.lineTo(2.4, -10.2);       // rear MD550 engine cowling
-      ctx.lineTo(-2.4, -10.2);
-      ctx.lineTo(-3.5, -7.8);       // trailing edge left
-      ctx.lineTo(-14.0, -10.5);
-      ctx.lineTo(-16.8, -13.5);     // cropped vertical wingtip rudder left
-      ctx.lineTo(-17.5, -8.5);      // swept leading edge left
-      ctx.lineTo(-2.8, 10);
-      ctx.closePath();
+      // True 3D Shahed-136 (Geran-2): beveled wing thickness, dynamically lit 3D delta facets, sculpted dorsal fuselage spine, true 3D vertical wingtip rudders & 3D spinning prop disc!
+      // 1) Dark 3D wing underside thickness bevel (Z = -1.9)
+      ctx.fillStyle = "#181d25";
+      poly3([[0, 16.5, -1.9], [2.8, 10, -1.9], [17.8, -8.5, -1.9], [16.8, -13.5, -1.9], [14, -10.5, -1.9], [3.5, -7.8, -1.9], [2.4, -10.4, -1.9], [-2.4, -10.4, -1.9], [-3.5, -7.8, -1.9], [-14, -10.5, -1.9], [-16.8, -13.5, -1.9], [-17.8, -8.5, -1.9], [-2.8, 10, -1.9]]);
       ctx.fill();
-      // Moonlight leading-edge highlight & panel seams
-      ctx.strokeStyle = "rgba(226, 232, 240, 0.5)"; ctx.lineWidth = 0.9; ctx.stroke();
-      ctx.fillStyle = "#262c34";
-      ctx.beginPath(); ctx.ellipse(0, 2.5, 2.5, 10.5, 0, 0, Math.PI * 2); ctx.fill();
-      // Panel seam ribs across wings
+
+      // 2) Dynamically Lit 3D Left & Right Cropped Delta Wings (Z = 0)
+      ctx.fillStyle = rightLit ? "#38404d" : "#677384";
+      poly3([[0, 16.5, 0], [-2.8, 10, 0], [-17.8, -8.5, 0], [-16.8, -13.5, 0], [-14, -10.5, 0], [-3.5, -7.8, 0], [0, -9.8, 0]]);
+      ctx.fill();
+      ctx.fillStyle = rightLit ? "#677384" : "#38404d";
+      poly3([[0, 16.5, 0], [2.8, 10, 0], [17.8, -8.5, 0], [16.8, -13.5, 0], [14, -10.5, 0], [3.5, -7.8, 0], [0, -9.8, 0]]);
+      ctx.fill();
+
+      // 3D Leading-edge moonlight highlight & wing panel seams
+      ctx.strokeStyle = "rgba(226, 232, 240, 0.56)"; ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.moveTo(px(-17.8, 0), py(-8.5, 0)); ctx.lineTo(px(-2.8, 0), py(10, 0)); ctx.lineTo(px(0, 0), py(16.5, 0));
+      ctx.lineTo(px(2.8, 0), py(10, 0)); ctx.lineTo(px(17.8, 0), py(-8.5, 0));
+      ctx.stroke();
       ctx.strokeStyle = "rgba(15, 23, 42, 0.45)"; ctx.lineWidth = 0.7;
       ctx.beginPath();
-      ctx.moveTo(-7, 2); ctx.lineTo(-7, -8.8);
-      ctx.moveTo(7, 2); ctx.lineTo(7, -8.8);
+      ctx.moveTo(px(-7.2, 0), py(2.2, 0)); ctx.lineTo(px(-7.2, 0), py(-8.8, 0));
+      ctx.moveTo(px(7.2, 0), py(2.2, 0)); ctx.lineTo(px(7.2, 0), py(-8.8, 0));
       ctx.stroke();
-      // Pitot nose needle
-      ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 0.9;
-      ctx.beginPath(); ctx.moveTo(0, 16.5); ctx.lineTo(0, 20); ctx.stroke();
-      // Hot glowing pusher exhaust spark + realistic blurred spinning 2-blade wooden propeller
-      ctx.fillStyle = "rgba(251, 146, 60, 0.78)";
-      ctx.beginPath(); ctx.arc(0, -10.2, 1.8, 0, Math.PI * 2); ctx.fill();
-      const propW = 3.6 + 3.4 * Math.abs(Math.sin(state.time * 55 + e.phase));
-      ctx.strokeStyle = "rgba(226, 232, 240, 0.75)"; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(-propW, -11.8); ctx.lineTo(propW, -11.8); ctx.stroke();
+
+      // 3) Sculpted 3D Raised Central Fuselage Spine (Z = 0 -> +3.8)
+      ctx.fillStyle = rightLit ? "#262d37" : "#4b5563";
+      poly3([[0, 16.5, 0.6], [-2.8, 9.5, 0.4], [-2.8, -10.4, 0.4], [0, -10.4, 3.8], [0, 8.5, 3.6]]);
+      ctx.fill();
+      ctx.fillStyle = rightLit ? "#4b5563" : "#262d37";
+      poly3([[0, 16.5, 0.6], [2.8, 9.5, 0.4], [2.8, -10.4, 0.4], [0, -10.4, 3.8], [0, 8.5, 3.6]]);
+      ctx.fill();
+      // Crisp specular dorsal spine crest
+      ctx.strokeStyle = "rgba(226, 232, 240, 0.36)"; ctx.lineWidth = 0.75;
+      ctx.beginPath(); ctx.moveTo(px(0, 0.6), py(16.5, 0.6)); ctx.lineTo(px(0, 3.6), py(8.5, 3.6)); ctx.lineTo(px(0, 3.8), py(-10.4, 3.8)); ctx.stroke();
+
+      // 4) True 3D Vertical Cropped Wingtip Endplate Rudders (rising out of BOTH wingtips from Z = -1.6 to Z = +5.4!)
+      for (const s of [-1, 1]) {
+        ctx.fillStyle = (s > 0) === rightLit ? "#7c8899" : "#252c36";
+        poly3([[s * 17.5, -8.5, -1.4], [s * 16.8, -13.5, -1.4], [s * 16.4, -13.8, 5.4], [s * 17.2, -9.2, 4.4]]);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.35)"; ctx.lineWidth = 0.65; ctx.stroke();
+      }
+
+      // 5) 3D Pitot Nose Probe, Hot MD550 Exhaust Port & 3D Spinning Propeller Disc Ellipse
+      ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.moveTo(px(0, 0.6), py(16.5, 0.6)); ctx.lineTo(px(0, 0.6), py(20.4, 0.6)); ctx.stroke();
+      const exX = px(0, 1.4), exY = py(-10.6, 1.4);
+      ctx.fillStyle = "rgba(251, 146, 60, 0.85)";
+      ctx.beginPath(); ctx.arc(exX, exY, 2.0, 0, Math.PI * 2); ctx.fill();
+      const propR = 4.6 + 2.4 * Math.abs(Math.sin(state.time * 58 + e.phase));
+      ctx.strokeStyle = "rgba(226, 232, 240, 0.72)"; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.ellipse(px(0, 1.6), py(-12.2, 1.6), propR * Math.abs(cosR) + 1.4, 1.7, 0, 0, Math.PI * 2); ctx.stroke();
     }
     ctx.restore();
   }
@@ -5218,7 +5363,102 @@
       ctx.beginPath(); ctx.arc(s.x, s.y, glowR, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Realistic Patriot PAC-3 guided interceptor missiles
+    // Helper: True 3D Cylindrical Friendly Interceptor Missile (Patriot PAC-3, IRIS-T SLM, NASAMS AMRAAM, ПЗРК Stinger)
+    const draw3DInterceptor = (mx, my, mvx, mvy, kind, age) => {
+      const mAng = Math.atan2(mvy, mvx);
+      const mDepth = Math.max(0.68, Math.min(1.18, 0.68 + (my / Math.max(1, groundY)) * 0.5));
+      const isPat = kind === "patriot", isIr = kind === "irist", isSt = kind === "stinger";
+      const len = isPat ? 13 : (isSt ? 8.5 : 11.2);
+      const tailX = isPat ? -10 : (isSt ? -7.2 : -9.0);
+      const r = isPat ? 2.15 : (isSt ? 1.45 : 1.85);
+      const finSpin = Math.sin(age * 11 + mx * 0.05);
+
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(mAng);
+      ctx.scale(mDepth, mDepth);
+
+      // 1) 3D Volumetric Solid-Rocket Exhaust Cone + Mach Shock Diamonds
+      const plLen = (isPat ? 17 : (isSt ? 10 : 14)) + Math.random() * 6;
+      const haloR = (isPat ? 13 : (isSt ? 8 : 11)) + Math.random() * 4;
+      const halo = ctx.createRadialGradient(tailX - 2, 0, 0.8, tailX - 3, 0, haloR);
+      halo.addColorStop(0, "rgba(255, 255, 255, 0.96)");
+      halo.addColorStop(0.4, isIr ? "rgba(125, 211, 252, 0.86)" : "rgba(253, 224, 71, 0.86)");
+      halo.addColorStop(0.75, "rgba(249, 115, 22, 0.45)");
+      halo.addColorStop(1, "rgba(234, 88, 12, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(tailX - 2, 0, haloR, 0, Math.PI * 2); ctx.fill();
+
+      const coneG = ctx.createLinearGradient(tailX, 0, tailX - plLen, 0);
+      coneG.addColorStop(0, "#ffffff");
+      coneG.addColorStop(0.35, isIr ? "rgba(186, 230, 253, 0.92)" : "rgba(254, 240, 138, 0.92)");
+      coneG.addColorStop(1, "rgba(234, 88, 12, 0)");
+      ctx.fillStyle = coneG;
+      ctx.beginPath();
+      ctx.moveTo(tailX, -r * 0.9); ctx.lineTo(tailX - plLen, 0); ctx.lineTo(tailX, r * 0.9); ctx.closePath();
+      ctx.fill();
+
+      // 2) 3D Cruciform Rear & Mid-Body Fins (shaded upper vs dark lower!)
+      const finH = isPat ? 5.2 : (isSt ? 3.8 : 4.6);
+      ctx.fillStyle = "#334155";
+      ctx.beginPath(); ctx.moveTo(tailX + 3.2, r * 0.8); ctx.lineTo(tailX - 1.5, finH); ctx.lineTo(tailX - 2.6, finH); ctx.lineTo(tailX - 0.6, r * 0.8); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#94a3b8";
+      ctx.beginPath(); ctx.moveTo(tailX + 3.2, -r * 0.8); ctx.lineTo(tailX - 1.5, -finH); ctx.lineTo(tailX - 2.6, -finH); ctx.lineTo(tailX - 0.6, -r * 0.8); ctx.closePath(); ctx.fill();
+      if (!isSt) {
+        // Mid-body aerodynamic cruciform control fins (IRIS-T / NASAMS / Patriot)
+        ctx.fillStyle = "#64748b";
+        ctx.beginPath();
+        ctx.moveTo(1.5, -r); ctx.lineTo(-2.5, -finH * 0.72); ctx.lineTo(-3.6, -r);
+        ctx.moveTo(1.5, r); ctx.lineTo(-2.5, finH * 0.72); ctx.lineTo(-3.6, r);
+        ctx.fill();
+      }
+
+      // 3) 3D Cylindrical Metallic Missile Airframe (smooth cylindrical shading!)
+      const cylG = ctx.createLinearGradient(0, -r, 0, r);
+      if (isSt) {
+        cylG.addColorStop(0, "#4d5948"); cylG.addColorStop(0.35, "#a3b09c"); cylG.addColorStop(0.75, "#5a6654"); cylG.addColorStop(1, "#252c23");
+      } else {
+        cylG.addColorStop(0, "#64748b"); cylG.addColorStop(0.32, "#ffffff"); cylG.addColorStop(0.72, "#cbd5e1"); cylG.addColorStop(1, "#334155");
+      }
+      ctx.fillStyle = cylG;
+      ctx.beginPath();
+      ctx.moveTo(len, 0);
+      ctx.quadraticCurveTo(len - 3.5, -r, len - 5.2, -r);
+      ctx.lineTo(tailX, -r);
+      ctx.lineTo(tailX, r);
+      ctx.lineTo(len - 5.2, r);
+      ctx.quadraticCurveTo(len - 3.5, r, len, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3D Axial-Rolling Dorsal Fin Ridge (creates unmistakable 3D missile spin!)
+      ctx.strokeStyle = "rgba(248, 250, 252, 0.75)";
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(tailX + 2.8, finSpin * r * 0.65);
+      ctx.lineTo(tailX - 1.8, finSpin * finH * 0.52);
+      ctx.stroke();
+
+      // 4) 3D Seeker Nosecone & Tactical Warhead Collar Band
+      ctx.fillStyle = isIr ? "#38bdf8" : (isPat ? "#1e293b" : (isSt ? "#1c1917" : "#334155"));
+      ctx.beginPath();
+      ctx.moveTo(len, 0);
+      ctx.quadraticCurveTo(len - 2.2, -r * 0.78, len - 3.6, -r * 0.88);
+      ctx.quadraticCurveTo(len - 2.8, 0, len - 3.6, r * 0.88);
+      ctx.quadraticCurveTo(len - 2.2, r * 0.78, len, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = isPat ? "#f59e0b" : (isIr ? "#38bdf8" : "#eab308");
+      ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.moveTo(len - 5.2, -r * 0.92); ctx.quadraticCurveTo(len - 4.4, 0, len - 5.2, r * 0.92); ctx.stroke();
+
+      // 5) 3D Glowing Circular Nozzle Rim
+      ctx.fillStyle = "#fffbeb";
+      ctx.beginPath(); ctx.ellipse(tailX, 0, 0.9, r * 0.75, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    };
+
+    // 3D Patriot PAC-3 guided interceptor missiles
     for (const p of state.patriots) {
       if (p.trail.length > 1) {
         for (let i = 1; i < p.trail.length; i++) {
@@ -5228,29 +5468,10 @@
           ctx.beginPath(); ctx.moveTo(p.trail[i - 1].x, p.trail[i - 1].y); ctx.lineTo(p.trail[i].x, p.trail[i].y); ctx.stroke();
         }
       }
-      const pAng = Math.atan2(p.vy, p.vx);
-      const pDepth = Math.max(0.65, Math.min(1.15, 0.65 + (p.y / Math.max(1, groundY)) * 0.5));
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(pAng);
-      ctx.scale(pDepth, pDepth);
-      const fl = 11 + Math.random() * 7;
-      const pg = ctx.createRadialGradient(-8, 0, 1, -10, 0, fl);
-      pg.addColorStop(0, "#ffffff");
-      pg.addColorStop(0.4, "rgba(253, 224, 71, 0.9)");
-      pg.addColorStop(0.75, "rgba(249, 115, 22, 0.55)");
-      pg.addColorStop(1, "rgba(234, 88, 12, 0)");
-      ctx.fillStyle = pg;
-      ctx.beginPath(); ctx.arc(-9, 0, fl, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#e2e8f0";
-      ctx.beginPath();
-      ctx.moveTo(10, 0); ctx.lineTo(5, 1.8); ctx.lineTo(-8, 1.8); ctx.lineTo(-10, 4.5);
-      ctx.lineTo(-10, -4.5); ctx.lineTo(-8, -1.8); ctx.lineTo(5, -1.8); ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+      draw3DInterceptor(p.x, p.y, p.vx, p.vy, "patriot", 3.5 - p.life);
     }
 
-    // Autonomous Air-Defense Missiles (ПЗРК Stinger, IRIS-T SLM, NASAMS AIM-120 AMRAAM)
+    // 3D Autonomous Air-Defense Missiles (ПЗРК Stinger, IRIS-T SLM, NASAMS AIM-120 AMRAAM)
     for (const m of state.adMissiles) {
       if (m.trail.length > 1) {
         for (let i = 1; i < m.trail.length; i++) {
@@ -5262,26 +5483,7 @@
           ctx.beginPath(); ctx.moveTo(m.trail[i - 1].x, m.trail[i - 1].y); ctx.lineTo(m.trail[i].x, m.trail[i].y); ctx.stroke();
         }
       }
-      const mAng = Math.atan2(m.vy, m.vx);
-      const mDepth = Math.max(0.65, Math.min(1.12, 0.65 + (m.y / Math.max(1, groundY)) * 0.48));
-      ctx.save();
-      ctx.translate(m.x, m.y);
-      ctx.rotate(mAng);
-      ctx.scale(mDepth, mDepth);
-      const fl = (m.kind === "stinger" ? 7 : 10) + Math.random() * 5;
-      const mg = ctx.createRadialGradient(-6, 0, 0.6, -8, 0, fl);
-      mg.addColorStop(0, "#ffffff");
-      mg.addColorStop(0.42, m.kind === "irist" ? "rgba(125, 211, 252, 0.92)" : "rgba(253, 224, 71, 0.92)");
-      mg.addColorStop(1, "rgba(234, 88, 12, 0)");
-      ctx.fillStyle = mg;
-      ctx.beginPath(); ctx.arc(-7, 0, fl, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = m.kind === "stinger" ? "#d6d3d1" : "#f8fafc";
-      const len = m.kind === "stinger" ? 7 : 9.5;
-      ctx.beginPath();
-      ctx.moveTo(len, 0); ctx.lineTo(3.5, 1.4); ctx.lineTo(-6, 1.4); ctx.lineTo(-8, 3.6);
-      ctx.lineTo(-8, -3.6); ctx.lineTo(-6, -1.4); ctx.lineTo(3.5, -1.4); ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+      draw3DInterceptor(m.x, m.y, m.vx, m.vy, m.kind, m.age);
     }
     for (const b of state.bursts) {
       const a = Math.max(0, b.life / b.maxLife);
