@@ -20,7 +20,7 @@ from bot import (
     build_schedule_keyboard,
     build_stats_keyboard,
 )
-from card_renderer import render_schedule_card_png
+from card_renderer import render_schedule_card_png, render_weekly_stats_card_png
 from channel_monitor import parse_channel_html
 from config import KYIV_TZ
 from fetcher import (
@@ -1296,6 +1296,21 @@ class DirectZoeParserTests(unittest.TestCase):
                 self.assertTrue(any(b.callback_data == "stats:summary:GPV4.1:0" for r in all_kb.inline_keyboard for b in r))
                 stats_kb = build_stats_keyboard("GPV4.1", "summary", lang="uk", user_queue="GPV4.1")
                 self.assertTrue(any(b.callback_data == "stats:ranking:GPV4.1:0" for r in stats_kb.inline_keyboard for b in r))
+
+                # PNG weekly stats cards (summary + 12-queue ranking) + empty fallback
+                png_sum = render_weekly_stats_card_png(week_stats, "GPV4.1", now, lang="uk", view="summary")
+                self.assertIsNotNone(png_sum)
+                assert png_sum is not None
+                self.assertTrue(png_sum.startswith(b"\x89PNG\r\n\x1a\n"))
+                self.assertGreater(len(png_sum), 8000)
+
+                png_rank = render_weekly_stats_card_png(week_stats, "GPV4.1", now, lang="ru", view="ranking")
+                self.assertIsNotNone(png_rank)
+                assert png_rank is not None
+                self.assertTrue(png_rank.startswith(b"\x89PNG\r\n\x1a\n"))
+                self.assertGreater(len(png_rank), 8000)
+
+                self.assertIsNone(render_weekly_stats_card_png([], "GPV4.1", now, lang="uk"))
             finally:
                 storage.close()
 

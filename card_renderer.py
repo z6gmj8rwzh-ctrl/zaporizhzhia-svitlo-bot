@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -14,6 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 from config import KYIV_TZ
 from i18n import DEFAULT_LANG, t
 from schedule import (
+    QUEUES,
     _format_interval_range,
     _format_update_time,
     extract_day_slots,
@@ -536,6 +537,445 @@ def render_schedule_card_png(
     if updated:
         upd_label = t(lang, "sched_updated_at", updated=updated).replace("🕒 ", "")
         draw.text((inner_x1, chip_mid_y), upd_label, font=f_foot, fill="#64748B", anchor="rm")
+
+    buf = BytesIO()
+    img.save(buf, format="PNG", compress_level=1)
+    return buf.getvalue()
+
+
+def _outage_bar_palette(minutes: int) -> tuple[tuple[int, int, int], tuple[int, int, int], str]:
+    """Return (top_rgb, bot_rgb, label_hex) matching outage intensity."""
+    if minutes <= 0:
+        return (52, 211, 153), (16, 185, 129), "#6EE7B7"
+    if minutes <= 240:
+        return (251, 191, 36), (217, 119, 6), "#FDE68A"
+    if minutes <= 480:
+        return (251, 146, 60), (234, 88, 12), "#FDBA74"
+    return (251, 113, 133), (225, 29, 72), "#FDA4AF"
+
+
+def _rounded_top_bar_mask(w: int, h: int, radius: int) -> Image.Image:
+    """Create a 2x-AA mask rounded on top corners and slightly softened on bottom."""
+    scale = 2
+    r = min(radius, w // 2, h // 2)
+    mask = Image.new("L", (w * scale, h * scale), 0)
+    mdraw = ImageDraw.Draw(mask)
+    mdraw.rounded_rectangle([0, 0, w * scale - 1, h * scale - 1], radius=r * scale, fill=255)
+    # Square off bottom corners subtly (keep 3px micro-radius) when tall enough
+    if h > r * 2 + 4:
+        mdraw.rectangle([0, (h - r) * scale, w * scale - 1, h * scale - 1], fill=255)
+        mdraw.rounded_rectangle([0, (h - 6) * scale, w * scale - 1, h * scale - 1], radius=3 * scale, fill=255)
+    return mask.resize((w, h), Image.Resampling.LANCZOS)
+
+
+def render_weekly_stats_card_png(
+    stats: list[Any],
+    queue: str | None,
+    now: datetime,
+    *,
+    lang: str = DEFAULT_LANG,
+    place_name: str | None = None,
+    places: list[Any] | None = None,
+    view: str = "summary",
+) -> bytes | None:
+    """Render a sleek dark PNG 7-day outage statistics or 12-queue ranking card."""
+    if not stats:
+        return None
+
+    local_today = now.astimezone(KYIV_TZ).date()
+    today_iso = local_today.isoformat()
+    min_iso = (local_today - timedelta(days=6)).isoformat()
+
+    by_day_queue: dict[str, dict[str, int]] = {}
+    for row in stats:
+        d_iso = str(row.day_iso)
+        if d_iso < min_iso or d_iso > today_iso:
+            continue
+        by_day_queue.setdefault(d_iso, {})[str(row.queue)] = int(row.off_minutes)
+
+    ordered_days = sorted(by_day_queue.keys())
+    if not ordered_days:
+        return None
+
+    num_days = len(ordered_days)
+    start_lbl = date.fromisoformat(ordered_days[0]).strftime("%d.%m")
+    end_lbl = date.fromisoformat(ordered_days[-1]).strftime("%d.%m")
+
+    queue_totals: list[tuple[str, int]] = []
+    for q in QUEUES:
+        if all(q in by_day_queue[d] for d in ordered_days):
+            queue_totals.append((q, sum(by_day_queue[d][q] for d in ordered_days)))
+    queue_totals.sort(key=lambda item: (item[1], item[0]))
+
+    effective_view = "ranking" if (view == "ranking" or not queue) else "summary"
+    if effective_view == "ranking" and not queue_totals:
+        return None
+
+    q_days: list[tuple[str, int]] = []
+    if effective_view == "summary" and queue:
+        q_days = [(d, by_day_queue[d][queue]) for d in ordered_days if queue in by_day_queue[d]]
+        if not q_days:
+            return None
+
+    width = 880
+    outer_pad = 20
+    inner_pad = 32
+    card_x0, card_y0 = outer_pad, outer_pad
+    card_x1 = width - outer_pad
+    inner_x0 = card_x0 + inner_pad
+    inner_x1 = card_x1 - inner_pad
+    inner_w = inner_x1 - inner_x0
+
+    header_h = 84
+    footer_h = 46
+
+    if effective_view == "ranking":
+        row_h = 40
+        row_gap = 8
+        panel_h = 54 + len(queue_totals) * row_h + max(0, len(queue_totals) - 1) * row_gap + 18
+        card_h = 28 + header_h + 10 + panel_h + 18 + footer_h + 24
+        glow_color = (99, 102, 241)
+    else:
+        kpi_h = 96
+        chart_panel_h = 310
+        card_h = 28 + header_h + 12 + kpi_h + 18 + chart_panel_h + 20 + footer_h + 24
+        avg_min = sum(m for _, m in q_days) / max(1, len(q_days))
+        glow_color = (16, 185, 129) if avg_min <= 120 else ((59, 130, 246) if avg_min <= 360 else (244, 63, 94))
+
+    height = card_y0 + card_h + outer_pad
+    card_y1 = card_y0 + card_h
+
+    img = _vertical_gradient(width, height, (7, 11, 20), (11, 17, 30))
+    card_surface = _build_ambient_surface(
+        card_x1 - card_x0,
+        card_h,
+        base_top=(18, 27, 46),
+        base_bot=(13, 20, 36),
+        glow_rgb=glow_color,
+        glow_center=(0.88, 0.06),
+        glow_strength=0.22,
+    )
+    _paste_aa_rounded_rect(
+        img,
+        (card_x0, card_y0, card_x1, card_y1),
+        radius=26,
+        fill_img=card_surface,
+        outline=(37, 53, 84),
+        outline_width=2,
+    )
+    draw = ImageDraw.Draw(img)
+
+    # Fonts
+    f_title = _load_font(30, weight=700)
+    f_sub = _load_font(16, weight=500)
+    f_badge = _load_font(19, weight=700)
+    f_panel = _load_font(15, weight=600)
+    f_kpi_lbl = _load_font(14, weight=500)
+    f_kpi_val = _load_font(26, weight=700)
+    f_kpi_sub = _load_font(13, weight=500)
+    f_bar_val = _load_font(15, weight=700)
+    f_axis = _load_font(13, weight=500)
+    f_day_wd = _load_font(15, weight=700)
+    f_day_dt = _load_font(13, weight=500)
+    f_row_q = _load_font(16, weight=700)
+    f_row_tag = _load_font(13, weight=500)
+    f_foot = _load_font(14, weight=500)
+
+    # --- HEADER ---
+    header_y = card_y0 + 28
+    badge_x0 = inner_x1
+    if queue:
+        q_badge_text = t(lang, "card_queue_badge", q=format_queue(queue))
+        qw, _ = _text_size(draw, q_badge_text, f_badge)
+        badge_w = qw + 34
+        badge_h = 44
+        badge_x0 = inner_x1 - badge_w
+        badge_y0 = header_y + 4
+        b_top, b_bot, b_out = (59, 130, 246), (37, 99, 235), (96, 165, 250)
+        if effective_view == "summary" and sum(m for _, m in q_days) == 0:
+            b_top, b_bot, b_out = (16, 185, 129), (5, 150, 105), (110, 231, 183)
+        _paste_aa_rounded_rect(
+            img,
+            (badge_x0, badge_y0, inner_x1, badge_y0 + badge_h),
+            radius=14,
+            fill_img=_vertical_gradient(badge_w, badge_h, b_top, b_bot),
+            outline=b_out,
+            outline_width=1,
+        )
+        draw = ImageDraw.Draw(img)
+        draw.text((badge_x0 + badge_w / 2, badge_y0 + badge_h / 2), q_badge_text, font=f_badge, fill="#FFFFFF", anchor="mm")
+
+    max_title_w = (badge_x0 - inner_x0 - 20) if queue else inner_w
+    if effective_view == "ranking":
+        raw_title = t(lang, "card_stats_ranking_title", days=num_days)
+    else:
+        base_title = t(lang, "card_stats_title", days=len(q_days))
+        raw_title = f"{place_name} · {base_title}" if place_name else base_title
+    clean_title = _truncate_text(draw, raw_title, f_title, max_title_w)
+    draw.text((inner_x0, header_y + 20), clean_title, font=f_title, fill="#F8FAFC", anchor="lm")
+
+    provider_part = t(lang, "card_provider_short")
+    subtitle = _truncate_text(draw, f"{start_lbl} – {end_lbl}  •  {provider_part}", f_sub, max_title_w + 10)
+    draw.text((inner_x0, header_y + 56), subtitle, font=f_sub, fill="#94A3B8", anchor="lm")
+
+    city_avg_min = int(round(sum(tot for _, tot in queue_totals) / len(queue_totals))) if queue_totals else 0
+    city_avg_str = format_hours_total(int(round(city_avg_min / 6.0) * 6), lang)
+
+    if effective_view == "summary":
+        # --- 3 KPI TILES ---
+        total_min = sum(m for _, m in q_days)
+        avg_day_min = int(round(total_min / len(q_days)))
+        avg_day_str = format_hours_total(int(round(avg_day_min / 6.0) * 6), lang)
+        clear_days = sum(1 for _, m in q_days if m == 0)
+        your_rank = next((i for i, (q_item, _) in enumerate(queue_totals, start=1) if q_item == queue), None)
+        min_d, min_m = min(q_days, key=lambda x: (x[1], x[0]))
+        max_d, max_m = max(q_days, key=lambda x: (x[1], x[0]))
+
+        kpi_y0 = header_y + header_h + 12
+        kpi_gap = 14
+        kpi_w = (inner_w - 2 * kpi_gap) // 3
+
+        min_lbl = "Мін" if lang == "uk" else ("Мин" if lang == "ru" else "Min")
+        max_lbl = "Макс" if lang in ("uk", "ru") else "Max"
+        kpi_specs = [
+            (
+                t(lang, "card_stats_kpi_off"),
+                format_hours_total(total_min, lang),
+                t(lang, "card_stats_kpi_avg", avg=avg_day_str),
+                (34, 21, 34),
+                (82, 34, 52),
+                (244, 63, 94),
+                "#FDA4AF",
+            ),
+            (
+                t(lang, "card_stats_kpi_clear"),
+                t(lang, "card_stats_kpi_clear_val", clear=clear_days, days=len(q_days)),
+                f"{min_lbl}: {date.fromisoformat(min_d).strftime('%d.%m')} ({format_hours_total(min_m, lang)})",
+                (15, 38, 33),
+                (27, 82, 62),
+                (52, 211, 153),
+                "#6EE7B7",
+            ),
+            (
+                t(lang, "card_stats_kpi_rank"),
+                t(lang, "card_stats_kpi_rank_val", rank=your_rank, count=len(queue_totals)) if your_rank else "—",
+                f"{max_lbl}: {date.fromisoformat(max_d).strftime('%d.%m')} ({format_hours_total(max_m, lang)})",
+                (19, 30, 54),
+                (44, 70, 118),
+                (96, 165, 250),
+                "#93C5FD",
+            ),
+        ]
+
+        for idx, (lbl, val, sub, bg, border, accent, val_hex) in enumerate(kpi_specs):
+            kx0 = inner_x0 + idx * (kpi_w + kpi_gap)
+            kx1 = inner_x1 if idx == 2 else kx0 + kpi_w
+            _paste_aa_rounded_rect(img, (kx0, kpi_y0, kx1, kpi_y0 + kpi_h), radius=16, fill_img=bg, outline=border, outline_width=1)
+            _draw_aa_circle(img, kx0 + 20, kpi_y0 + 22, 4, accent)
+            draw = ImageDraw.Draw(img)
+            draw.text((kx0 + 32, kpi_y0 + 22), _truncate_text(draw, lbl, f_kpi_lbl, kpi_w - 44), font=f_kpi_lbl, fill="#CBD5E1", anchor="lm")
+            draw.text((kx0 + 18, kpi_y0 + 53), val, font=f_kpi_val, fill=val_hex, anchor="lm")
+            draw.text((kx0 + 18, kpi_y0 + 80), _truncate_text(draw, sub, f_kpi_sub, kpi_w - 30), font=f_kpi_sub, fill="#94A3B8", anchor="lm")
+
+        # --- 7-DAY COLUMN CHART PANEL ---
+        panel_y0 = kpi_y0 + kpi_h + 18
+        panel_y1 = panel_y0 + chart_panel_h
+        _paste_aa_rounded_rect(
+            img,
+            (inner_x0, panel_y0, inner_x1, panel_y1),
+            radius=18,
+            fill_img=(11, 18, 33),
+            outline=(30, 45, 72),
+            outline_width=1,
+        )
+        draw = ImageDraw.Draw(img)
+        draw.text((inner_x0 + 24, panel_y0 + 24), t(lang, "card_stats_chart_title"), font=f_panel, fill="#CBD5E1", anchor="lm")
+
+        chart_left = inner_x0 + 72
+        chart_right = inner_x1 - 24
+        chart_top = panel_y0 + 76
+        chart_bottom = panel_y1 - 64
+        chart_h = chart_bottom - chart_top
+        chart_w = chart_right - chart_left
+
+        raw_max_h = max((m / 60.0 for _, m in q_days), default=0.0)
+        # Choose clean rounded ceiling in hours (at least 6h) with headroom for value labels
+        y_max_h = max(6, int(math.ceil((raw_max_h + 0.5) / 2.0) * 2))
+        y_max_min = y_max_h * 60
+
+        # Horizontal gridlines (0, 50%, 100%)
+        for frac in (0.0, 0.5, 1.0):
+            gy = int(round(chart_bottom - frac * chart_h))
+            line_col = "#263652" if frac == 0.0 else "#18243D"
+            draw.line([(chart_left, gy), (chart_right, gy)], fill=line_col, width=2 if frac == 0.0 else 1)
+            tick_h = int(round(y_max_h * frac))
+            tick_lbl = f"{tick_h} {t(lang, 'hour_short')}"
+            draw.text((chart_left - 14, gy), tick_lbl, font=f_axis, fill="#64748B", anchor="rm")
+
+        weekdays = t(lang, "card_weekdays").split(",")
+        slot_w = chart_w / max(1, len(q_days))
+        bar_w = min(68, max(32, int(slot_w * 0.56)))
+
+        for idx, (d_iso, mins) in enumerate(q_days):
+            cx = int(round(chart_left + slot_w * (idx + 0.5)))
+            bx0 = cx - bar_w // 2
+            bx1 = bx0 + bar_w
+            is_today = d_iso == today_iso
+            top_c, bot_c, val_hex = _outage_bar_palette(mins)
+
+            if mins <= 0:
+                bh = 8
+                by0 = chart_bottom - bh
+                _paste_aa_rounded_rect(img, (bx0, by0, bx1, chart_bottom), radius=4, fill_img=(34, 197, 94))
+            else:
+                bh = max(14, int(round((mins / y_max_min) * chart_h)))
+                by0 = chart_bottom - bh
+                bar_grad = _vertical_gradient(bar_w, bh, top_c, bot_c)
+                bar_mask = _rounded_top_bar_mask(bar_w, bh, radius=10)
+                img.paste(bar_grad, (bx0, by0), bar_mask)
+
+            if is_today:
+                _paste_aa_rounded_rect(
+                    img,
+                    (cx - 38, chart_bottom + 8, cx + 38, chart_bottom + 54),
+                    radius=10,
+                    fill_img=(24, 40, 72),
+                    outline=(59, 130, 246),
+                    outline_width=1,
+                )
+
+            draw = ImageDraw.Draw(img)
+            val_lbl = format_hours_total(mins, lang)
+            draw.text((cx, by0 - 15), val_lbl, font=f_bar_val, fill=val_hex, anchor="mm")
+
+            dt_obj = date.fromisoformat(d_iso)
+            wd_txt = weekdays[dt_obj.weekday()] if dt_obj.weekday() < len(weekdays) else ""
+            if is_today:
+                _draw_aa_circle(img, cx - 20, chart_bottom + 22, 4, (96, 165, 250))
+                draw = ImageDraw.Draw(img)
+                draw.text((cx + 5, chart_bottom + 22), wd_txt, font=f_day_wd, fill="#F8FAFC", anchor="mm")
+                draw.text((cx, chart_bottom + 42), dt_obj.strftime("%d.%m"), font=f_day_dt, fill="#93C5FD", anchor="mm")
+            else:
+                draw.text((cx, chart_bottom + 22), wd_txt, font=f_day_wd, fill="#CBD5E1", anchor="mm")
+                draw.text((cx, chart_bottom + 42), dt_obj.strftime("%d.%m"), font=f_day_dt, fill="#64748B", anchor="mm")
+
+        foot_line_y = panel_y1 + 20
+        draw.line([(inner_x0, foot_line_y), (inner_x1, foot_line_y)], fill="#1E2D47", width=1)
+        foot_mid_y = foot_line_y + 24
+        if queue_totals:
+            least_q, least_m = queue_totals[0]
+            most_q, most_m = queue_totals[-1]
+            draw.text((inner_x0, foot_mid_y), t(lang, "card_stats_city_avg", avg=city_avg_str), font=f_foot, fill="#94A3B8", anchor="lm")
+            bw_txt = t(
+                lang,
+                "card_stats_best_worst",
+                least_q=format_queue(least_q),
+                least_v=format_hours_total(least_m, lang),
+                most_q=format_queue(most_q),
+                most_v=format_hours_total(most_m, lang),
+            )
+            draw.text((inner_x1, foot_mid_y), bw_txt, font=f_foot, fill="#CBD5E1", anchor="rm")
+    else:
+        # --- 12-QUEUE HORIZONTAL RANKING PANEL ---
+        panel_y0 = header_y + header_h + 10
+        panel_y1 = panel_y0 + panel_h
+        _paste_aa_rounded_rect(
+            img,
+            (inner_x0, panel_y0, inner_x1, panel_y1),
+            radius=18,
+            fill_img=(11, 18, 33),
+            outline=(30, 45, 72),
+            outline_width=1,
+        )
+        draw = ImageDraw.Draw(img)
+        draw.text((inner_x0 + 24, panel_y0 + 24), t(lang, "card_stats_ranking_sub"), font=f_panel, fill="#94A3B8", anchor="lm")
+
+        labels_by_q: dict[str, str] = {}
+        for p in places or []:
+            labels_by_q.setdefault(p.queue, p.name)
+
+        max_tot = max(max(tot for _, tot in queue_totals), 360)
+        bar_area_x0 = inner_x0 + 215
+        bar_area_x1 = inner_x1 - 115
+        bar_area_w = max(120, bar_area_x1 - bar_area_x0)
+        rank_colors = {
+            1: ((54, 43, 18), "#FDE047"),
+            2: ((38, 46, 62), "#E2E8F0"),
+            3: ((54, 34, 24), "#FDBA74"),
+        }
+
+        cur_y = panel_y0 + 48
+        for idx, (q_item, tot_min) in enumerate(queue_totals, start=1):
+            is_user_q = queue == q_item
+            ry0 = cur_y
+            ry1 = ry0 + row_h
+            mid_y = (ry0 + ry1) // 2
+
+            if is_user_q:
+                _paste_aa_rounded_rect(
+                    img,
+                    (inner_x0 + 14, ry0, inner_x1 - 14, ry1),
+                    radius=11,
+                    fill_img=(24, 40, 72),
+                    outline=(59, 130, 246),
+                    outline_width=1,
+                )
+
+            # Rank pill
+            pill_bg, pill_fg = rank_colors.get(idx, ((20, 30, 50), "#94A3B8"))
+            _paste_aa_rounded_rect(img, (inner_x0 + 24, mid_y - 13, inner_x0 + 62, mid_y + 13), radius=8, fill_img=pill_bg)
+            draw = ImageDraw.Draw(img)
+            draw.text((inner_x0 + 43, mid_y), f"#{idx}", font=_load_font(13, weight=700), fill=pill_fg, anchor="mm")
+
+            # Queue label + optional saved place tag
+            q_txt = format_queue(q_item)
+            draw.text((inner_x0 + 76, mid_y), q_txt, font=f_row_q, fill="#FFFFFF" if is_user_q else "#E2E8F0", anchor="lm")
+            tag_lbl = labels_by_q.get(q_item)
+            if tag_lbl:
+                tag_clean = _truncate_text(draw, tag_lbl, f_row_tag, 96)
+                draw.text((inner_x0 + 114, mid_y), tag_clean, font=f_row_tag, fill="#93C5FD" if is_user_q else "#64748B", anchor="lm")
+
+            # Track background + gradient fill bar
+            track_y0 = mid_y - 9
+            track_y1 = mid_y + 9
+            _paste_aa_rounded_rect(img, (bar_area_x0, track_y0, bar_area_x1, track_y1), radius=6, fill_img=(20, 30, 52))
+            frac = max(0.0, min(1.0, tot_min / max_tot))
+            fill_w = max(10, int(round(frac * bar_area_w))) if tot_min > 0 else 8
+            # Smooth emerald -> amber -> rose by rank position
+            pos_ratio = (idx - 1) / max(1, len(queue_totals) - 1)
+            if tot_min == 0 or pos_ratio < 0.34:
+                c_left, c_right, val_hex = (16, 185, 129), (52, 211, 153), "#6EE7B7"
+            elif pos_ratio < 0.67:
+                c_left, c_right, val_hex = (217, 119, 6), (251, 191, 36), "#FDE68A"
+            else:
+                c_left, c_right, val_hex = (225, 29, 72), (251, 113, 133), "#FDA4AF"
+            h_grad = Image.new("RGB", (fill_w, 1))
+            h_px = h_grad.load()
+            denom = max(1, fill_w - 1)
+            for hx in range(fill_w):
+                h_px[hx, 0] = _lerp_rgb(c_left, c_right, hx / denom)
+            bar_fill = h_grad.resize((fill_w, track_y1 - track_y0), Image.Resampling.NEAREST)
+            _paste_aa_rounded_rect(img, (bar_area_x0, track_y0, bar_area_x0 + fill_w, track_y1), radius=6, fill_img=bar_fill)
+
+            draw = ImageDraw.Draw(img)
+            draw.text((inner_x1 - 24, mid_y), format_hours_total(tot_min, lang), font=f_row_q, fill=val_hex, anchor="rm")
+            cur_y = ry1 + row_gap
+
+        foot_line_y = panel_y1 + 18
+        draw.line([(inner_x0, foot_line_y), (inner_x1, foot_line_y)], fill="#1E2D47", width=1)
+        foot_mid_y = foot_line_y + 24
+        draw.text((inner_x0, foot_mid_y), t(lang, "card_stats_city_avg", avg=city_avg_str), font=f_foot, fill="#94A3B8", anchor="lm")
+        least_q, least_m = queue_totals[0]
+        most_q, most_m = queue_totals[-1]
+        bw_txt = t(
+            lang,
+            "card_stats_best_worst",
+            least_q=format_queue(least_q),
+            least_v=format_hours_total(least_m, lang),
+            most_q=format_queue(most_q),
+            most_v=format_hours_total(most_m, lang),
+        )
+        draw.text((inner_x1, foot_mid_y), bw_txt, font=f_foot, fill="#CBD5E1", anchor="rm")
 
     buf = BytesIO()
     img.save(buf, format="PNG", compress_level=1)

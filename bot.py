@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import html
 import logging
 import re
@@ -30,7 +31,7 @@ from telegram.ext import (
     filters,
 )
 
-from card_renderer import render_schedule_card_png
+from card_renderer import render_schedule_card_png, render_weekly_stats_card_png
 from config import KYIV_TZ, ZOE_OUTAGE_URL, ZOE_TELEGRAM_URL, Config, load_config
 from fetcher import ScheduleFetcher
 from i18n import (
@@ -569,6 +570,136 @@ async def cmd_all(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     )
 
 
+def _stats_card_cache_key(
+    stats: list[Any],
+    queue: str | None,
+    view: str,
+    place_name: str | None,
+    places: list[Any] | None,
+    lang: str,
+    today_iso: str,
+) -> tuple[str, str, str, str, str, str] | None:
+    if not stats:
+        return None
+    raw_sig = "|".join(f"{r.day_iso}:{r.queue}:{r.off_minutes}" for r in stats)
+    if view == "ranking" and places:
+        raw_sig += "#" + "|".join(f"{p.queue}:{p.name}" for p in places)
+    digest = hashlib.sha256(raw_sig.encode("utf-8")).hexdigest()[:16]
+    return (today_iso, queue or "", view, place_name or "", lang, digest)
+
+
+async def _get_or_render_stats_card_bytes(
+    app: Application,
+    stats: list[Any],
+    queue: str | None,
+    now_dt: datetime,
+    view: str,
+    place_name: str | None,
+    places: list[Any] | None,
+    lang: str,
+) -> tuple[tuple[str, str, str, str, str, str], bytes] | None:
+    today_iso = now_dt.astimezone(KYIV_TZ).date().isoformat()
+    key = _stats_card_cache_key(stats, queue, view, place_name, places, lang, today_iso)
+    if not key:
+        return None
+    bytes_cache: dict[tuple[str, str, str, str, str, str], bytes] = app.bot_data.setdefault("stats_card_bytes", {})
+    cached = bytes_cache.get(key)
+    if cached is not None:
+        return key, cached
+    png_bytes = await asyncio.to_thread(
+        render_weekly_stats_card_png,
+        stats,
+        queue,
+        now_dt,
+        lang=lang,
+        place_name=place_name,
+        places=places,
+        view=view,
+    )
+    if not png_bytes:
+        return None
+    _put_bounded(bytes_cache, key, png_bytes, max_size=64)
+    return key, png_bytes
+
+
+async def _send_stats_card_photo_to_chat(
+    app: Application,
+    chat_id: int,
+    stats: list[Any],
+    queue: str | None,
+    now_dt: datetime,
+    view: str,
+    place_name: str | None,
+    places: list[Any] | None,
+    lang: str,
+    caption: str,
+    reply_markup: InlineKeyboardMarkup | None = None,
+) -> bool:
+    if _telegram_text_len(caption) > 1024:
+        return False
+    today_iso = now_dt.astimezone(KYIV_TZ).date().isoformat()
+    key = _stats_card_cache_key(stats, queue, view, place_name, places, lang, today_iso)
+    if not key:
+        return False
+    card_cache: dict[tuple[str, str, str, str, str, str], str] = app.bot_data.setdefault("stats_card_file_ids", {})
+
+    async def _try_send_cached(file_id: str) -> bool:
+        try:
+            await app.bot.send_photo(
+                chat_id=chat_id,
+                photo=file_id,
+                caption=caption,
+                parse_mode=ParseMode.HTML,
+                reply_markup=reply_markup,
+            )
+            return True
+        except Forbidden:
+            raise
+        except TelegramError:
+            card_cache.pop(key, None)
+            return False
+
+    cached_file_id = card_cache.get(key)
+    if cached_file_id and await _try_send_cached(cached_file_id):
+        return True
+
+    upload_locks: dict[tuple[str, str, str, str, str, str], asyncio.Lock] = app.bot_data.setdefault(
+        "stats_card_upload_locks", {}
+    )
+    key_lock = upload_locks.get(key)
+    if key_lock is None:
+        key_lock = asyncio.Lock()
+        _put_bounded(upload_locks, key, key_lock, max_size=64)
+
+    async with key_lock:
+        cached_file_id = card_cache.get(key)
+        if cached_file_id and await _try_send_cached(cached_file_id):
+            return True
+
+        rendered = await _get_or_render_stats_card_bytes(
+            app, stats, queue, now_dt, view, place_name, places, lang
+        )
+        if not rendered:
+            return False
+        _, png_bytes = rendered
+        try:
+            sent = await app.bot.send_photo(
+                chat_id=chat_id,
+                photo=png_bytes,
+                caption=caption,
+                parse_mode=ParseMode.HTML,
+                reply_markup=reply_markup,
+            )
+        except Forbidden:
+            raise
+        except TelegramError as exc:
+            logger.warning("Failed to send stats card to %s; falling back to text: %s", chat_id, exc)
+            return False
+        if sent.photo:
+            _put_bounded(card_cache, key, sent.photo[-1].file_id, max_size=64)
+        return True
+
+
 async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_chat or not update.message:
         return
@@ -587,26 +718,44 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     queue = user.queue
     view = "summary" if queue else "ranking"
     matched = _find_matching_place(places, queue) if queue else None
+    place_name = matched.name if matched else None
     msg = format_weekly_stats(
         stats,
         queue,
         now_dt,
         lang=user.lang,
-        place_name=matched.name if matched else None,
+        place_name=place_name,
         places=places,
         view=view,
     )
+    markup = build_stats_keyboard(
+        queue,
+        view,
+        lang=user.lang,
+        places=places,
+        active_place_id=matched.id if matched else None,
+        user_queue=user.queue,
+    )
+    if user.show_schedule_card and stats:
+        sent = await _send_stats_card_photo_to_chat(
+            context.application,
+            user.chat_id,
+            stats,
+            queue,
+            now_dt,
+            view,
+            place_name,
+            places,
+            user.lang,
+            msg,
+            reply_markup=markup,
+        )
+        if sent:
+            return
     await update.message.reply_text(
         msg,
         parse_mode=ParseMode.HTML,
-        reply_markup=build_stats_keyboard(
-            queue,
-            view,
-            lang=user.lang,
-            places=places,
-            active_place_id=matched.id if matched else None,
-            user_queue=user.queue,
-        ),
+        reply_markup=markup,
     )
 
 
@@ -1177,27 +1326,90 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         stats = await _db(storage.get_daily_stats, start_iso, end_iso)
         places = await _db(storage.list_places, chat_id)
         matched = _find_matching_place(places, normalized_q, place_id or None) if normalized_q else None
+        place_name = matched.name if matched else None
         msg = format_weekly_stats(
             stats,
             normalized_q,
             now_dt,
             lang=user.lang,
-            place_name=matched.name if matched else None,
+            place_name=place_name,
             places=places,
             view=effective_view,
         )
-        await _edit_text_safe(
-            query,
-            msg,
-            reply_markup=build_stats_keyboard(
-                normalized_q,
-                effective_view,
-                lang=user.lang,
-                places=places,
-                active_place_id=matched.id if matched else None,
-                user_queue=user.queue,
-            ),
+        markup = build_stats_keyboard(
+            normalized_q,
+            effective_view,
+            lang=user.lang,
+            places=places,
+            active_place_id=matched.id if matched else None,
+            user_queue=user.queue,
         )
+        is_photo_msg = bool(getattr(query.message, "photo", None))
+        if is_photo_msg:
+            if _telegram_text_len(msg) > 1024 or not stats:
+                await context.bot.send_message(
+                    chat_id=chat_id,
+                    text=msg,
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=markup,
+                )
+                return
+            today_iso = now_dt.astimezone(KYIV_TZ).date().isoformat()
+            key = _stats_card_cache_key(stats, normalized_q, effective_view, place_name, places, user.lang, today_iso)
+            card_cache: dict[tuple[str, str, str, str, str, str], str] = context.application.bot_data.setdefault(
+                "stats_card_file_ids", {}
+            )
+            cached_file_id = card_cache.get(key) if key else None
+            if cached_file_id:
+                try:
+                    await query.edit_message_media(
+                        media=InputMediaPhoto(media=cached_file_id, caption=msg, parse_mode=ParseMode.HTML),
+                        reply_markup=markup,
+                    )
+                    return
+                except BadRequest as exc:
+                    if any(m in str(exc).lower() for m in _BENIGN_EDIT_ERRORS):
+                        return
+                    if key:
+                        card_cache.pop(key, None)
+                except TelegramError:
+                    if key:
+                        card_cache.pop(key, None)
+
+            rendered = await _get_or_render_stats_card_bytes(
+                context.application, stats, normalized_q, now_dt, effective_view, place_name, places, user.lang
+            )
+            if rendered:
+                try:
+                    edited = await query.edit_message_media(
+                        media=InputMediaPhoto(media=rendered[1], caption=msg, parse_mode=ParseMode.HTML),
+                        reply_markup=markup,
+                    )
+                    if key and getattr(edited, "photo", None):
+                        _put_bounded(card_cache, key, edited.photo[-1].file_id, max_size=64)
+                    return
+                except BadRequest as exc:
+                    if any(m in str(exc).lower() for m in _BENIGN_EDIT_ERRORS):
+                        return
+            await _edit_caption_safe(query, msg, reply_markup=markup)
+        else:
+            if user.show_schedule_card and stats:
+                sent = await _send_stats_card_photo_to_chat(
+                    context.application,
+                    chat_id,
+                    stats,
+                    normalized_q,
+                    now_dt,
+                    effective_view,
+                    place_name,
+                    places,
+                    user.lang,
+                    msg,
+                    reply_markup=markup,
+                )
+                if sent:
+                    return
+            await _edit_text_safe(query, msg, reply_markup=markup)
         return
 
     if action == "place":
