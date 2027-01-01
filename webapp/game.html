@@ -63,6 +63,16 @@
   .pill.grid-mid .val { color: var(--amber-hi); }
   .pill.grid-low { border-top-color: var(--danger); }
   .pill.grid-low .val { color: #fb7185; animation: pulseWarn 0.55s infinite alternate; }
+  .pill.uah { border-top-color: #22c55e; }
+  .pill.uah .val { color: #4ade80; }
+  @media (max-width: 480px) {
+    .hud-top { left: 6px; right: 6px; gap: 3px; }
+    .hud-group { gap: 3px; }
+    .pill { padding: 3px 5px; min-width: 38px; }
+    .pill .lbl { font-size: 7px; letter-spacing: 0.4px; }
+    .pill .val { font-size: 11.5px; }
+    .icon-btn { width: 30px; height: 30px; }
+  }
 
   .icon-btn {
     pointer-events: auto; cursor: pointer;
@@ -78,14 +88,139 @@
   /* Bottom tactical controls */
   .hud-bottom {
     position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: 10px; right: 10px;
-    display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 8px;
     pointer-events: none; z-index: 10; transition: opacity 0.22s;
   }
   .gauge-box {
-    flex: 1; max-width: 224px;
+    flex: 1; max-width: 196px; min-width: 100px;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 2px; padding: 6px 9px;
+    border-radius: 2px; padding: 6px 8px;
+  }
+  .shop-btn {
+    pointer-events: auto; cursor: pointer; position: relative;
+    border-radius: 2px; padding: 7px 11px; min-width: 96px;
+    border: 1px solid rgba(34, 197, 94, 0.52);
+    border-top: 2px solid #22c55e;
+    background: rgba(8, 17, 14, 0.9);
+    color: #eef1ec;
+    clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    transition: transform 0.08s, border-color 0.16s, background 0.16s;
+  }
+  .shop-btn:hover { background: rgba(14, 30, 22, 0.95); border-color: #4ade80; }
+  .shop-btn:active { transform: translateY(1px); }
+  .shop-btn .s-top {
+    display: flex; align-items: center; gap: 5px;
+    font-family: var(--mono); font-size: 9.5px; font-weight: 800; letter-spacing: 0.85px; text-transform: uppercase; color: #86efac;
+  }
+  .shop-btn .s-top svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2; }
+  .shop-btn .s-bal {
+    font-family: var(--mono); font-size: 12.5px; font-weight: 900; color: #f8fafc; font-variant-numeric: tabular-nums;
+  }
+  .shop-btn.can-buy {
+    border-color: #f59e0b; border-top-color: #fbbf24;
+    background: rgba(24, 19, 8, 0.92);
+    box-shadow: 0 0 16px rgba(245, 158, 11, 0.22);
+  }
+  .shop-btn.can-buy .s-top { color: #fde68a; }
+  .shop-pip {
+    display: none; width: 6px; height: 6px; background: #fbbf24;
+    box-shadow: 0 0 7px rgba(251, 191, 36, 0.95);
+    animation: ledBlink 0.9s steps(2, start) infinite;
+  }
+  .shop-btn.can-buy .shop-pip { display: inline-block; }
+
+  /* Tactical Arsenal Modal */
+  .shop-card { max-width: 470px; padding: 15px 15px 14px; }
+  .shop-head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.2); padding-bottom: 10px; margin-bottom: 11px;
+  }
+  .shop-head h1 { font-size: 18px; margin: 0; }
+  .shop-bal-pill {
+    font-family: var(--mono); font-size: 14px; font-weight: 900; font-variant-numeric: tabular-nums;
+    color: #4ade80; background: rgba(6, 22, 14, 0.92);
+    border: 1px solid rgba(34, 197, 94, 0.55); border-left: 3px solid #22c55e;
+    padding: 6px 10px; white-space: nowrap;
+  }
+  .shop-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 12px;
+  }
+  @media (max-width: 390px) { .shop-grid { grid-template-columns: 1fr; } }
+  .shop-item {
+    display: flex; flex-direction: column; justify-content: space-between; gap: 7px;
+    background: rgba(13, 19, 28, 0.92);
+    border: 1px solid rgba(71, 85, 105, 0.52); border-top: 2px solid rgba(148, 163, 184, 0.35);
+    border-radius: 2px; padding: 8px 9px;
+  }
+  .shop-item.affordable { border-top-color: #22c55e; }
+  .shop-item.maxed { opacity: 0.72; border-top-color: #f59e0b; }
+  .si-head { display: flex; align-items: center; gap: 7px; }
+  .si-ico {
+    width: 30px; height: 30px; flex-shrink: 0; display: grid; place-items: center;
+    background: rgba(5, 8, 13, 0.85); border: 1px solid rgba(71, 85, 105, 0.45);
+  }
+  .si-ico svg { width: 22px; height: 22px; }
+  .si-title { min-width: 0; flex: 1; }
+  .si-name {
+    font-family: var(--mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.4px;
+    text-transform: uppercase; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .si-lvl {
+    font-family: var(--mono); font-size: 9px; font-weight: 700; color: #fbbf24; margin-top: 1px;
+  }
+  .si-desc {
+    font-size: 10.5px; color: var(--muted); line-height: 1.32;
+  }
+  .si-buy {
+    width: 100%; border: 1px solid rgba(71, 85, 105, 0.6); border-radius: 1px;
+    padding: 6px 8px; cursor: pointer;
+    font-family: var(--mono); font-size: 10.5px; font-weight: 900; letter-spacing: 0.6px; text-transform: uppercase;
+    background: rgba(15, 23, 42, 0.9); color: #64748b;
+    display: flex; align-items: center; justify-content: space-between;
+    transition: filter 0.1s, transform 0.08s;
+  }
+  .si-buy.ready {
+    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+    border-color: #4ade80; color: #041209;
+  }
+  .si-buy.ready:hover { filter: brightness(1.1); }
+  .si-buy.ready:active { transform: translateY(1px); }
+  .si-buy.maxed {
+    background: rgba(217, 119, 6, 0.16); border-color: rgba(245, 158, 11, 0.5); color: #fde68a;
+    justify-content: center; cursor: default;
+  }
+  .si-buy:disabled { cursor: not-allowed; }
+
+  /* Blackout Emergency Base Restore Panel */
+  .revive-box {
+    background: rgba(6, 20, 14, 0.85);
+    border: 1px solid rgba(34, 197, 94, 0.45); border-left: 3px solid #22c55e;
+    border-radius: 2px; padding: 10px 11px; margin-bottom: 10px;
+  }
+  .revive-box.locked {
+    background: rgba(15, 19, 28, 0.8);
+    border-color: rgba(71, 85, 105, 0.45); border-left-color: #64748b;
+  }
+  .revive-meta {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-family: var(--mono); font-size: 10px; font-weight: 800; letter-spacing: 0.6px;
+    text-transform: uppercase; color: #86efac; margin-bottom: 7px;
+  }
+  .revive-box.locked .revive-meta { color: var(--muted); }
+  .revive-btn {
+    width: 100%; border: none; cursor: pointer; padding: 12px 14px;
+    font-family: var(--mono); font-size: 12.5px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase;
+    color: #041209;
+    background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+    clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+    transition: filter 0.12s, transform 0.08s;
+  }
+  .revive-btn:hover { filter: brightness(1.08); }
+  .revive-btn:active { transform: translateY(1px); }
+  .revive-btn:disabled {
+    background: rgba(30, 41, 59, 0.9); color: #64748b; cursor: not-allowed; filter: none;
   }
   .gauge-head {
     display: flex; justify-content: space-between; align-items: center;
@@ -424,6 +559,7 @@
     <div class="pill combo"><span class="lbl">COMBO</span><span class="val" id="valCombo">×1</span></div>
   </div>
   <div class="hud-group">
+    <div class="pill uah" id="pillUah"><span class="lbl" id="lblUah">БЮДЖЕТ</span><span class="val" id="valUah">0 ₴</span></div>
     <div class="pill grid-ok" id="pillGrid"><span class="lbl" id="lblGrid">МЕРЕЖА</span><span class="val" id="valGrid">100%</span></div>
     <button class="icon-btn" id="btnSound" aria-label="Sound"></button>
     <button class="icon-btn" id="btnPause" aria-label="Pause">
@@ -450,6 +586,10 @@
     </div>
     <div class="gauge-track"><div class="gauge-fill" id="heatFill"></div></div>
   </div>
+  <button class="shop-btn" id="btnShop" type="button">
+    <span class="s-top"><span class="shop-pip"></span><svg viewBox="0 0 24 24"><path d="M12 2L4 6v6c0 5.5 3.8 10.7 8 12 4.2-1.3 8-6.5 8-12V6l-8-4z"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg><span id="lblShopBtn">АРСЕНАЛ</span></span>
+    <span class="s-bal" id="valShopBtn">0 ₴</span>
+  </button>
   <button class="patriot-btn" id="btnPatriot" type="button">
     <span class="p-title" id="lblPatriot">PATRIOT 0%</span>
     <div class="p-bar"><div class="p-fill" id="patriotFill"></div></div>
@@ -503,6 +643,21 @@
   </div>
 </div>
 
+<!-- Tactical Air-Defense Arsenal & Upgrade Shop -->
+<div class="overlay hidden" id="shopOverlay">
+  <div class="card shop-card">
+    <div class="shop-head">
+      <div>
+        <div class="card-kicker" id="tShopKicker">ШТАБ ППО // ОЗБРОЄННЯ ТА РЕМОНТ</div>
+        <h1 id="tShopTitle">АРСЕНАЛ ППО</h1>
+      </div>
+      <div class="shop-bal-pill" id="shopBalVal">0 ₴</div>
+    </div>
+    <div class="shop-grid" id="shopGrid"></div>
+    <button class="cta-btn" id="btnShopClose" type="button">ПОВЕРНУТИСЯ В БІЙ</button>
+  </div>
+</div>
+
 <!-- Game Over After-Action Debrief Overlay -->
 <div class="overlay hidden" id="gameOverOverlay">
   <div class="card danger-top">
@@ -515,6 +670,13 @@
       <div class="stat-tile"><div class="sl" id="tStatWave">ХВИЛЯ</div><div class="sv" id="goWave" style="color:#f8fafc;">1</div></div>
       <div class="stat-tile"><div class="sl" id="tStatKills">ЗБИТО</div><div class="sv" id="goKills" style="color:#4ade80;">0</div></div>
       <div class="stat-tile"><div class="sl" id="tStatAcc">ТОЧНІСТЬ</div><div class="sv" id="goAcc" style="color:#cbd5e1;">0%</div></div>
+    </div>
+    <div class="revive-box" id="reviveBox">
+      <div class="revive-meta">
+        <span id="tReviveHead">АВАРІЙНЕ ВІДНОВЛЕННЯ БАЗИ</span>
+        <span id="reviveBal">0 ₴</span>
+      </div>
+      <button class="revive-btn" id="btnRevive" type="button">ВІДНОВИТИ ТА ПРОДОВЖИТИ</button>
     </div>
     <button class="cta-btn" id="btnRetry" type="button">ПОВТОРИТИ ВИЛІТ</button>
     <div class="lb-box">
@@ -542,8 +704,20 @@
 
   const I18N = {
     uk: {
-      score: "ОЧКИ", wave: "ХВИЛЯ", rem: "ЦІЛІ", grid: "МЕРЕЖА", heat: "НАГРІВ СТВОЛІВ", overheat: "ПЕРЕГРІВ",
+      score: "ОЧКИ", wave: "ХВИЛЯ", rem: "ЦІЛІ", grid: "МЕРЕЖА", uahLbl: "БЮДЖЕТ", heat: "НАГРІВ СТВОЛІВ", overheat: "ПЕРЕГРІВ",
       patriot: "PATRIOT", ready: "ЗАЛП ГОТОВИЙ",
+      shopBtn: "АРСЕНАЛ", shopKicker: "ШТАБ ППО // ОЗБРОЄННЯ ТА РЕМОНТ", shopTitle: "АРСЕНАЛ ППО", shopClose: "ПОВЕРНУТИСЯ В БІЙ",
+      shopBuy: "КУПИТИ", shopMax: "МАКС. РІВЕНЬ", shopFull: "УСІ ЦІЛІ", shopLvl: "РІВ.", shopDeployed: "АКТИВНО",
+      reviveHead: "АВАРІЙНЕ ВІДНОВЛЕННЯ БАЗИ", reviveBtn: "ВІДНОВИТИ БАЗУ І ПРОДОВЖИТИ (-{cost} ₴)",
+      reviveNeed: "ПОТРІБНО {cost} ₴ (Є {bal} ₴)", gridRestored: "МЕРЕЖУ ВІДНОВЛЕНО // В БІЙ!",
+      shopItems: {
+        cannon: ["35-ММ GEPARD", "Швидкість вогню, охолодження, радіус AHEAD · на Рів.4+ пробиває броню"],
+        fortify: ["УКРІПЛЕННЯ СТАНЦІЙ", "Бетонні габіони та сітки · +1 макс. HP та +1 HP усім 3 станціям"],
+        repair: ["БРИГАДА РЕМОНТУ", "Терміново відновлює +1 HP пошкодженій або знищеній станції"],
+        manpads: ["ПЗРК STINGER", "Мобільні групи на флангах · автопуск ІЧ-ракет по дронах та КАБах"],
+        irist: ["ЗРК IRIS-T SLM", "Вертикальний пуск · високоточне перехоплення КАБ, КР (Рів.3+ балістика)"],
+        nasams: ["ЗРК NASAMS", "Пускова AIM-120 AMRAAM по важких цілях + прискорює заряд Patriot"]
+      },
       sectorBar: "СЕКТОР 061 // ЗАПОРІЖЖЯ", heroKicker: "ППО ЕНЕРГОСИСТЕМИ // ГЕС · ПС-330 · ТЕС",
       heroSub: "БОЙОВЕ ЧЕРГУВАННЯ", tabTargets: "ДОВІДНИК ЦІЛЕЙ",
       startTitle: "НЕБО ЗАПОРІЖЖЯ",
@@ -588,8 +762,20 @@
       ]
     },
     ru: {
-      score: "ОЧКИ", wave: "ВОЛНА", rem: "ЦЕЛИ", grid: "СЕТЬ", heat: "НАГРЕВ СТВОЛОВ", overheat: "ПЕРЕГРЕВ",
+      score: "ОЧКИ", wave: "ВОЛНА", rem: "ЦЕЛИ", grid: "СЕТЬ", uahLbl: "БЮДЖЕТ", heat: "НАГРЕВ СТВОЛОВ", overheat: "ПЕРЕГРЕВ",
       patriot: "PATRIOT", ready: "ЗАЛП ГОТОВ",
+      shopBtn: "АРСЕНАЛ", shopKicker: "ШТАБ ПВО // ВООРУЖЕНИЕ И РЕМОНТ", shopTitle: "АРСЕНАЛ ПВО", shopClose: "ВЕРНУТЬСЯ В БОЙ",
+      shopBuy: "КУПИТЬ", shopMax: "МАКС. УРОВЕНЬ", shopFull: "ВСЕ ЦЕЛЫ", shopLvl: "УР.", shopDeployed: "В СТРОЮ",
+      reviveHead: "АВАРИЙНОЕ ВОССТАНОВЛЕНИЕ БАЗЫ", reviveBtn: "ПОЧИНИТЬ БАЗУ И ПРОДОЛЖИТЬ (-{cost} ₴)",
+      reviveNeed: "НУЖНО {cost} ₴ (ЕСТЬ {bal} ₴)", gridRestored: "БАЗА ВОССТАНОВЛЕНА // В БОЙ!",
+      shopItems: {
+        cannon: ["35-ММ GEPARD", "Темп огня, охлаждение, радиус AHEAD · на Ур.4+ пробивает броню"],
+        fortify: ["УКРЕПЛЕНИЕ СТАНЦИЙ", "Бетонные габионы и сетки · +1 макс. HP и +1 HP всем 3 станциям"],
+        repair: ["БРИГАДА РЕМОНТА", "Срочно восстанавливает +1 HP повреждённой или уничтоженной станции"],
+        manpads: ["ПЗРК STINGER", "Мобильные расчёты на флангах · автопуск ИК-ракет по дронам и КАБам"],
+        irist: ["ЗРК IRIS-T SLM", "Вертикальный пуск · точный перехват КАБ, КР (Ур.3+ баллистика)"],
+        nasams: ["ЗРК NASAMS", "Пусковая AIM-120 AMRAAM по тяжёлым целям + ускоряет заряд Patriot"]
+      },
       sectorBar: "СЕКТОР 061 // ЗАПОРОЖЬЕ", heroKicker: "ПВО ЭНЕРГОСИСТЕМЫ // ГЭС · ПС-330 · ТЭС",
       heroSub: "БОЕВОЕ ДЕЖУРСТВО", tabTargets: "СПРАВОЧНИК ЦЕЛЕЙ",
       startTitle: "НЕБО ЗАПОРОЖЬЯ",
@@ -634,8 +820,20 @@
       ]
     },
     en: {
-      score: "SCORE", wave: "WAVE", rem: "LEFT", grid: "GRID", heat: "BARREL HEAT", overheat: "OVERHEAT",
+      score: "SCORE", wave: "WAVE", rem: "LEFT", grid: "GRID", uahLbl: "BUDGET", heat: "BARREL HEAT", overheat: "OVERHEAT",
       patriot: "PATRIOT", ready: "FIRE SALVO",
+      shopBtn: "ARSENAL", shopKicker: "AD COMMAND // UPGRADES & REPAIR", shopTitle: "AIR DEFENSE ARSENAL", shopClose: "RETURN TO COMBAT",
+      shopBuy: "BUY", shopMax: "MAX LEVEL", shopFull: "ALL FULL", shopLvl: "LV.", shopDeployed: "ACTIVE",
+      reviveHead: "EMERGENCY BASE RESTORATION", reviveBtn: "REPAIR BASE & CONTINUE (-{cost} ₴)",
+      reviveNeed: "NEED {cost} ₴ (HAVE {bal} ₴)", gridRestored: "GRID RESTORED // BACK ONLINE!",
+      shopItems: {
+        cannon: ["35MM GEPARD", "Higher fire rate, faster cooling, wider AHEAD blast · Lv.4+ AP core"],
+        fortify: ["FORTIFY STATIONS", "Concrete blast walls & cages · +1 max HP & +1 HP to all 3 plants"],
+        repair: ["REPAIR CREW", "Emergency restore +1 HP to most damaged or destroyed station"],
+        manpads: ["MANPADS STINGER", "Flank fire teams · autonomous IR missiles vs drones & KABs"],
+        irist: ["IRIS-T SLM SAM", "Vertical-launch battery · intercepts KABs, cruise & (Lv.3+) ballistics"],
+        nasams: ["NASAMS AMRAAM", "6-cell radar missile battery + accelerates Patriot charge rate"]
+      },
       sectorBar: "SECTOR 061 // ZAPORIZHZHIA", heroKicker: "AIR DEFENSE // DNIPROGES · SUB-330 · THERMAL",
       heroSub: "COMBAT ALERT", tabTargets: "TARGET ID",
       startTitle: "SKY OF ZAPORIZHZHIA",
@@ -692,15 +890,27 @@
     missile: `<svg viewBox="0 0 28 28"><path d="M14 3 Q16.5 6 16.5 9 L16.5 22 L11.5 22 L11.5 9 Q11.5 6 14 3 Z" fill="#e2e8f0"/><polygon points="4,15 14,11 24,15 23,17 14,14 5,17" fill="#94a3b8"/><polygon points="9,23 14,20 19,23 19,24.5 9,24.5" fill="#64748b"/><rect x="11.6" y="9" width="4.8" height="1.6" fill="#dc2626"/></svg>`,
     ballistic: `<svg viewBox="0 0 28 28"><path d="M14 2 L17.5 13 L17.5 23 L10.5 23 L10.5 13 Z" fill="#f1f5f9"/><polygon points="14,2 15.8,8 12.2,8" fill="#1e293b"/><polygon points="7,23 11,19 17,19 21,23 21,25 7,25" fill="#64748b"/><path d="M9 7 Q14 0.5 19 7" fill="none" stroke="#fb7185" stroke-width="1.6"/></svg>`,
     decoy: `<svg viewBox="0 0 28 28"><path d="M14 5 L23 19 L14 16 L5 19 Z" fill="none" stroke="#c4b5fd" stroke-width="1.4" stroke-dasharray="2.5 2"/><text x="14" y="16" text-anchor="middle" fill="#e9d5ff" font-size="9" font-weight="800" font-family="monospace">?</text></svg>`,
-    patriot: `<svg viewBox="0 0 28 28"><path d="M14 3 L16 8 L16 21 L12 21 L12 8 Z" fill="#f8fafc"/><polygon points="9,22 12,18 16,18 19,22 19,24 9,24" fill="#94a3b8"/><polygon points="12.2,21 14,27 15.8,21" fill="#38bdf8"/></svg>`
+    patriot: `<svg viewBox="0 0 28 28"><path d="M14 3 L16 8 L16 21 L12 21 L12 8 Z" fill="#f8fafc"/><polygon points="9,22 12,18 16,18 19,22 19,24 9,24" fill="#94a3b8"/><polygon points="12.2,21 14,27 15.8,21" fill="#38bdf8"/></svg>`,
+    cannon: `<svg viewBox="0 0 28 28"><rect x="4" y="19" width="20" height="5" rx="1" fill="#64748b"/><polygon points="7,19 10,12 18,12 21,19" fill="#94a3b8"/><line x1="12" y1="13" x2="18" y2="4" stroke="#f59e0b" stroke-width="2"/><line x1="16" y1="14" x2="22" y2="5" stroke="#f59e0b" stroke-width="2"/></svg>`,
+    fortify: `<svg viewBox="0 0 28 28"><path d="M14 3 L23 7 V14 C23 19.5 19 23.5 14 25 C9 23.5 5 19.5 5 14 V7 Z" fill="#1e293b" stroke="#4ade80" stroke-width="1.6"/><path d="M10 14 L13 17 L19 11" fill="none" stroke="#4ade80" stroke-width="2"/></svg>`,
+    repair: `<svg viewBox="0 0 28 28"><rect x="11" y="5" width="6" height="18" fill="#4ade80"/><rect x="5" y="11" width="18" height="6" fill="#4ade80"/></svg>`,
+    manpads: `<svg viewBox="0 0 28 28"><line x1="5" y1="20" x2="22" y2="7" stroke="#a3a893" stroke-width="3.2"/><polygon points="21,6 25,5 23,9" fill="#f59e0b"/><circle cx="11" cy="18" r="2.2" fill="#cbd5e1"/><line x1="11" y1="20" x2="11" y2="25" stroke="#cbd5e1" stroke-width="2"/></svg>`,
+    irist: `<svg viewBox="0 0 28 28"><rect x="3" y="20" width="22" height="4" fill="#64748b"/><rect x="6" y="8" width="5" height="12" fill="#94a3b8"/><rect x="13" y="6" width="5" height="14" fill="#cbd5e1"/><polygon points="15.5,2 17.5,6 13.5,6" fill="#38bdf8"/><rect x="20" y="14" width="4" height="6" fill="#475569"/></svg>`,
+    nasams: `<svg viewBox="0 0 28 28"><rect x="3" y="20" width="22" height="4" fill="#64748b"/><g transform="rotate(-24 14 16)"><rect x="7" y="9" width="14" height="9" fill="#94a3b8" stroke="#38bdf8" stroke-width="1"/><line x1="9" y1="12" x2="19" y2="12" stroke="#0f172a" stroke-width="1"/><line x1="9" y1="15" x2="19" y2="15" stroke="#0f172a" stroke-width="1"/></g></svg>`
   };
 
   const $ = (id) => document.getElementById(id);
   $("lblScore").textContent = T.score;
   $("lblWave").textContent = T.wave;
   $("lblRem").textContent = T.rem;
+  $("lblUah").textContent = T.uahLbl;
   $("lblGrid").textContent = T.grid;
   $("lblHeat").textContent = T.heat;
+  $("lblShopBtn").textContent = T.shopBtn;
+  $("tShopKicker").textContent = T.shopKicker;
+  $("tShopTitle").textContent = T.shopTitle;
+  $("btnShopClose").textContent = T.shopClose;
+  $("tReviveHead").textContent = T.reviveHead;
   $("tSectorBar").textContent = T.sectorBar;
   $("tHeroKicker").textContent = T.heroKicker;
   $("tHeroSub").textContent = T.heroSub;
@@ -1189,6 +1399,37 @@
       // Distant high-altitude Su-34 twin AL-31FM1 afterburner roar + subtle Doppler turbine sweep
       playNoise(2.6, 0.085, "lowpass", 440, 130, 0.9, x, { pink: true, attack: 0.55, reverb: 0.92 });
       playTone(640, 380, 1.9, "sine", 0.016, x, { delay: 0.2, attack: 0.45, reverb: 0.82 });
+    },
+    buy: () => {
+      // Crisp mechanical ordnance lock + tactical radio telemetry confirmation
+      const cx = W * 0.5;
+      playNoise(0.032, 0.11, "bandpass", 3100, 1400, 3.2, cx, { attack: 0.002, reverb: 0.12 });
+      playTone(760, 1140, 0.075, "triangle", 0.085, cx, { delay: 0.02, reverb: 0.18 });
+      playTone(1380, 1380, 0.06, "sine", 0.06, cx, { delay: 0.085, reverb: 0.22 });
+    },
+    stinger: (x) => {
+      // Shoulder-fired MANPADS booster ignition whoosh + rapid solid-motor hiss
+      playNoise(0.42, 0.19, "bandpass", 920, 2900, 1.1, x, { attack: 0.012, saturate: true, reverb: 0.55 });
+      playTone(210, 82, 0.16, "sawtooth", 0.09, x, { lp: 620, reverb: 0.35 });
+    },
+    irisLaunch: (x) => {
+      // IRIS-T SLM vertical canister cold pop + roaring high-G solid rocket motor
+      playTone(108, 34, 0.16, "triangle", 0.2, x, { saturate: true, reverb: 0.5 });
+      playNoise(0.78, 0.26, "bandpass", 460, 3100, 0.9, x, { pink: true, delay: 0.04, attack: 0.03, saturate: true, reverb: 0.72 });
+      playNoise(0.55, 0.15, "highpass", 2000, 4400, 0.8, x, { delay: 0.06, reverb: 0.65 });
+    },
+    nasamsLaunch: (x) => {
+      // NASAMS AIM-120 AMRAAM canister tube punch + supersonic booster tear
+      playTone(132, 42, 0.14, "triangle", 0.21, x, { saturate: true, reverb: 0.52 });
+      playNoise(0.68, 0.25, "bandpass", 620, 3400, 0.85, x, { pink: true, delay: 0.02, attack: 0.02, saturate: true, reverb: 0.74 });
+    },
+    gridRestore: () => {
+      // Heavy HV substation breaker close + turbine power-up sweep + counter-barrage surge
+      const cx = W * 0.5;
+      playTone(62, 240, 0.95, "sawtooth", 0.14, cx, { lp: 680, attack: 0.08, saturate: true, reverb: 0.78 });
+      playNoise(0.52, 0.22, "bandpass", 520, 2200, 1.0, cx, { pink: true, delay: 0.05, reverb: 0.72 });
+      playTone(880, 1320, 0.14, "sine", 0.07, cx, { delay: 0.35, reverb: 0.3 });
+      playTone(1320, 1760, 0.18, "sine", 0.07, cx, { delay: 0.48, reverb: 0.38 });
     }
   };
 
@@ -1240,7 +1481,7 @@
     cam.zoom += (1 - cam.zoom) * Math.min(1, dt * 7.5);
 
     // Subtle 3D CSS perspective tilt on start menu hero & tactical dock
-    if (state.mode !== "playing") {
+    if (state.mode === "menu") {
       const ry = (cam.x / 22) * 4.2;
       const rx = (-cam.y / 12) * 2.5;
       const hero = document.querySelector(".hero-block");
@@ -1385,21 +1626,63 @@
   // =========================================================================
   const state = {
     mode: "menu",
-    score: 0, wave: 1, kills: 0, shots: 0, hits: 0,
+    score: 0, uah: 0, revives: 0, wave: 1, kills: 0, shots: 0, hits: 0,
     combo: 1, bestCombo: 1, missStreak: 0,
     heat: 0, overheated: false, overheatTimer: 0, lastShotAge: 1,
     patriotCharge: 0,
+    upgrades: { cannon: 1, fortify: 0, manpads: 0, irist: 0, nasams: 0 },
+    adTimers: { manpadsL: 1.4, manpadsR: 2.6, irist: 2.0, nasams: 2.8 },
+    adFlash: { manpadsL: 0, manpadsR: 0, irist: 0, nasams: 0 },
     shake: 0, blackoutFlash: 0, skyFlash: 0, lightningFlash: 0, lightningTimer: 4, fogAlpha: 0,
     time: 0,
     waveRemainingToSpawn: 0, spawnTimer: 0, waveCooldown: 0,
     pointerDown: false, pointerX: 0, pointerY: 0, autoFireCd: 0,
     plants: [], turrets: [],
     enemies: [], shells: [], bursts: [], smokePuffs: [], casings: [],
-    patriots: [], particles: [], texts: [], warnings: [], reticles: [],
+    patriots: [], adMissiles: [], particles: [], texts: [], warnings: [], reticles: [],
     su34Sorties: [], distantKabs: [], distantFlares: []
   };
   let menuSu34Timer = 0.8;
   let ambientSu34Cooldown = 5.5;
+
+  const UPGRADE_COSTS = {
+    cannon: [450, 900, 1600, 2600],
+    fortify: [500, 1100, 2100],
+    manpads: [700, 1400, 2400],
+    irist: [1500, 2800, 4500],
+    nasams: [1100, 2200, 3600]
+  };
+  const REPAIR_COST = 350;
+  function getReviveCost() {
+    return Math.round((800 * Math.pow(1.9, state.revives)) / 100) * 100;
+  }
+  function uahForEnemy(kind) {
+    const base = kind === "ballistic" ? 550
+      : (kind === "missile" ? 320
+      : (kind === "kab" ? 280
+      : (kind === "heavy" ? 220
+      : (kind === "jet" ? 140 : 80))));
+    const mult = 1 + (state.combo - 1) * 0.1;
+    return Math.round((base * mult) / 5) * 5;
+  }
+  function getItemCost(key) {
+    if (key === "repair") return REPAIR_COST;
+    const arr = UPGRADE_COSTS[key];
+    if (!arr) return Infinity;
+    const idx = key === "cannon" ? (state.upgrades.cannon - 1) : state.upgrades[key];
+    return idx >= arr.length ? null : arr[idx];
+  }
+  function hasDamagedPlant() {
+    return state.plants.some((p) => p.hp < p.maxHp);
+  }
+  function canAffordAnyShopItem() {
+    if (state.uah >= REPAIR_COST && hasDamagedPlant()) return true;
+    for (const key of ["cannon", "fortify", "manpads", "irist", "nasams"]) {
+      const c = getItemCost(key);
+      if (c !== null && state.uah >= c) return true;
+    }
+    return false;
+  }
 
   function makePlantsAndTurrets() {
     const xs = [W * 0.18, W * 0.50, W * 0.82];
@@ -1502,13 +1785,17 @@
     ensureAudio();
     hideThreatAlert();
     Object.assign(state, {
-      mode: "playing", score: 0, wave: 1, kills: 0, shots: 0, hits: 0,
+      mode: "playing", score: 0, uah: 0, revives: 0, wave: 1, kills: 0, shots: 0, hits: 0,
       combo: 1, bestCombo: 1, missStreak: 0,
       heat: 0, overheated: false, overheatTimer: 0, lastShotAge: 1,
-      patriotCharge: 30, shake: 0, blackoutFlash: 0, skyFlash: 0, lightningFlash: 0, fogAlpha: 0,
+      patriotCharge: 30,
+      upgrades: { cannon: 1, fortify: 0, manpads: 0, irist: 0, nasams: 0 },
+      adTimers: { manpadsL: 1.2, manpadsR: 2.2, irist: 1.6, nasams: 2.0 },
+      adFlash: { manpadsL: 0, manpadsR: 0, irist: 0, nasams: 0 },
+      shake: 0, blackoutFlash: 0, skyFlash: 0, lightningFlash: 0, fogAlpha: 0,
       waveCooldown: 0, pointerDown: false, autoFireCd: 0,
       enemies: [], shells: [], bursts: [], smokePuffs: [], casings: [],
-      patriots: [], particles: [], texts: [], warnings: [], reticles: [],
+      patriots: [], adMissiles: [], particles: [], texts: [], warnings: [], reticles: [],
       su34Sorties: [], distantKabs: [], distantFlares: []
     });
     ambientSu34Cooldown = 4.5;
@@ -1516,10 +1803,176 @@
     document.body.classList.remove("in-menu");
     $("startOverlay").classList.add("hidden");
     $("pauseOverlay").classList.add("hidden");
+    $("shopOverlay").classList.add("hidden");
     $("gameOverOverlay").classList.add("hidden");
     $("recordBanner").classList.remove("show");
     startWave(1);
     updateHud();
+  }
+
+  function renderShop() {
+    $("shopBalVal").textContent = `${state.uah.toLocaleString()} ₴`;
+    const keys = ["cannon", "fortify", "repair", "manpads", "irist", "nasams"];
+    const maxMap = { cannon: 5, fortify: 3, manpads: 3, irist: 3, nasams: 3 };
+    $("shopGrid").innerHTML = keys.map((key) => {
+      const [name, desc] = T.shopItems[key];
+      const cost = getItemCost(key);
+      let lvlTxt = "";
+      let isMax = false;
+      let canBuy = false;
+      if (key === "repair") {
+        const damaged = hasDamagedPlant();
+        const hpSum = state.plants.reduce((s, p) => s + p.hp, 0);
+        const maxSum = state.plants.reduce((s, p) => s + p.maxHp, 0);
+        lvlTxt = `${hpSum}/${maxSum} HP`;
+        isMax = !damaged;
+        canBuy = damaged && state.uah >= REPAIR_COST;
+      } else {
+        const lv = state.upgrades[key];
+        const mx = maxMap[key];
+        lvlTxt = `${T.shopLvl} ${lv}/${mx}`;
+        isMax = cost === null;
+        canBuy = !isMax && state.uah >= cost;
+      }
+      const btnCls = isMax ? "maxed" : (canBuy ? "ready" : "");
+      const btnBody = isMax
+        ? `<span>${key === "repair" ? T.shopFull : T.shopMax}</span>`
+        : `<span>${T.shopBuy}</span><span>${cost.toLocaleString()} ₴</span>`;
+      return `<div class="shop-item${canBuy ? " affordable" : ""}${isMax ? " maxed" : ""}">
+        <div>
+          <div class="si-head">
+            <div class="si-ico">${SVG_ICONS[key] || ""}</div>
+            <div class="si-title">
+              <div class="si-name">${name}</div>
+              <div class="si-lvl">${lvlTxt}</div>
+            </div>
+          </div>
+          <div class="si-desc">${desc}</div>
+        </div>
+        <button class="si-buy ${btnCls}" type="button" data-shop-key="${key}" ${!canBuy ? "disabled" : ""}>${btnBody}</button>
+      </div>`;
+    }).join("");
+  }
+
+  function openShop() {
+    if (state.mode !== "playing") return;
+    state.mode = "shop";
+    state.pointerDown = false;
+    updateDroneHum();
+    syncAlertTicker();
+    renderShop();
+    $("shopOverlay").classList.remove("hidden");
+  }
+
+  function closeShop() {
+    if (state.mode !== "shop") return;
+    state.mode = "playing";
+    $("shopOverlay").classList.add("hidden");
+    syncAlertTicker();
+    updateHud();
+    lastTs = performance.now();
+  }
+
+  function toggleShop() {
+    if (state.mode === "playing") openShop();
+    else if (state.mode === "shop") closeShop();
+  }
+
+  function buyShopItem(key) {
+    if (state.mode !== "shop") return;
+    const cost = getItemCost(key);
+    if (cost === null || state.uah < cost) return;
+    if (key === "repair") {
+      if (!hasDamagedPlant()) return;
+      const target = state.plants
+        .filter((p) => p.hp < p.maxHp)
+        .sort((a, b) => a.hp - b.hp)[0];
+      if (!target) return;
+      state.uah -= cost;
+      target.hp = Math.min(target.maxHp, target.hp + 1);
+      addParticles(target.x, target.y - 20, "#4ade80", 24, 165, 0.72, true);
+      addFloatText(target.x, target.y - 46, T.repaired, "#6ee7b7", 13);
+    } else if (key === "fortify") {
+      state.uah -= cost;
+      state.upgrades.fortify += 1;
+      const newMax = 2 + state.upgrades.fortify;
+      for (const p of state.plants) {
+        p.maxHp = newMax;
+        p.hp = Math.min(newMax, p.hp + 1);
+        addParticles(p.x, p.y - 18, "#4ade80", 16, 145, 0.65, true);
+      }
+      addFloatText(W * 0.5, groundY - 62, `+1 MAX HP`, "#4ade80", 15);
+    } else if (key === "cannon") {
+      state.uah -= cost;
+      state.upgrades.cannon += 1;
+      state.overheated = false;
+      state.heat = 0;
+      for (const tr of state.turrets) addParticles(tr.x, tr.y - 12, "#fbbf24", 14, 130, 0.55, true);
+      addFloatText(W * 0.5, groundY - 56, `GEPARD ${T.shopLvl} ${state.upgrades.cannon}`, "#fbbf24", 15);
+    } else if (key === "manpads" || key === "irist" || key === "nasams") {
+      state.uah -= cost;
+      state.upgrades[key] += 1;
+      if (key === "manpads") { state.adTimers.manpadsL = 0.5; state.adTimers.manpadsR = 0.9; }
+      else if (key === "irist") { state.adTimers.irist = 0.55; }
+      else if (key === "nasams") { state.adTimers.nasams = 0.55; }
+      const sx = key === "irist" ? W * 0.265 : (key === "nasams" ? W * 0.735 : W * 0.08);
+      addParticles(sx, groundY - 12, "#38bdf8", 22, 160, 0.65, true);
+      addFloatText(sx, groundY - 48, `${T.shopItems[key][0]} ${T.shopLvl}${state.upgrades[key]}`, "#7dd3fc", 14);
+    }
+    sfx.buy();
+    haptic("notify", "success");
+    renderShop();
+    updateHud();
+  }
+
+  function updateRevivePanel() {
+    const cost = getReviveCost();
+    const canRevive = state.uah >= cost;
+    $("reviveBal").textContent = `${state.uah.toLocaleString()} ₴`;
+    $("reviveBox").classList.toggle("locked", !canRevive);
+    const btn = $("btnRevive");
+    btn.disabled = !canRevive;
+    btn.textContent = canRevive
+      ? T.reviveBtn.replace("{cost}", cost.toLocaleString())
+      : T.reviveNeed.replace("{cost}", cost.toLocaleString()).replace("{bal}", state.uah.toLocaleString());
+  }
+
+  function reviveBase() {
+    if (state.mode !== "gameover") return;
+    const cost = getReviveCost();
+    if (state.uah < cost) return;
+    state.uah -= cost;
+    state.revives += 1;
+    // Restore all 3 stations and reset barrel thermal lockout
+    for (const p of state.plants) {
+      p.hp = Math.max(2, Math.ceil(p.maxHp * 0.65));
+      p.hitFlash = 0.28;
+      addParticles(p.x, p.y - 20, "#4ade80", 30, 220, 0.85, true);
+      addParticles(p.x, p.y - 24, "#fde047", 14, 175, 0.6, true);
+    }
+    // Emergency EMP / counter-barrage clears diving threats right above the plants for safe breathing room
+    for (let i = state.enemies.length - 1; i >= 0; i--) {
+      const e = state.enemies[i];
+      if (e.y > groundY * 0.30) {
+        addParticles(e.x, e.y, "#7dd3fc", 18, 190, 0.55, true);
+        state.enemies.splice(i, 1);
+      }
+    }
+    state.heat = 0;
+    state.overheated = false;
+    state.overheatTimer = 0;
+    state.blackoutFlash = 0;
+    state.skyFlash = 0.38;
+    state.shake = 9;
+    kickCamZoom(0.022);
+    state.mode = "playing";
+    $("gameOverOverlay").classList.add("hidden");
+    sfx.gridRestore();
+    haptic("notify", "success");
+    addFloatText(W * 0.5, H * 0.38, T.gridRestored, "#4ade80", 17);
+    syncAlertTicker();
+    updateHud();
+    lastTs = performance.now();
   }
 
   function livingPlants() { return state.plants.filter((p) => p.hp > 0); }
@@ -1867,7 +2320,8 @@
     const muzzleX = turret.x + Math.cos(angle) * 25 + perpX;
     const muzzleY = (turret.y - 9) + Math.sin(angle) * 25 + perpY;
 
-    const shellSpeed = Math.max(670, H * 1.06);
+    const cannonLv = state.upgrades.cannon || 1;
+    const shellSpeed = Math.max(670, H * 1.06) * (1 + (cannonLv - 1) * 0.08);
     const flightTime = dist / shellSpeed;
     state.shells.push({
       x: muzzleX, y: muzzleY, sx: muzzleX, sy: muzzleY,
@@ -1879,10 +2333,11 @@
 
     state.shots += 1;
     state.lastShotAge = 0;
-    state.heat = Math.min(100, state.heat + 18.5);
+    const heatAdd = Math.max(10.5, 18.5 - (cannonLv - 1) * 2.0);
+    state.heat = Math.min(100, state.heat + heatAdd);
     if (state.heat >= 100) {
       state.overheated = true;
-      state.overheatTimer = 2.15;
+      state.overheatTimer = Math.max(1.25, 2.15 - (cannonLv - 1) * 0.2);
       sfx.overheat();
       haptic("notify", "error");
       addFloatText(turret.x, groundY - 38, T.overheat, "#fb7185", 14);
@@ -1922,9 +2377,46 @@
     updateHud();
   }
 
+  function creditEnemyKill(e, isAutoAD = false, adLabel = "") {
+    state.kills += 1;
+    const mult = isAutoAD ? Math.min(3, state.combo) : state.combo;
+    const gained = Math.round(e.pts * mult);
+    state.score += gained;
+    const uahGain = uahForEnemy(e.kind);
+    state.uah += uahGain;
+    const nasamsBoost = 1 + (state.upgrades.nasams || 0) * 0.26;
+    const pBonus = (e.kind === "ballistic" ? 25 : (e.kind === "kab" ? 18 : (e.kind === "missile" || e.kind === "heavy" ? 16 : 10))) * nasamsBoost;
+    state.patriotCharge = Math.min(100, state.patriotCharge + pBonus);
+    if (e.kind === "ballistic") {
+      sfx.ballisticBoom(e.x);
+      kickCamZoom(0.025);
+      state.skyFlash = Math.max(state.skyFlash, 0.36);
+      state.shake = Math.max(state.shake, 11);
+      addParticles(e.x, e.y, "#e0f2fe", 34, 310, 0.85, true);
+      addParticles(e.x, e.y, "#fb923c", 28, 250, 0.72, true);
+      addSmokePuff(e.x, e.y, 26, "rgba(30,41,59,0.58)", 2.7, -14);
+      addFloatText(e.x, e.y - 30, T.ballisticDown, "#7dd3fc", 15);
+    } else if (e.kind === "kab") {
+      sfx.ballisticBoom(e.x);
+      state.skyFlash = Math.max(state.skyFlash, 0.24);
+      state.shake = Math.max(state.shake, 7.5);
+      addParticles(e.x, e.y, "#fbbf24", 30, 260, 0.75, true);
+      addSmokePuff(e.x, e.y, 22, "rgba(24,31,42,0.55)", 2.4, -15);
+      addFloatText(e.x, e.y - 28, T.kabDown, "#fde047", 14);
+    } else {
+      addParticles(e.x, e.y, e.kind === "missile" ? "#fb923c" : "#fb7185", 26, 240, 0.68, true);
+      addParticles(e.x, e.y, "#fef08a", 10, 160, 0.42, true);
+      addSmokePuff(e.x, e.y, 18, "rgba(30,41,59,0.48)", 2.1, -14);
+    }
+    const prefix = adLabel ? `${adLabel} ` : "";
+    addFloatText(e.x, e.y - 6, `${prefix}+${gained} · +${uahGain} ₴`, isAutoAD ? "#4ade80" : "#fde047", 13.5);
+  }
+
   function detonateFlak(x, y, isPatriot = false) {
+    const cannonLv = state.upgrades.cannon || 1;
     const baseR = Math.max(46, Math.min(62, Math.min(W, H) * 0.128));
-    const maxR = isPatriot ? baseR * 1.25 : Math.max(40, baseR - Math.min(10, (state.wave - 1) * 0.9));
+    const blastMult = isPatriot ? 1.25 : (1 + (cannonLv - 1) * 0.10);
+    const maxR = isPatriot ? baseR * 1.25 : Math.max(40, (baseR - Math.min(10, (state.wave - 1) * 0.9)) * blastMult);
     // Multi-lobe explosion burst + lingering dark flak smoke
     const lobes = [];
     for (let k = 0; k < 5; k++) {
@@ -1941,7 +2433,8 @@
     let killsThisBurst = 0, hitAnyReal = false, hitDecoy = false;
     for (let i = state.enemies.length - 1; i >= 0; i--) {
       const e = state.enemies[i];
-      if (Math.hypot(e.x - x, e.y - y) <= maxR + e.radius) {
+      const dToBurst = Math.hypot(e.x - x, e.y - y);
+      if (dToBurst <= maxR + e.radius) {
         if (e.kind === "decoy") {
           if (!isPatriot) {
             hitDecoy = true;
@@ -1953,36 +2446,11 @@
           continue;
         }
         hitAnyReal = true;
-        e.hp -= isPatriot ? 2 : 1;
+        const apCore = !isPatriot && cannonLv >= 4 && dToBurst <= maxR * 0.48;
+        e.hp -= (isPatriot || apCore) ? 2 : 1;
         if (e.hp <= 0) {
           killsThisBurst += 1;
-          state.kills += 1;
-          const gained = Math.round(e.pts * state.combo);
-          state.score += gained;
-          const pBonus = e.kind === "ballistic" ? 25 : (e.kind === "kab" ? 18 : (e.kind === "missile" || e.kind === "heavy" ? 16 : 10));
-          state.patriotCharge = Math.min(100, state.patriotCharge + pBonus);
-          if (e.kind === "ballistic") {
-            sfx.ballisticBoom(e.x);
-            kickCamZoom(0.025);
-            state.skyFlash = Math.max(state.skyFlash, 0.36);
-            state.shake = Math.max(state.shake, 11);
-            addParticles(e.x, e.y, "#e0f2fe", 34, 310, 0.85, true);
-            addParticles(e.x, e.y, "#fb923c", 28, 250, 0.72, true);
-            addSmokePuff(e.x, e.y, 26, "rgba(30,41,59,0.58)", 2.7, -14);
-            addFloatText(e.x, e.y - 26, T.ballisticDown, "#7dd3fc", 15);
-          } else if (e.kind === "kab") {
-            sfx.ballisticBoom(e.x);
-            state.skyFlash = Math.max(state.skyFlash, 0.24);
-            state.shake = Math.max(state.shake, 7.5);
-            addParticles(e.x, e.y, "#fbbf24", 30, 260, 0.75, true);
-            addSmokePuff(e.x, e.y, 22, "rgba(24,31,42,0.55)", 2.4, -15);
-            addFloatText(e.x, e.y - 24, T.kabDown, "#fde047", 14);
-          } else {
-            addParticles(e.x, e.y, e.kind === "missile" ? "#fb923c" : "#fb7185", 26, 240, 0.68, true);
-            addParticles(e.x, e.y, "#fef08a", 10, 160, 0.42, true);
-            addSmokePuff(e.x, e.y, 18, "rgba(30,41,59,0.48)", 2.1, -14);
-          }
-          addFloatText(e.x, e.y - 6, `+${gained}`, "#fde047", 15);
+          creditEnemyKill(e, false, "");
           state.enemies.splice(i, 1);
         } else {
           e.hitFlash = 0.25;
@@ -2054,6 +2522,7 @@
     $("goAcc").textContent = `${acc}%`;
     $("goRankTag").textContent = "";
     $("recordBanner").classList.remove("show");
+    updateRevivePanel();
     $("gameOverOverlay").classList.remove("hidden");
     await submitScoreAndRefreshLb();
   }
@@ -2123,6 +2592,10 @@
     const activeReal = state.enemies.filter((e) => e.kind !== "decoy").length + state.warnings.length;
     $("valRem").textContent = String(state.waveRemainingToSpawn + activeReal);
     $("valCombo").textContent = `×${state.combo}`;
+    const uahStr = `${state.uah.toLocaleString()} ₴`;
+    $("valUah").textContent = uahStr;
+    $("valShopBtn").textContent = uahStr;
+    $("btnShop").classList.toggle("can-buy", canAffordAnyShopItem());
 
     const hpSum = state.plants.reduce((s, p) => s + p.hp, 0);
     const maxSum = state.plants.reduce((s, p) => s + p.maxHp, 0) || 6;
@@ -2162,24 +2635,26 @@
     }
     updateSu34System(dt);
 
-    // Hold-to-fire controlled burst
+    // Hold-to-fire controlled burst (accelerated by Gepard cannon upgrades)
+    const cannonLv = state.upgrades.cannon || 1;
     if (state.pointerDown && !state.overheated) {
       state.autoFireCd -= dt;
       if (state.autoFireCd <= 0) {
         fireAt(state.pointerX, state.pointerY);
-        state.autoFireCd = 0.21;
+        state.autoFireCd = Math.max(0.125, 0.21 - (cannonLv - 1) * 0.02);
       }
     }
 
-    // Barrel cooling
+    // Barrel cooling (accelerated by Gepard upgrades)
     state.lastShotAge += dt;
     if (state.overheated) {
+      const ovMax = Math.max(1.25, 2.15 - (cannonLv - 1) * 0.2);
       state.overheatTimer -= dt;
-      state.heat = Math.max(0, (state.overheatTimer / 2.15) * 100);
+      state.heat = Math.max(0, (state.overheatTimer / ovMax) * 100);
       if (state.overheatTimer <= 0) { state.overheated = false; state.heat = 0; }
       updateHud();
     } else if (state.heat > 0) {
-      const coolRate = state.lastShotAge > 0.35 ? 36 : 19;
+      const coolRate = (state.lastShotAge > 0.35 ? 36 : 19) * (1 + (cannonLv - 1) * 0.14);
       state.heat = Math.max(0, state.heat - coolRate * dt);
       updateHud();
     }
@@ -2238,10 +2713,12 @@
       }
     } else if (state.enemies.length === 0 && state.warnings.length === 0) {
       const waveBonus = 150 * state.wave + livingPlants().length * 75;
+      const uahWaveBonus = 250 + state.wave * 150 + livingPlants().length * 80;
       state.score += waveBonus;
+      state.uah += uahWaveBonus;
       sfx.waveClear();
       haptic("notify", "success");
-      addFloatText(W / 2, H * 0.36, `+${waveBonus}`, "#34d399", 21);
+      addFloatText(W / 2, H * 0.34, `+${waveBonus} · +${uahWaveBonus} ₴`, "#4ade80", 19);
       if (state.wave % 3 === 0) {
         const damaged = state.plants.find((p) => p.hp > 0 && p.hp < p.maxHp);
         if (damaged) {
@@ -2412,6 +2889,188 @@
       if (p.trail.length > 20) p.trail.shift();
       if (Math.random() < dt * 28) addSmokePuff(p.x, p.y, 6, "rgba(224,242,254,0.28)", 0.7, -4);
       if (p.life <= 0 || p.y < -40) state.patriots.splice(i, 1);
+    }
+
+    // Autonomous Air-Defense Systems (ПЗРК Stinger, ЗРК IRIS-T SLM, ЗРК NASAMS)
+    for (const fk of ["manpadsL", "manpadsR", "irist", "nasams"]) {
+      if (state.adFlash[fk] > 0) state.adFlash[fk] = Math.max(0, state.adFlash[fk] - dt);
+    }
+    const pickAdTarget = (allowBallistic, preferHeavy) => {
+      const lockedSet = new Set(state.adMissiles.map((m) => m.target));
+      const pool = state.enemies.filter((e) =>
+        e.kind !== "decoy" && e.y > 18 && (allowBallistic || e.kind !== "ballistic")
+      );
+      if (!pool.length) return null;
+      pool.sort((a, b) => {
+        const prio = (e) => {
+          let s = e.y;
+          if (preferHeavy) {
+            if (e.kind === "ballistic") s += 620;
+            else if (e.kind === "missile") s += 320;
+            else if (e.kind === "kab") s += 260;
+            else if (e.kind === "heavy") s += 160;
+          } else {
+            if (e.kind === "kab") s += 120;
+            else if (e.kind === "jet") s += 80;
+          }
+          if (lockedSet.has(e)) s -= 260; // spread fire across distinct targets
+          return s;
+        };
+        return prio(b) - prio(a);
+      });
+      return pool[0];
+    };
+
+    // 1. ПЗРК Stinger Mobile Flank Teams (Lv.1 left flank, Lv.2+ both flanks, Lv.3 dual-seeker 2 HP)
+    const mpLv = state.upgrades.manpads || 0;
+    if (mpLv > 0) {
+      const mpCd = mpLv === 1 ? 4.6 : (mpLv === 2 ? 3.8 : 2.9);
+      const mpDmg = mpLv >= 3 ? 2 : 1;
+      const sites = mpLv >= 2
+        ? [{ k: "manpadsL", x: W * 0.075 }, { k: "manpadsR", x: W * 0.925 }]
+        : [{ k: "manpadsL", x: W * 0.075 }];
+      for (const site of sites) {
+        state.adTimers[site.k] -= dt;
+        if (state.adTimers[site.k] <= 0) {
+          const tgt = pickAdTarget(false, false);
+          if (tgt) {
+            state.adTimers[site.k] = mpCd;
+            state.adFlash[site.k] = 0.22;
+            const ang = Math.atan2((tgt.y - 10) - (groundY - 10), tgt.x - site.x);
+            const sp = Math.max(540, H * 0.85);
+            state.adMissiles.push({
+              kind: "stinger", x: site.x, y: groundY - 10,
+              vx: Math.cos(ang) * sp * 0.75, vy: Math.sin(ang) * sp * 0.75,
+              speed: sp, dmg: mpDmg, target: tgt, age: 0, life: 3.4, trail: []
+            });
+            addSmokePuff(site.x, groundY - 10, 8, "rgba(226,232,240,0.34)", 0.9, -12);
+            sfx.stinger(site.x);
+          } else {
+            state.adTimers[site.k] = 0.35;
+          }
+        }
+      }
+    }
+
+    // 2. ЗРК IRIS-T SLM Vertical-Launch Battery (Lv.1-3: 1/2/3 missile salvo, Lv.3 anti-ballistic!)
+    const irLv = state.upgrades.irist || 0;
+    if (irLv > 0) {
+      state.adTimers.irist -= dt;
+      if (state.adTimers.irist <= 0) {
+        const tgt0 = pickAdTarget(irLv >= 3, true);
+        if (tgt0) {
+          state.adTimers.irist = irLv === 1 ? 5.4 : (irLv === 2 ? 4.5 : 3.7);
+          state.adFlash.irist = 0.34;
+          const ix = W * 0.265;
+          const salvoN = irLv;
+          sfx.irisLaunch(ix);
+          addSmokePuff(ix, groundY - 18, 15, "rgba(224,242,254,0.38)", 1.35, -22);
+          for (let k = 0; k < salvoN; k++) {
+            const tgt = pickAdTarget(irLv >= 3, true);
+            if (!tgt) break;
+            state.adMissiles.push({
+              kind: "irist", x: ix + (k - (salvoN - 1) * 0.5) * 4.5, y: groundY - 18,
+              vx: (k - (salvoN - 1) * 0.5) * 26, vy: -320 - k * 35,
+              speed: Math.max(700, H * 1.08), dmg: 2, target: tgt, age: 0, life: 3.8, trail: []
+            });
+          }
+        } else {
+          state.adTimers.irist = 0.35;
+        }
+      }
+    }
+
+    // 3. ЗРК NASAMS 6-Tube AMRAAM Launcher (Lv.1-3: fast heavy/missile/ballistic interceptor)
+    const naLv = state.upgrades.nasams || 0;
+    if (naLv > 0) {
+      state.adTimers.nasams -= dt;
+      if (state.adTimers.nasams <= 0) {
+        const tgt0 = pickAdTarget(true, true);
+        if (tgt0) {
+          state.adTimers.nasams = naLv === 1 ? 5.8 : (naLv === 2 ? 4.6 : 3.6);
+          state.adFlash.nasams = 0.32;
+          const nx = W * 0.735;
+          const salvoN = naLv >= 3 ? 2 : 1;
+          sfx.nasamsLaunch(nx);
+          addSmokePuff(nx, groundY - 14, 13, "rgba(253,230,138,0.32)", 1.15, -16);
+          for (let k = 0; k < salvoN; k++) {
+            const tgt = pickAdTarget(true, true);
+            if (!tgt) break;
+            const ang = Math.atan2(tgt.y - (groundY - 14), tgt.x - nx);
+            state.adMissiles.push({
+              kind: "nasams", x: nx + (k ? 4 : -4), y: groundY - 14,
+              vx: Math.cos(ang) * 260, vy: -280 - k * 30,
+              speed: Math.max(780, H * 1.2), dmg: 2, target: tgt, age: 0, life: 3.6, trail: []
+            });
+          }
+        } else {
+          state.adTimers.nasams = 0.35;
+        }
+      }
+    }
+
+    // Update Autonomous AD Missiles (Stinger, IRIS-T SLM, NASAMS AMRAAM)
+    for (let i = state.adMissiles.length - 1; i >= 0; i--) {
+      const m = state.adMissiles[i];
+      m.age += dt;
+      m.life -= dt;
+      if (!m.target || !state.enemies.includes(m.target)) {
+        m.target = pickAdTarget(m.kind !== "stinger", m.kind !== "stinger");
+      }
+      if (m.target) {
+        const dx = m.target.x - m.x, dy = m.target.y - m.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        // IRIS-T SLM clears vertical canister first (~0.24s) before high-G pitch-over!
+        if (!(m.kind === "irist" && m.age < 0.24)) {
+          const turnRate = m.kind === "irist" ? 15 : (m.kind === "nasams" ? 13 : 10);
+          let tvx = (dx / dist) * m.speed;
+          let tvy = (dy / dist) * m.speed;
+          if (m.kind === "stinger") {
+            const wob = Math.sin(m.age * 28) * 65;
+            tvx += (-dy / dist) * wob;
+            tvy += (dx / dist) * wob;
+          }
+          m.vx += (tvx - m.vx) * Math.min(1, dt * turnRate);
+          m.vy += (tvy - m.vy) * Math.min(1, dt * turnRate);
+        }
+        if (dist < 22 + m.target.radius * 0.4) {
+          const tgt = m.target;
+          const isHigh = m.kind !== "stinger";
+          const br = isHigh ? 34 : 24;
+          const lobes = [];
+          for (let k = 0; k < 4; k++) {
+            const a = (k / 4) * Math.PI * 2 + Math.random() * 0.7;
+            lobes.push({ ox: Math.cos(a) * br * 0.25, oy: Math.sin(a) * br * 0.25, sr: 0.5 + Math.random() * 0.3 });
+          }
+          state.bursts.push({ x: tgt.x, y: tgt.y, r: 6, maxR: br, life: 0.32, maxLife: 0.32, isPatriot: isHigh, lobes, tilt: (Math.random() - 0.5) * 0.45 });
+          sfx.burst(tgt.x);
+          tgt.hp -= m.dmg;
+          if (tgt.hp <= 0) {
+            const tag = m.kind === "irist" ? "IRIS-T" : (m.kind === "nasams" ? "NASAMS" : "ПЗРК");
+            creditEnemyKill(tgt, true, tag);
+            sfx.kill(tgt.x, Math.min(3, state.combo));
+            const idx = state.enemies.indexOf(tgt);
+            if (idx >= 0) state.enemies.splice(idx, 1);
+          } else {
+            tgt.hitFlash = 0.25;
+            addParticles(tgt.x, tgt.y, "#7dd3fc", 14, 175, 0.38, true);
+            sfx.armor(tgt.x);
+          }
+          updateHud();
+          state.adMissiles.splice(i, 1);
+          continue;
+        }
+      }
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      m.trail.push({ x: m.x, y: m.y });
+      if (m.trail.length > (m.kind === "stinger" ? 18 : 22)) m.trail.shift();
+      if (Math.random() < dt * 24) {
+        addSmokePuff(m.x, m.y, m.kind === "stinger" ? 4.5 : 5.5, "rgba(224,242,254,0.24)", 0.62, -4);
+      }
+      if (m.life <= 0 || m.y < -50 || m.x < -50 || m.x > W + 50) {
+        state.adMissiles.splice(i, 1);
+      }
     }
 
     // Update bursts, smoke, casings, reticles, particles, texts
@@ -2788,6 +3447,59 @@
       }
     }
 
+    // 3D Fortifications purchased in Arsenal (concrete HESCO blast walls & anti-Shahed steel cage!)
+    const fortLv = state.upgrades.fortify || 0;
+    if (fortLv >= 1 && alive) {
+      const span = p.kind === "ges" ? 49 : 38;
+      // 3D Reinforced Concrete HESCO Gabion Blast Walls flanking the station
+      for (const side of [-1, 1]) {
+        const wx = side * span;
+        ctx.fillStyle = "#3f4a3e";
+        ctx.beginPath();
+        ctx.moveTo(wx - 4, 0); ctx.lineTo(wx - 3, -11); ctx.lineTo(wx + 3, -11); ctx.lineTo(wx + 4, 0); ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#5c695b";
+        ctx.beginPath();
+        ctx.moveTo(wx - 3, -11); ctx.lineTo(wx + 3, -11);
+        ctx.lineTo(wx + 3 + sx * 0.35, -13.5); ctx.lineTo(wx - 3 + sx * 0.35, -13.5); ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.35)"; ctx.lineWidth = 0.7;
+        ctx.beginPath(); ctx.moveTo(wx - 3, -5.5); ctx.lineTo(wx + 3, -5.5); ctx.stroke();
+      }
+      // Low concrete anti-shrapnel front blast wall along embankment
+      ctx.fillStyle = "#2b3544";
+      ctx.fillRect(-span + 4, -5.5, (span - 4) * 2, 5.5);
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(-span + 4, -6.8, (span - 4) * 2, 1.5);
+    }
+    if (fortLv >= 2 && alive) {
+      // 3D Anti-Shahed Steel Mesh Canopy Cage ("мангал" / reinforced protective truss!)
+      const cSpan = p.kind === "ges" ? 45 : 37;
+      const cTop = p.kind === "ges" ? -56 : (p.kind === "thermal" ? -47 : -50);
+      ctx.strokeStyle = fortLv >= 3 ? "rgba(74, 222, 128, 0.45)" : "rgba(148, 163, 184, 0.48)";
+      ctx.lineWidth = fortLv >= 3 ? 1.45 : 1.05;
+      ctx.beginPath();
+      // Front arch & corner columns
+      ctx.moveTo(-cSpan, -6); ctx.lineTo(-cSpan, cTop + 5);
+      ctx.quadraticCurveTo(0, cTop - 5, cSpan, cTop + 5);
+      ctx.lineTo(cSpan, -6);
+      // Rear 3D depth arch
+      ctx.moveTo(-cSpan + sx * 0.65, cTop + 1);
+      ctx.quadraticCurveTo(sx * 0.65, cTop - 9, cSpan + sx * 0.65, cTop + 1);
+      // Steel cross-ribs across the canopy mesh
+      for (let rx = -cSpan + 12; rx <= cSpan - 12; rx += 14) {
+        const yOff = cTop + 3 - (1 - Math.abs(rx) / cSpan) * 5;
+        ctx.moveTo(rx, yOff); ctx.lineTo(rx + sx * 0.65, yOff - 4);
+      }
+      ctx.stroke();
+      if (fortLv >= 3) {
+        // Armored shield operational LEDs on fortification pillars
+        ctx.fillStyle = "#4ade80";
+        ctx.fillRect(-cSpan - 1, cTop + 4, 2.2, 2.2);
+        ctx.fillRect(cSpan - 1.2, cTop + 4, 2.2, 2.2);
+      }
+    }
+
     // Realistic flickering flames when damaged (hp === 1) or smoldering embers when destroyed
     if (damaged) {
       for (let f = 0; f < 3; f++) {
@@ -2809,11 +3521,14 @@
       ctx.beginPath(); ctx.arc(0, -10, 26, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Clean tactical HP bar + station label
+    // Clean adaptive tactical HP bar (supports 2 to 5 fortified HP segments!) + station label
+    const segW = Math.min(11, Math.floor(54 / Math.max(2, p.maxHp)));
+    const segGap = segW + 2.5;
+    const totalW = (p.maxHp - 1) * segGap;
     for (let h = 0; h < p.maxHp; h++) {
-      const px = (h - 0.5) * 15;
-      ctx.fillStyle = h < p.hp ? (damaged ? "#f59e0b" : "#10b981") : "#1e293b";
-      ctx.beginPath(); ctx.roundRect(px - 5.5, 6, 11, 4, 1.5); ctx.fill();
+      const px = -totalW * 0.5 + h * segGap;
+      ctx.fillStyle = h < p.hp ? (damaged ? "#f59e0b" : (h >= 2 ? "#38bdf8" : "#10b981")) : "#1e293b";
+      ctx.beginPath(); ctx.roundRect(px - segW * 0.5, 6, segW, 4, 1.5); ctx.fill();
     }
     ctx.fillStyle = alive ? "#cbd5e1" : "#475569";
     ctx.font = "700 10px -apple-system, sans-serif";
@@ -2897,6 +3612,15 @@
     ctx.strokeStyle = state.overheated ? "rgba(251, 113, 133, 0.8)" : "rgba(203, 213, 225, 0.3)";
     ctx.lineWidth = 1; ctx.stroke();
 
+    // Upgraded Gepard NATO brass chevron rank bars on turret cheek
+    const cLv = state.upgrades.cannon || 1;
+    if (cLv >= 2) {
+      ctx.fillStyle = "#f59e0b";
+      for (let k = 0; k < Math.min(4, cLv - 1); k++) {
+        ctx.fillRect(-8.5 + k * 2.8, -8.5, 1.8, 2.2);
+      }
+    }
+
     // Front Ku-band tracking radar dome + rotating rear S-band search radar bar + 3D elliptical sweep disc
     ctx.fillStyle = "#64748b";
     ctx.beginPath(); ctx.arc(0, -11.5, 3.2, 0, Math.PI * 2); ctx.fill();
@@ -2924,12 +3648,12 @@
       // Heavy armored gun cradle
       ctx.fillStyle = "#334155";
       ctx.fillRect(1 - rec * 0.4, by - 0.8, 7, 3.6);
-      // Long tapered 35mm barrel
+      // Long tapered 35mm barrel (reinforced AHEAD muzzle jacket at Lv.4+)
       ctx.fillStyle = barrelCol;
-      ctx.fillRect(7 - rec, by, 17, 2.1);
+      ctx.fillRect(7 - rec, by, cLv >= 4 ? 19 : 17, cLv >= 4 ? 2.35 : 2.1);
       // Muzzle brake / AHEAD programming coil tip
-      ctx.fillStyle = "#e2e8f0";
-      ctx.fillRect(22.5 - rec, by - 0.4, 3.2, 2.9);
+      ctx.fillStyle = cLv >= 4 ? "#7dd3fc" : "#e2e8f0";
+      ctx.fillRect((cLv >= 4 ? 24 : 22.5) - rec, by - 0.45, 3.4, 3.0);
     }
 
     // Realistic star-shaped incandescent muzzle blast + translucent shock cone
@@ -2952,6 +3676,173 @@
       ctx.closePath(); ctx.fill();
     }
     ctx.restore();
+  }
+
+  // Render Deployed 3D Autonomous Air-Defense Batteries (ПЗРК Stinger, ЗРК IRIS-T SLM, ЗРК NASAMS)
+  function drawAutonomousAD() {
+    const vpX = W * 0.5 - cam.x * 2.4;
+
+    // 1. ПЗРК Stinger Mobile Flank Teams (Lv.1 left flank, Lv.2+ both flanks)
+    const mpLv = state.upgrades.manpads || 0;
+    if (mpLv > 0) {
+      const teams = mpLv >= 2
+        ? [{ k: "manpadsL", x: W * 0.075, dir: 1 }, { k: "manpadsR", x: W * 0.925, dir: -1 }]
+        : [{ k: "manpadsL", x: W * 0.075, dir: 1 }];
+      for (const tm of teams) {
+        const fl = state.adFlash[tm.k] || 0;
+        ctx.save();
+        ctx.translate(tm.x, groundY + 1);
+        if (fl > 0) {
+          const fa = Math.min(1, fl / 0.22);
+          const gl = ctx.createRadialGradient(0, -8, 1, 0, -8, 22);
+          gl.addColorStop(0, `rgba(255, 251, 235, ${fa * 0.85})`);
+          gl.addColorStop(0.5, `rgba(251, 146, 60, ${fa * 0.45})`);
+          gl.addColorStop(1, "rgba(251, 146, 60, 0)");
+          ctx.fillStyle = gl;
+          ctx.beginPath(); ctx.arc(0, -8, 22, 0, Math.PI * 2); ctx.fill();
+        }
+        // Tactical pickup truck / mobile group silhouette + sandbags
+        ctx.fillStyle = "#263029";
+        ctx.beginPath(); ctx.roundRect(-14, -7, 28, 7, 1.5); ctx.fill();
+        ctx.fillStyle = "#36443a";
+        ctx.fillRect(tm.dir > 0 ? 1 : -10, -12, 9, 5);
+        ctx.fillStyle = "#0e1217";
+        ctx.beginPath(); ctx.arc(-8, 0.5, 2.7, 0, Math.PI * 2); ctx.arc(8, 0.5, 2.7, 0, Math.PI * 2); ctx.fill();
+        // MANPADS operator silhouette aiming Stinger launch tube skyward
+        const ox = tm.dir > 0 ? -5 : 5;
+        ctx.fillStyle = "#94a3b8";
+        ctx.beginPath(); ctx.arc(ox, -13.5, 2.1, 0, Math.PI * 2); ctx.fill();
+        ctx.fillRect(ox - 1.6, -11.4, 3.2, 5.2);
+        ctx.strokeStyle = mpLv >= 3 ? "#fbbf24" : "#a3a893";
+        ctx.lineWidth = 2.3;
+        ctx.beginPath();
+        ctx.moveTo(ox - tm.dir * 5, -9);
+        ctx.lineTo(ox + tm.dir * 9, -18.5);
+        ctx.stroke();
+        ctx.fillStyle = "#86efac";
+        ctx.font = "700 8px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("ПЗРК", 0, 12);
+        ctx.restore();
+      }
+    }
+
+    // 2. ЗРК IRIS-T SLM Vertical-Launch 8x8 Battery (W * 0.265)
+    const irLv = state.upgrades.irist || 0;
+    if (irLv > 0) {
+      const ix = W * 0.265;
+      const sx = Math.max(-5, Math.min(5, (vpX - ix) * 0.03));
+      const fl = state.adFlash.irist || 0;
+      ctx.save();
+      ctx.translate(ix, groundY + 2);
+      if (fl > 0) {
+        const fa = Math.min(1, fl / 0.34);
+        const lg = ctx.createRadialGradient(-3, -24, 2, -3, -22, 30);
+        lg.addColorStop(0, `rgba(255, 255, 255, ${fa * 0.92})`);
+        lg.addColorStop(0.4, `rgba(125, 211, 252, ${fa * 0.6})`);
+        lg.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = lg;
+        ctx.beginPath(); ctx.arc(-3, -22, 30, 0, Math.PI * 2); ctx.fill();
+      }
+      // 3D MAN 8x8 olive armored chassis + 4 heavy wheels
+      ctx.fillStyle = "#2d3832";
+      ctx.fillRect(-19, -8, 38, 7.5);
+      ctx.fillStyle = "#3f4e45";
+      ctx.fillRect(9, -14.5, 10, 6.5); // sloped armored cab
+      ctx.fillStyle = "#7dd3fc";
+      ctx.fillRect(14, -13, 4.2, 2.5); // cab windshield
+      ctx.fillStyle = "#0b1017";
+      for (const wx of [-14, -5, 5, 14]) {
+        ctx.beginPath(); ctx.arc(wx, 0.5, 2.7, 0, Math.PI * 2); ctx.fill();
+      }
+      // 3D Elevated Vertical 8-Cell IRIS-T Launch Canisters
+      ctx.fillStyle = "#64748b";
+      ctx.beginPath();
+      ctx.moveTo(-12, -26); ctx.lineTo(3, -26);
+      ctx.lineTo(3 + sx * 0.7, -29); ctx.lineTo(-12 + sx * 0.7, -29); ctx.closePath();
+      ctx.fill();
+      if (Math.abs(sx) > 0.3) {
+        const edge = sx > 0 ? 3 : -12;
+        ctx.fillStyle = sx > 0 ? "#24303e" : "#151c26";
+        ctx.beginPath();
+        ctx.moveTo(edge, -26); ctx.lineTo(edge + sx * 0.7, -29);
+        ctx.lineTo(edge + sx * 0.7, -11); ctx.lineTo(edge, -8); ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = "#3b4758";
+      ctx.fillRect(-12, -26, 15, 18);
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.55)"; ctx.lineWidth = 0.9;
+      ctx.strokeRect(-12, -26, 15, 18);
+      // Individual launch tube ribs
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.6)";
+      for (let tx = -8; tx <= 0; tx += 4) {
+        ctx.beginPath(); ctx.moveTo(tx, -25.5); ctx.lineTo(tx, -8.5); ctx.stroke();
+      }
+      // Rotating TRML-4D phased radar indicator on top of cab
+      const rW = Math.max(1.8, Math.abs(Math.cos(state.time * 4.2)) * 5.2);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(13 - rW * 0.5, -18.5, rW, 3);
+      ctx.fillStyle = "#7dd3fc";
+      ctx.font = "700 8px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`IRIS-T ${irLv}`, 0, 12);
+      ctx.restore();
+    }
+
+    // 3. ЗРК NASAMS 6-Tube AMRAAM Launcher (W * 0.735)
+    const naLv = state.upgrades.nasams || 0;
+    if (naLv > 0) {
+      const nx = W * 0.735;
+      const sx = Math.max(-5, Math.min(5, (vpX - nx) * 0.03));
+      const fl = state.adFlash.nasams || 0;
+      ctx.save();
+      ctx.translate(nx, groundY + 2);
+      if (fl > 0) {
+        const fa = Math.min(1, fl / 0.32);
+        const lg = ctx.createRadialGradient(-8, -22, 2, -8, -20, 28);
+        lg.addColorStop(0, `rgba(255, 253, 240, ${fa * 0.95})`);
+        lg.addColorStop(0.45, `rgba(251, 191, 36, ${fa * 0.62})`);
+        lg.addColorStop(1, "rgba(234, 88, 12, 0)");
+        ctx.fillStyle = lg;
+        ctx.beginPath(); ctx.arc(-8, -20, 28, 0, Math.PI * 2); ctx.fill();
+      }
+      // Stabilized NATO olive trailer deck
+      ctx.fillStyle = "#2b352e";
+      ctx.fillRect(-17, -6, 34, 6);
+      ctx.fillStyle = "#0b1017";
+      ctx.beginPath(); ctx.arc(-10, 0.5, 2.5, 0, Math.PI * 2); ctx.arc(10, 0.5, 2.5, 0, Math.PI * 2); ctx.fill();
+      // 3D Angled 6-Cell AIM-120 AMRAAM Box Launcher
+      ctx.save();
+      ctx.translate(0, -8);
+      ctx.rotate(-0.48);
+      ctx.fillStyle = "#4c5b50";
+      ctx.beginPath();
+      ctx.moveTo(-11, -9); ctx.lineTo(11, -9);
+      ctx.lineTo(11 + sx * 0.6, -12.5); ctx.lineTo(-11 + sx * 0.6, -12.5); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#364239";
+      ctx.fillRect(-11, -9, 22, 10);
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.52)"; ctx.lineWidth = 0.9;
+      ctx.strokeRect(-11, -9, 22, 10);
+      // Horizontal canister divider lines
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.65)";
+      ctx.beginPath();
+      ctx.moveTo(-11, -5.5); ctx.lineTo(11, -5.5);
+      ctx.moveTo(-11, -2.5); ctx.lineTo(11, -2.5);
+      ctx.stroke();
+      ctx.restore();
+      // Sentinel radar post beside launcher
+      const rw = Math.max(1.8, Math.abs(Math.sin(state.time * 4.8)) * 5.2);
+      ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(13, -6); ctx.lineTo(13, -17); ctx.stroke();
+      ctx.fillStyle = "#fbbf24";
+      ctx.fillRect(13 - rw * 0.5, -19.5, rw, 2.8);
+      ctx.fillStyle = "#fde68a";
+      ctx.font = "700 8px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`NASAMS ${naLv}`, 0, 12);
+      ctx.restore();
+    }
   }
 
   function drawEnemy(e) {
@@ -3884,8 +4775,9 @@
       ctx.fill();
     }
 
-    // Power plants, turrets & brass casings
+    // Power plants, deployed autonomous AD batteries (ПЗРК / IRIS-T / NASAMS), Gepard turrets & brass casings
     for (const p of state.plants) drawPowerPlant(p);
+    drawAutonomousAD();
     for (const tr of state.turrets) drawTurret(tr);
     for (const cs of state.casings) {
       ctx.save(); ctx.translate(cs.x, cs.y); ctx.rotate(cs.rot);
@@ -3944,7 +4836,7 @@
     const sortedEnemies = state.enemies.length > 1 ? state.enemies.slice().sort((a, b) => a.y - b.y) : state.enemies;
     for (const e of sortedEnemies) drawEnemy(e);
 
-    // Patriot lock-on HUD brackets around locked enemies
+    // Patriot & Autonomous AD lock-on HUD brackets around locked enemies
     for (const p of state.patriots) {
       if (p.target && state.enemies.includes(p.target)) {
         const df = Math.max(0, Math.min(1, (p.target.y + 22) / Math.max(1, groundY)));
@@ -3952,6 +4844,19 @@
         const tx = p.target.x, ty = p.target.y, br = p.target.radius * zs + 7;
         ctx.strokeStyle = "rgba(125, 211, 252, 0.9)"; ctx.lineWidth = 1.6;
         ctx.strokeRect(tx - br, ty - br, br * 2, br * 2);
+      }
+    }
+    for (const m of state.adMissiles) {
+      if (m.target && state.enemies.includes(m.target)) {
+        const tx = m.target.x, ty = m.target.y, br = m.target.radius + 5;
+        ctx.strokeStyle = m.kind === "irist"
+          ? "rgba(74, 222, 128, 0.82)"
+          : (m.kind === "nasams" ? "rgba(251, 191, 36, 0.82)" : "rgba(203, 213, 225, 0.68)");
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty - br); ctx.lineTo(tx + br, ty);
+        ctx.lineTo(tx, ty + br); ctx.lineTo(tx - br, ty); ctx.closePath();
+        ctx.stroke();
       }
     }
 
@@ -4056,7 +4961,39 @@
       ctx.restore();
     }
 
-    // Authentic 3D Flak Airbursts (perspective-tilted 3D shockwave rings + dark carbon cloud + fiery core)
+    // Autonomous Air-Defense Missiles (ПЗРК Stinger, IRIS-T SLM, NASAMS AIM-120 AMRAAM)
+    for (const m of state.adMissiles) {
+      if (m.trail.length > 1) {
+        for (let i = 1; i < m.trail.length; i++) {
+          const a = i / m.trail.length;
+          ctx.strokeStyle = m.kind === "irist"
+            ? `rgba(186, 230, 253, ${a * 0.72})`
+            : (m.kind === "nasams" ? `rgba(254, 240, 138, ${a * 0.7})` : `rgba(226, 232, 240, ${a * 0.58})`);
+          ctx.lineWidth = (m.kind === "stinger" ? 1.8 : 2.5) * a + 0.5;
+          ctx.beginPath(); ctx.moveTo(m.trail[i - 1].x, m.trail[i - 1].y); ctx.lineTo(m.trail[i].x, m.trail[i].y); ctx.stroke();
+        }
+      }
+      const mAng = Math.atan2(m.vy, m.vx);
+      const mDepth = Math.max(0.65, Math.min(1.12, 0.65 + (m.y / Math.max(1, groundY)) * 0.48));
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate(mAng);
+      ctx.scale(mDepth, mDepth);
+      const fl = (m.kind === "stinger" ? 7 : 10) + Math.random() * 5;
+      const mg = ctx.createRadialGradient(-6, 0, 0.6, -8, 0, fl);
+      mg.addColorStop(0, "#ffffff");
+      mg.addColorStop(0.42, m.kind === "irist" ? "rgba(125, 211, 252, 0.92)" : "rgba(253, 224, 71, 0.92)");
+      mg.addColorStop(1, "rgba(234, 88, 12, 0)");
+      ctx.fillStyle = mg;
+      ctx.beginPath(); ctx.arc(-7, 0, fl, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = m.kind === "stinger" ? "#d6d3d1" : "#f8fafc";
+      const len = m.kind === "stinger" ? 7 : 9.5;
+      ctx.beginPath();
+      ctx.moveTo(len, 0); ctx.lineTo(3.5, 1.4); ctx.lineTo(-6, 1.4); ctx.lineTo(-8, 3.6);
+      ctx.lineTo(-8, -3.6); ctx.lineTo(-6, -1.4); ctx.lineTo(3.5, -1.4); ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
     for (const b of state.bursts) {
       const a = Math.max(0, b.life / b.maxLife);
       const prog = 1 - a;
@@ -4184,8 +5121,11 @@
     if (ev.code === "Space") {
       ev.preventDefault();
       if (state.mode === "playing") firePatriotSalvo();
+    } else if (ev.code === "KeyB") {
+      if (state.mode === "playing" || state.mode === "shop") toggleShop();
     } else if (ev.code === "Escape") {
-      togglePause();
+      if (state.mode === "shop") closeShop();
+      else togglePause();
     }
   });
 
@@ -4206,8 +5146,15 @@
 
   $("btnStart").addEventListener("click", startGame);
   $("btnRetry").addEventListener("click", startGame);
+  $("btnRevive").addEventListener("click", reviveBase);
   $("btnResume").addEventListener("click", togglePause);
   $("btnPause").addEventListener("click", togglePause);
+  $("btnShop").addEventListener("click", (ev) => { ev.stopPropagation(); toggleShop(); });
+  $("btnShopClose").addEventListener("click", closeShop);
+  $("shopGrid").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button[data-shop-key]");
+    if (btn && !btn.disabled) buyShopItem(btn.getAttribute("data-shop-key"));
+  });
   $("btnPatriot").addEventListener("click", (ev) => { ev.stopPropagation(); firePatriotSalvo(); });
   $("btnSound").addEventListener("click", () => {
     soundOn = !soundOn;
