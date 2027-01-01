@@ -191,6 +191,7 @@
   }
   .shop-item.affordable { border-top-color: #22c55e; }
   .shop-item.maxed { opacity: 0.72; border-top-color: #f59e0b; }
+  .shop-item.wide { grid-column: 1 / -1; }
   .si-head { display: flex; align-items: center; gap: 7px; }
   .si-ico {
     width: 30px; height: 30px; flex-shrink: 0; display: grid; place-items: center;
@@ -277,6 +278,11 @@
     animation: pulseWarn 0.4s infinite alternate;
   }
   .gauge-box.overheated .gauge-head { color: #fda4af; }
+  .gauge-box.low-shells { border-color: rgba(245, 158, 11, 0.72); }
+  .gauge-box.no-shells { border-color: rgba(225, 29, 72, 0.92); background: rgba(34, 10, 18, 0.92); }
+  .gauge-ammo { color: #4ade80; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .gauge-box.low-shells .gauge-ammo { color: #fbbf24; }
+  .gauge-box.no-shells .gauge-ammo { color: #fb7185; }
   @keyframes pulseWarn { from { opacity: 0.76; } to { opacity: 1; } }
 
   .patriot-btn {
@@ -624,7 +630,7 @@
   <div class="gauge-box" id="heatBox">
     <div class="gauge-head">
       <span id="lblHeat">НАГРІВ СТВОЛІВ</span>
-      <span id="valHeat">0%</span>
+      <span><span class="gauge-ammo" id="valGepardAmmo">35ММ: 45</span> · <span id="valHeat">0%</span></span>
     </div>
     <div class="gauge-track"><div class="gauge-fill" id="heatFill"></div></div>
   </div>
@@ -758,21 +764,24 @@
       shopBuy: "КУПИТИ", shopMax: "МАКС. РІВЕНЬ", shopFull: "УСІ ЦІЛІ", shopAmmoFull: "БК ПОВНИЙ",
       shopNeedSys: "СПОЧАТКУ КУПІТЬ", shopLvl: "РІВ.", shopDeployed: "АКТИВНО",
       ammoTag: "БК", noPatriotAmmo: "НЕМАЄ РАКЕТ PATRIOT // КУПІТЬ В АРСЕНАЛІ",
+      noGepardAmmo: "НЕМАЄ 35-ММ СНАРЯДІВ // КУПІТЬ В АРСЕНАЛІ",
+      emergReserve: "РЕЗЕРВ (+10)", adMiss: "ПРОМАХ",
       reviveHead: "АВАРІЙНЕ ВІДНОВЛЕННЯ БАЗИ", reviveBtn: "ВІДНОВИТИ БАЗУ І ПРОДОВЖИТИ (-{cost} ₴)",
       reviveNeed: "ПОТРІБНО {cost} ₴ (Є {bal} ₴)", gridRestored: "МЕРЕЖУ ВІДНОВЛЕНО // В БІЙ!",
       shopItems: {
-        cannon: ["35-ММ GEPARD", "Швидкість вогню, охолодження, радіус AHEAD · на Рів.4+ пробиває броню"],
+        cannon: ["35-ММ GEPARD", "Швидкість вогню, охолодження, +15 снарядів та більший БК · Рів.4+ бронебій"],
         fortify: ["УКРІПЛЕННЯ СТАНЦІЙ", "Бетонні габіони та сітки · +1 макс. HP та +1 HP усім 3 станціям"],
         repair: ["БРИГАДА РЕМОНТУ", "Терміново відновлює +1 HP пошкодженій або знищеній станції"],
-        manpads: ["ПЗРК STINGER", "Мобільні групи (+4 ракети) · автопуск ІЧ-ракет (боєкомплект докуповується)"],
-        irist: ["ЗРК IRIS-T SLM", "Вертикальний пуск (+4 ракети) · перехоплює КАБ, КР, Рів.3+ балістику"],
-        nasams: ["ЗРК NASAMS", "Пускова AMRAAM (+4 ракети) по важких цілях + швидше заряджає Patriot"]
+        manpads: ["ПЗРК STINGER", "Підтримка на флангах (+3 ракети) · 1 HP, довга перезарядка, БК платний"],
+        irist: ["ЗРК IRIS-T SLM", "Вертикальний пуск (+2 ракети) · підтримка по КАБ/КР, БК докуповується"],
+        nasams: ["ЗРК NASAMS", "Пускова AMRAAM (+2 ракети) · підтримка по важких цілях + заряд Patriot"]
       },
       ammoItems: {
+        gepard: ["35-ММ СНАРЯДИ GEPARD", "+30 снарядів AHEAD для основних зенітних пушок (витрачаються при кожному пострілі)"],
         patriot: ["РАКЕТИ PATRIOT PAC-3", "+4 протибалістичні ракети для ручного залпу Patriot"],
-        manpads: ["РАКЕТИ ПЗРК STINGER", "+6 ІЧ-ракет для мобільних груп ПЗРК на флангах"],
-        irist: ["РАКЕТИ IRIS-T SLM", "+4 високоточні ракети вертикального пуску IRIS-T"],
-        nasams: ["РАКЕТИ AIM-120 NASAMS", "+4 радарні ракети AMRAAM для комплексу NASAMS"]
+        manpads: ["РАКЕТИ ПЗРК STINGER", "+5 ІЧ-ракет для мобільних груп ПЗРК на флангах"],
+        irist: ["РАКЕТИ IRIS-T SLM", "+3 ракети вертикального пуску для батареї IRIS-T"],
+        nasams: ["РАКЕТИ AIM-120 NASAMS", "+3 радарні ракети AMRAAM для комплексу NASAMS"]
       },
       sectorBar: "СЕКТОР 061 // ЗАПОРІЖЖЯ", heroKicker: "ППО ЕНЕРГОСИСТЕМИ // ГЕС · ПС-330 · ТЕС",
       heroSub: "БОЙОВЕ ЧЕРГУВАННЯ", tabTargets: "ДОВІДНИК ЦІЛЕЙ",
@@ -825,21 +834,24 @@
       shopBuy: "КУПИТЬ", shopMax: "МАКС. УРОВЕНЬ", shopFull: "ВСЕ ЦЕЛЫ", shopAmmoFull: "БК ПОЛОН",
       shopNeedSys: "СНАЧАЛА КУПИТЕ", shopLvl: "УР.", shopDeployed: "В СТРОЮ",
       ammoTag: "БК", noPatriotAmmo: "НЕТ РАКЕТ PATRIOT // КУПИТЕ В АРСЕНАЛЕ",
+      noGepardAmmo: "НЕТ 35-ММ СНАРЯДОВ // КУПИТЕ В АРСЕНАЛЕ",
+      emergReserve: "РЕЗЕРВ (+10)", adMiss: "ПРОМАХ",
       reviveHead: "АВАРИЙНОЕ ВОССТАНОВЛЕНИЕ БАЗЫ", reviveBtn: "ПОЧИНИТЬ БАЗУ И ПРОДОЛЖИТЬ (-{cost} ₴)",
       reviveNeed: "НУЖНО {cost} ₴ (ЕСТЬ {bal} ₴)", gridRestored: "БАЗА ВОССТАНОВЛЕНА // В БОЙ!",
       shopItems: {
-        cannon: ["35-ММ GEPARD", "Темп огня, охлаждение, радиус AHEAD · на Ур.4+ пробивает броню"],
+        cannon: ["35-ММ GEPARD", "Темп огня, охлаждение, +15 снарядов и выше лимит БК · Ур.4+ пробитие"],
         fortify: ["УКРЕПЛЕНИЕ СТАНЦИЙ", "Бетонные габионы и сетки · +1 макс. HP и +1 HP всем 3 станциям"],
         repair: ["БРИГАДА РЕМОНТА", "Срочно восстанавливает +1 HP повреждённой или уничтоженной станции"],
-        manpads: ["ПЗРК STINGER", "Мобильные расчёты (+4 ракеты) · автопуск ИК-ракет (БК докупается)"],
-        irist: ["ЗРК IRIS-T SLM", "Вертикальный пуск (+4 ракеты) · перехват КАБ, КР, Ур.3+ баллистики"],
-        nasams: ["ЗРК NASAMS", "Пусковая AMRAAM (+4 ракеты) по тяжёлым целям + ускоряет Patriot"]
+        manpads: ["ПЗРК STINGER", "Поддержка на флангах (+3 ракеты) · 1 HP, долгий кд, БК платный"],
+        irist: ["ЗРК IRIS-T SLM", "Вертикальный пуск (+2 ракеты) · поддержка по КАБ/КР, БК докупается"],
+        nasams: ["ЗРК NASAMS", "Пусковая AMRAAM (+2 ракеты) · поддержка по тяжёлым + заряд Patriot"]
       },
       ammoItems: {
+        gepard: ["35-ММ СНАРЯДЫ GEPARD", "+30 снарядов AHEAD для основных пушек (расходуются при каждом выстреле)"],
         patriot: ["РАКЕТЫ PATRIOT PAC-3", "+4 противобаллистические ракеты для ручного залпа Patriot"],
-        manpads: ["РАКЕТЫ ПЗРК STINGER", "+6 ИК-ракет для мобильных расчётов ПЗРК на флангах"],
-        irist: ["РАКЕТЫ IRIS-T SLM", "+4 высокоточные ракеты вертикального пуска IRIS-T"],
-        nasams: ["РАКЕТЫ AIM-120 NASAMS", "+4 радарные ракеты AMRAAM для комплекса NASAMS"]
+        manpads: ["РАКЕТЫ ПЗРК STINGER", "+5 ИК-ракет для мобильных расчётов ПЗРК на флангах"],
+        irist: ["РАКЕТЫ IRIS-T SLM", "+3 ракеты вертикального пуска для батареи IRIS-T"],
+        nasams: ["РАКЕТЫ AIM-120 NASAMS", "+3 радарные ракеты AMRAAM для комплекса NASAMS"]
       },
       sectorBar: "СЕКТОР 061 // ЗАПОРОЖЬЕ", heroKicker: "ПВО ЭНЕРГОСИСТЕМЫ // ГЭС · ПС-330 · ТЭС",
       heroSub: "БОЕВОЕ ДЕЖУРСТВО", tabTargets: "СПРАВОЧНИК ЦЕЛЕЙ",
@@ -892,21 +904,24 @@
       shopBuy: "BUY", shopMax: "MAX LEVEL", shopFull: "ALL FULL", shopAmmoFull: "AMMO FULL",
       shopNeedSys: "DEPLOY FIRST", shopLvl: "LV.", shopDeployed: "ACTIVE",
       ammoTag: "AMMO", noPatriotAmmo: "NO PATRIOT MISSILES // BUY IN ARSENAL",
+      noGepardAmmo: "OUT OF 35MM SHELLS // BUY IN ARSENAL",
+      emergReserve: "RESERVE (+10)", adMiss: "MISS",
       reviveHead: "EMERGENCY BASE RESTORATION", reviveBtn: "REPAIR BASE & CONTINUE (-{cost} ₴)",
       reviveNeed: "NEED {cost} ₴ (HAVE {bal} ₴)", gridRestored: "GRID RESTORED // BACK ONLINE!",
       shopItems: {
-        cannon: ["35MM GEPARD", "Higher fire rate, faster cooling, wider AHEAD blast · Lv.4+ AP core"],
+        cannon: ["35MM GEPARD", "Faster fire, cooling, +15 shells & higher cap · Lv.4+ tight AP core"],
         fortify: ["FORTIFY STATIONS", "Concrete blast walls & cages · +1 max HP & +1 HP to all 3 plants"],
         repair: ["REPAIR CREW", "Emergency restore +1 HP to most damaged or destroyed station"],
-        manpads: ["MANPADS STINGER", "Flank fire teams (+4 missiles) · requires IR missile resupply"],
-        irist: ["IRIS-T SLM SAM", "Vertical-launch SAM (+4 missiles) · intercepts KABs, cruise & ballistics"],
-        nasams: ["NASAMS AMRAAM", "6-cell AMRAAM battery (+4 missiles) + boosts Patriot charge rate"]
+        manpads: ["MANPADS STINGER", "Flank support (+3 missiles) · 1 HP, slow reload, paid IR refills"],
+        irist: ["IRIS-T SLM SAM", "Vertical-launch (+2 missiles) · support vs KAB/cruise, paid refills"],
+        nasams: ["NASAMS AMRAAM", "6-cell launcher (+2 missiles) · heavy support + Patriot boost"]
       },
       ammoItems: {
+        gepard: ["35MM GEPARD SHELLS", "+30 AHEAD autocannon shells (consumed on every manual shot)"],
         patriot: ["PATRIOT PAC-3 PACK", "+4 anti-ballistic interceptors for manual Patriot salvos"],
-        manpads: ["STINGER IR PACK", "+6 shoulder-fired IR missiles for deployed MANPADS teams"],
-        irist: ["IRIS-T SLM PACK", "+4 vertical-launch precision missiles for IRIS-T battery"],
-        nasams: ["AIM-120 AMRAAM PACK", "+4 radar-guided AMRAAM missiles for NASAMS launcher"]
+        manpads: ["STINGER IR PACK", "+5 shoulder-fired IR missiles for deployed MANPADS teams"],
+        irist: ["IRIS-T SLM PACK", "+3 vertical-launch missiles for IRIS-T battery"],
+        nasams: ["AIM-120 AMRAAM PACK", "+3 radar-guided AMRAAM missiles for NASAMS launcher"]
       },
       sectorBar: "SECTOR 061 // ZAPORIZHZHIA", heroKicker: "AIR DEFENSE // DNIPROGES · SUB-330 · THERMAL",
       heroSub: "COMBAT ALERT", tabTargets: "TARGET ID",
@@ -1714,8 +1729,8 @@
     heat: 0, overheated: false, overheatTimer: 0, lastShotAge: 1,
     patriotCharge: 0,
     upgrades: { cannon: 1, fortify: 0, manpads: 0, irist: 0, nasams: 0 },
-    ammo: { patriot: 4, manpads: 0, irist: 0, nasams: 0 },
-    adTimers: { manpadsL: 1.4, manpadsR: 2.6, irist: 2.0, nasams: 2.8 },
+    ammo: { gepard: 45, patriot: 4, manpads: 0, irist: 0, nasams: 0 },
+    adTimers: { manpadsL: 2.8, manpadsR: 4.5, irist: 3.8, nasams: 4.4 },
     adFlash: { manpadsL: 0, manpadsR: 0, irist: 0, nasams: 0 },
     shake: 0, blackoutFlash: 0, skyFlash: 0, lightningFlash: 0, lightningTimer: 4, fogAlpha: 0,
     time: 0,
@@ -1737,12 +1752,14 @@
     nasams: [1100, 2200, 3600]
   };
   const AMMO_PACKS = {
-    patriot: { qty: 4, cost: 450, max: () => 16, unlocked: () => true },
-    manpads: { qty: 6, cost: 220, max: () => 12 + (state.upgrades.manpads || 0) * 4, unlocked: () => (state.upgrades.manpads || 0) > 0 },
-    irist: { qty: 4, cost: 360, max: () => 8 + (state.upgrades.irist || 0) * 4, unlocked: () => (state.upgrades.irist || 0) > 0 },
-    nasams: { qty: 4, cost: 320, max: () => 8 + (state.upgrades.nasams || 0) * 4, unlocked: () => (state.upgrades.nasams || 0) > 0 }
+    gepard: { qty: 30, cost: 140, max: () => 80 + ((state.upgrades.cannon || 1) - 1) * 20, unlocked: () => true },
+    patriot: { qty: 4, cost: 520, max: () => 16, unlocked: () => true },
+    manpads: { qty: 5, cost: 260, max: () => 10 + (state.upgrades.manpads || 0) * 4, unlocked: () => (state.upgrades.manpads || 0) > 0 },
+    irist: { qty: 3, cost: 420, max: () => 6 + (state.upgrades.irist || 0) * 3, unlocked: () => (state.upgrades.irist || 0) > 0 },
+    nasams: { qty: 3, cost: 380, max: () => 6 + (state.upgrades.nasams || 0) * 3, unlocked: () => (state.upgrades.nasams || 0) > 0 }
   };
   let shopTab = "sys";
+  let lastEmptyGepardWarn = -10;
   const REPAIR_COST = 350;
   function getReviveCost() {
     return Math.round((800 * Math.pow(1.9, state.revives)) / 100) * 100;
@@ -1767,7 +1784,15 @@
   function hasDamagedPlant() {
     return state.plants.some((p) => p.hp < p.maxHp);
   }
+  function isBrokeOutOfAmmo() {
+    return (state.ammo.gepard || 0) <= 0
+      && state.uah < AMMO_PACKS.gepard.cost
+      && (state.ammo.manpads || 0) <= 0
+      && (state.ammo.irist || 0) <= 0
+      && (state.ammo.nasams || 0) <= 0;
+  }
   function hasEmptyDeployedAmmo() {
+    if ((state.ammo.gepard || 0) <= 10) return true;
     if ((state.ammo.patriot || 0) <= 0) return true;
     for (const k of ["manpads", "irist", "nasams"]) {
       if ((state.upgrades[k] || 0) > 0 && (state.ammo[k] || 0) <= 0) return true;
@@ -1775,12 +1800,13 @@
     return false;
   }
   function canAffordAnyShopItem() {
+    if (isBrokeOutOfAmmo()) return true;
     if (state.uah >= REPAIR_COST && hasDamagedPlant()) return true;
     for (const key of ["cannon", "fortify", "manpads", "irist", "nasams"]) {
       const c = getItemCost(key);
       if (c !== null && state.uah >= c) return true;
     }
-    for (const ak of ["patriot", "manpads", "irist", "nasams"]) {
+    for (const ak of ["gepard", "patriot", "manpads", "irist", "nasams"]) {
       const pk = AMMO_PACKS[ak];
       if (pk.unlocked() && (state.ammo[ak] || 0) < pk.max() && state.uah >= pk.cost) return true;
     }
@@ -1893,8 +1919,8 @@
       heat: 0, overheated: false, overheatTimer: 0, lastShotAge: 1,
       patriotCharge: 30,
       upgrades: { cannon: 1, fortify: 0, manpads: 0, irist: 0, nasams: 0 },
-      ammo: { patriot: 4, manpads: 0, irist: 0, nasams: 0 },
-      adTimers: { manpadsL: 1.2, manpadsR: 2.2, irist: 1.6, nasams: 2.0 },
+      ammo: { gepard: 45, patriot: 4, manpads: 0, irist: 0, nasams: 0 },
+      adTimers: { manpadsL: 2.6, manpadsR: 4.2, irist: 3.6, nasams: 4.2 },
       adFlash: { manpadsL: 0, manpadsR: 0, irist: 0, nasams: 0 },
       shake: 0, blackoutFlash: 0, skyFlash: 0, lightningFlash: 0, fogAlpha: 0,
       waveCooldown: 0, pointerDown: false, autoFireCd: 0,
@@ -1921,8 +1947,9 @@
     $("tabShopAmmo").classList.toggle("active", !isSys);
     $("tabShopAmmo").classList.toggle("alert", hasEmptyDeployedAmmo());
 
-    // Live Missile Stockpile Strip across all 4 missile systems
+    // Live Stockpile Strip across 35mm Gepard + all 4 missile systems
     const stripMeta = [
+      ["gepard", "35ММ"],
       ["patriot", "PATRIOT"],
       ["manpads", "ПЗРК"],
       ["irist", "IRIS-T"],
@@ -1932,12 +1959,13 @@
       const pk = AMMO_PACKS[k];
       const unl = pk.unlocked();
       const cur = state.ammo[k] || 0;
-      const cls = !unl ? "locked" : (cur <= 0 ? "empty" : "");
+      const isLow = k === "gepard" ? cur <= 10 : cur <= 0;
+      const cls = !unl ? "locked" : (isLow ? "empty" : "");
       return `<span class="ammo-chip ${cls}">${lbl}: ${unl ? `${cur}/${pk.max()}` : "—"}</span>`;
     }).join("");
 
     if (!isSys) {
-      const ammoKeys = ["patriot", "manpads", "irist", "nasams"];
+      const ammoKeys = ["gepard", "patriot", "manpads", "irist", "nasams"];
       $("shopGrid").innerHTML = ammoKeys.map((ak) => {
         const pk = AMMO_PACKS[ak];
         const [name, desc] = T.ammoItems[ak];
@@ -1945,19 +1973,27 @@
         const cur = state.ammo[ak] || 0;
         const cap = pk.max();
         const isFull = unl && cur >= cap;
-        const canBuy = unl && !isFull && state.uah >= pk.cost;
+        const emerg = ak === "gepard" && isBrokeOutOfAmmo();
+        const effCost = emerg ? 0 : pk.cost;
+        const canBuy = unl && !isFull && (emerg || state.uah >= effCost);
         const lvlTxt = unl ? `${T.ammoTag}: ${cur}/${cap}` : T.shopNeedSys;
         const btnCls = isFull ? "maxed" : (canBuy ? "ready" : "");
         const btnBody = !unl
           ? `<span>${T.shopNeedSys}</span><span>${pk.cost.toLocaleString()} ₴</span>`
-          : (isFull ? `<span>${T.shopAmmoFull}</span>` : `<span>+${pk.qty} · ${T.shopBuy}</span><span>${pk.cost.toLocaleString()} ₴</span>`);
-        return `<div class="shop-item${canBuy ? " affordable" : ""}${isFull || !unl ? " maxed" : ""}">
+          : (isFull
+            ? `<span>${T.shopAmmoFull}</span>`
+            : (emerg
+              ? `<span>${T.emergReserve}</span><span>0 ₴</span>`
+              : `<span>+${pk.qty} · ${T.shopBuy}</span><span>${pk.cost.toLocaleString()} ₴</span>`));
+        const icoKey = ak === "gepard" ? "cannon" : ak;
+        const lowCol = unl && (ak === "gepard" ? cur <= 10 : cur <= 0) ? "color:#fb7185;" : "";
+        return `<div class="shop-item${ak === "gepard" ? " wide" : ""}${canBuy ? " affordable" : ""}${isFull || !unl ? " maxed" : ""}">
           <div>
             <div class="si-head">
-              <div class="si-ico">${SVG_ICONS[ak] || ""}</div>
+              <div class="si-ico">${SVG_ICONS[icoKey] || ""}</div>
               <div class="si-title">
                 <div class="si-name">${name}</div>
-                <div class="si-lvl" style="${unl && cur <= 0 ? "color:#fb7185;" : ""}">${lvlTxt}</div>
+                <div class="si-lvl" style="${lowCol}">${lvlTxt}</div>
               </div>
             </div>
             <div class="si-desc">${desc}</div>
@@ -2018,12 +2054,15 @@
     if (!pk || !pk.unlocked()) return;
     const cur = state.ammo[ak] || 0;
     const cap = pk.max();
-    if (cur >= cap || state.uah < pk.cost) return;
-    state.uah -= pk.cost;
-    state.ammo[ak] = Math.min(cap, cur + pk.qty);
+    const emerg = ak === "gepard" && isBrokeOutOfAmmo();
+    const cost = emerg ? 0 : pk.cost;
+    const addQty = emerg ? 10 : pk.qty;
+    if (cur >= cap || state.uah < cost) return;
+    state.uah -= cost;
+    state.ammo[ak] = Math.min(cap, cur + addQty);
     const sx = ak === "irist" ? W * 0.265 : (ak === "nasams" ? W * 0.735 : (ak === "manpads" ? W * 0.08 : W * 0.5));
     addParticles(sx, groundY - 14, "#4ade80", 16, 130, 0.55, true);
-    addFloatText(sx, groundY - 46, `+${pk.qty} ${ak.toUpperCase()}`, "#4ade80", 14);
+    addFloatText(sx, groundY - 46, `+${addQty} ${ak === "gepard" ? "35ММ" : ak.toUpperCase()}`, "#4ade80", 14);
     sfx.buy();
     haptic("notify", "success");
     renderShop();
@@ -2081,22 +2120,24 @@
     } else if (key === "cannon") {
       state.uah -= cost;
       state.upgrades.cannon += 1;
+      state.ammo.gepard = Math.min(AMMO_PACKS.gepard.max(), (state.ammo.gepard || 0) + 15);
       state.overheated = false;
       state.heat = 0;
       for (const tr of state.turrets) addParticles(tr.x, tr.y - 12, "#fbbf24", 14, 130, 0.55, true);
-      addFloatText(W * 0.5, groundY - 56, `GEPARD ${T.shopLvl} ${state.upgrades.cannon}`, "#fbbf24", 15);
+      addFloatText(W * 0.5, groundY - 56, `GEPARD ${T.shopLvl} ${state.upgrades.cannon} (+15)`, "#fbbf24", 15);
     } else if (key === "manpads" || key === "irist" || key === "nasams") {
       state.uah -= cost;
       state.upgrades[key] += 1;
-      // Deploying or upgrading loads a 4-missile starter batch; further refills must be bought in Ammo tab!
+      // Modest starter load (3 for ПЗРК, 2 for IRIS-T/NASAMS); further missiles must be bought in Ammo tab!
+      const starter = key === "manpads" ? 3 : 2;
       const cap = AMMO_PACKS[key].max();
-      state.ammo[key] = Math.min(cap, (state.ammo[key] || 0) + 4);
-      if (key === "manpads") { state.adTimers.manpadsL = 0.5; state.adTimers.manpadsR = 0.9; }
-      else if (key === "irist") { state.adTimers.irist = 0.55; }
-      else if (key === "nasams") { state.adTimers.nasams = 0.55; }
+      state.ammo[key] = Math.min(cap, (state.ammo[key] || 0) + starter);
+      if (key === "manpads") { state.adTimers.manpadsL = 1.4; state.adTimers.manpadsR = 2.4; }
+      else if (key === "irist") { state.adTimers.irist = 1.6; }
+      else if (key === "nasams") { state.adTimers.nasams = 1.6; }
       const sx = key === "irist" ? W * 0.265 : (key === "nasams" ? W * 0.735 : W * 0.08);
       addParticles(sx, groundY - 12, "#38bdf8", 22, 160, 0.65, true);
-      addFloatText(sx, groundY - 48, `${T.shopItems[key][0]} ${T.shopLvl}${state.upgrades[key]} (+4)`, "#7dd3fc", 14);
+      addFloatText(sx, groundY - 48, `${T.shopItems[key][0]} ${T.shopLvl}${state.upgrades[key]} (+${starter})`, "#7dd3fc", 14);
     }
     sfx.buy();
     haptic("notify", "success");
@@ -2140,6 +2181,7 @@
     state.heat = 0;
     state.overheated = false;
     state.overheatTimer = 0;
+    if ((state.ammo.gepard || 0) < 15) state.ammo.gepard = 15;
     state.blackoutFlash = 0;
     state.skyFlash = 0.38;
     state.shake = 9;
@@ -2474,7 +2516,19 @@
       haptic("notify", "error");
       return;
     }
+    if ((state.ammo.gepard || 0) <= 0) {
+      state.pointerDown = false;
+      if (state.time - lastEmptyGepardWarn > 0.55) {
+        lastEmptyGepardWarn = state.time;
+        sfx.emptyClick();
+        haptic("notify", "error");
+        addFloatText(W * 0.5, groundY - 56, T.noGepardAmmo, "#fb7185", 13.5);
+      }
+      updateHud();
+      return;
+    }
     ensureAudio();
+    state.ammo.gepard -= 1;
 
     const t0 = state.turrets[0], t1 = state.turrets[1];
     const turret = Math.hypot(tx - t0.x, ty - t0.y) <= Math.hypot(tx - t1.x, ty - t1.y) ? t0 : t1;
@@ -2567,13 +2621,14 @@
 
   function creditEnemyKill(e, isAutoAD = false, adLabel = "") {
     state.kills += 1;
-    const mult = isAutoAD ? Math.min(3, state.combo) : state.combo;
+    const mult = isAutoAD ? Math.min(2, state.combo) : state.combo;
     const gained = Math.round(e.pts * mult);
     state.score += gained;
-    const uahGain = uahForEnemy(e.kind);
+    const rawUah = uahForEnemy(e.kind);
+    const uahGain = isAutoAD ? Math.max(15, Math.round((rawUah * 0.7) / 5) * 5) : rawUah;
     state.uah += uahGain;
-    const nasamsBoost = 1 + (state.upgrades.nasams || 0) * 0.26;
-    const pBonus = (e.kind === "ballistic" ? 25 : (e.kind === "kab" ? 18 : (e.kind === "missile" || e.kind === "heavy" ? 16 : 10))) * nasamsBoost;
+    const nasamsBoost = 1 + (state.upgrades.nasams || 0) * 0.12;
+    const pBonus = (e.kind === "ballistic" ? 24 : (e.kind === "kab" ? 16 : (e.kind === "missile" || e.kind === "heavy" ? 14 : 9))) * nasamsBoost;
     state.patriotCharge = Math.min(100, state.patriotCharge + pBonus);
     if (e.kind === "ballistic") {
       sfx.ballisticBoom(e.x);
@@ -2603,7 +2658,7 @@
   function detonateFlak(x, y, isPatriot = false) {
     const cannonLv = state.upgrades.cannon || 1;
     const baseR = Math.max(46, Math.min(62, Math.min(W, H) * 0.128));
-    const blastMult = isPatriot ? 1.25 : (1 + (cannonLv - 1) * 0.10);
+    const blastMult = isPatriot ? 1.25 : (1 + (cannonLv - 1) * 0.07);
     const maxR = isPatriot ? baseR * 1.25 : Math.max(40, (baseR - Math.min(10, (state.wave - 1) * 0.9)) * blastMult);
     // Multi-lobe explosion burst + lingering dark flak smoke
     const lobes = [];
@@ -2634,7 +2689,7 @@
           continue;
         }
         hitAnyReal = true;
-        const apCore = !isPatriot && cannonLv >= 4 && dToBurst <= maxR * 0.48;
+        const apCore = !isPatriot && cannonLv >= 4 && dToBurst <= maxR * 0.34;
         e.hp -= (isPatriot || apCore) ? 2 : 1;
         if (e.hp <= 0) {
           killsThisBurst += 1;
@@ -2795,10 +2850,14 @@
     pg.classList.add(gridPct > 66 ? "grid-ok" : (gridPct > 33 ? "grid-mid" : "grid-low"));
 
     const heatInt = Math.round(state.heat);
+    const gAmmo = state.ammo.gepard || 0;
+    $("valGepardAmmo").textContent = `35ММ: ${gAmmo}`;
     $("valHeat").textContent = state.overheated ? `${state.overheatTimer.toFixed(1)}s` : `${heatInt}%`;
     $("lblHeat").textContent = state.overheated ? T.overheat : T.heat;
     $("heatFill").style.width = `${heatInt}%`;
     $("heatBox").classList.toggle("overheated", state.overheated);
+    $("heatBox").classList.toggle("low-shells", gAmmo > 0 && gAmmo <= 12);
+    $("heatBox").classList.toggle("no-shells", gAmmo <= 0);
 
     const pInt = Math.round(state.patriotCharge);
     const pAmmo = state.ammo.patriot || 0;
@@ -3115,11 +3174,11 @@
       return pool[0];
     };
 
-    // 1. ПЗРК Stinger Mobile Flank Teams (Lv.1 left flank, Lv.2+ both flanks, Lv.3 dual-seeker 2 HP)
+    // 1. ПЗРК Stinger Mobile Flank Teams (balanced support: slow reload, 1 HP warhead, realistic night IR miss chance!)
     const mpLv = state.upgrades.manpads || 0;
     if (mpLv > 0) {
-      const mpCd = mpLv === 1 ? 4.6 : (mpLv === 2 ? 3.8 : 2.9);
-      const mpDmg = mpLv >= 3 ? 2 : 1;
+      const mpCd = mpLv === 1 ? 8.5 : (mpLv === 2 ? 7.2 : 6.0);
+      const mpDmg = 1;
       const sites = mpLv >= 2
         ? [{ k: "manpadsL", x: W * 0.075 }, { k: "manpadsR", x: W * 0.925 }]
         : [{ k: "manpadsL", x: W * 0.075 }];
@@ -3136,23 +3195,25 @@
             state.adTimers[site.k] = mpCd;
             state.adFlash[site.k] = 0.22;
             const ang = Math.atan2((tgt.y - 10) - (groundY - 10), tgt.x - site.x);
-            const sp = Math.max(540, H * 0.85);
+            const sp = Math.max(480, H * 0.76);
+            const missChance = (tgt.kind === "jet" || tgt.kind === "kab" || tgt.kind === "missile") ? 0.24 : 0.12;
             state.adMissiles.push({
               kind: "stinger", x: site.x, y: groundY - 10,
-              vx: Math.cos(ang) * sp * 0.75, vy: Math.sin(ang) * sp * 0.75,
-              speed: sp, dmg: mpDmg, target: tgt, age: 0, life: 3.4, trail: []
+              vx: Math.cos(ang) * sp * 0.72, vy: Math.sin(ang) * sp * 0.72,
+              speed: sp, dmg: mpDmg, target: tgt, willMiss: Math.random() < missChance,
+              age: 0, life: 3.4, trail: []
             });
             addSmokePuff(site.x, groundY - 10, 8, "rgba(226,232,240,0.34)", 0.9, -12);
             sfx.stinger(site.x);
             updateHud();
           } else {
-            state.adTimers[site.k] = 0.35;
+            state.adTimers[site.k] = 0.45;
           }
         }
       }
     }
 
-    // 2. ЗРК IRIS-T SLM Vertical-Launch Battery (Lv.1-3: 1/2/3 missile salvo, consumes IRIS-T ammo!)
+    // 2. ЗРК IRIS-T SLM Vertical-Launch Battery (balanced: long reload, 1 rocket Lv.1-2 / 2 rockets Lv.3, 1 HP at Lv.1)
     const irLv = state.upgrades.irist || 0;
     if (irLv > 0) {
       state.adTimers.irist -= dt;
@@ -3162,20 +3223,23 @@
         } else {
           const tgt0 = pickAdTarget(irLv >= 3, true);
           if (tgt0) {
-            state.adTimers.irist = irLv === 1 ? 5.4 : (irLv === 2 ? 4.5 : 3.7);
+            state.adTimers.irist = irLv === 1 ? 9.8 : (irLv === 2 ? 8.5 : 7.4);
             state.adFlash.irist = 0.34;
             const ix = W * 0.265;
-            const salvoN = Math.min(irLv, state.ammo.irist);
+            const salvoN = Math.min(irLv >= 3 ? 2 : 1, state.ammo.irist);
+            const irDmg = irLv >= 2 ? 2 : 1;
             let fired = 0;
             for (let k = 0; k < salvoN; k++) {
               const tgt = pickAdTarget(irLv >= 3, true);
               if (!tgt) break;
               state.ammo.irist -= 1;
               fired += 1;
+              const missChance = tgt.kind === "ballistic" ? 0.18 : (tgt.kind === "missile" ? 0.12 : 0.05);
               state.adMissiles.push({
                 kind: "irist", x: ix + (k - (salvoN - 1) * 0.5) * 4.5, y: groundY - 18,
-                vx: (k - (salvoN - 1) * 0.5) * 26, vy: -320 - k * 35,
-                speed: Math.max(700, H * 1.08), dmg: 2, target: tgt, age: 0, life: 3.8, trail: []
+                vx: (k - (salvoN - 1) * 0.5) * 26, vy: -300 - k * 30,
+                speed: Math.max(580, H * 0.90), dmg: irDmg, target: tgt,
+                willMiss: Math.random() < missChance, age: 0, life: 3.8, trail: []
               });
             }
             if (fired > 0) {
@@ -3184,13 +3248,13 @@
               updateHud();
             }
           } else {
-            state.adTimers.irist = 0.35;
+            state.adTimers.irist = 0.45;
           }
         }
       }
     }
 
-    // 3. ЗРК NASAMS 6-Tube AMRAAM Launcher (Lv.1-3: consumes NASAMS AMRAAM ammo!)
+    // 3. ЗРК NASAMS 6-Tube AMRAAM Launcher (balanced: 1 missile per cycle, 1 HP Lv.1-2 / 2 HP Lv.3, realistic miss chance)
     const naLv = state.upgrades.nasams || 0;
     if (naLv > 0) {
       state.adTimers.nasams -= dt;
@@ -3200,30 +3264,24 @@
         } else {
           const tgt0 = pickAdTarget(true, true);
           if (tgt0) {
-            state.adTimers.nasams = naLv === 1 ? 5.8 : (naLv === 2 ? 4.6 : 3.6);
+            state.adTimers.nasams = naLv === 1 ? 10.5 : (naLv === 2 ? 9.0 : 7.6);
             state.adFlash.nasams = 0.32;
             const nx = W * 0.735;
-            const salvoN = Math.min(naLv >= 3 ? 2 : 1, state.ammo.nasams);
-            let fired = 0;
-            for (let k = 0; k < salvoN; k++) {
-              const tgt = pickAdTarget(true, true);
-              if (!tgt) break;
-              state.ammo.nasams -= 1;
-              fired += 1;
-              const ang = Math.atan2(tgt.y - (groundY - 14), tgt.x - nx);
-              state.adMissiles.push({
-                kind: "nasams", x: nx + (k ? 4 : -4), y: groundY - 14,
-                vx: Math.cos(ang) * 260, vy: -280 - k * 30,
-                speed: Math.max(780, H * 1.2), dmg: 2, target: tgt, age: 0, life: 3.6, trail: []
-              });
-            }
-            if (fired > 0) {
-              sfx.nasamsLaunch(nx);
-              addSmokePuff(nx, groundY - 14, 13, "rgba(253,230,138,0.32)", 1.15, -16);
-              updateHud();
-            }
+            const naDmg = naLv >= 3 ? 2 : 1;
+            const missChance = (tgt0.kind === "ballistic" || tgt0.kind === "missile") ? 0.20 : 0.08;
+            state.ammo.nasams -= 1;
+            const ang = Math.atan2(tgt0.y - (groundY - 14), tgt0.x - nx);
+            state.adMissiles.push({
+              kind: "nasams", x: nx, y: groundY - 14,
+              vx: Math.cos(ang) * 240, vy: -265,
+              speed: Math.max(660, H * 1.02), dmg: naDmg, target: tgt0,
+              willMiss: Math.random() < missChance, age: 0, life: 3.6, trail: []
+            });
+            sfx.nasamsLaunch(nx);
+            addSmokePuff(nx, groundY - 14, 13, "rgba(253,230,138,0.32)", 1.15, -16);
+            updateHud();
           } else {
-            state.adTimers.nasams = 0.35;
+            state.adTimers.nasams = 0.45;
           }
         }
       }
@@ -3240,9 +3298,17 @@
       if (m.target) {
         const dx = m.target.x - m.x, dy = m.target.y - m.y;
         const dist = Math.hypot(dx, dy) || 1;
+        // Realistic night-combat evasion/chaff miss -> self-destructs wide of target!
+        if (m.willMiss && dist < 40) {
+          addSmokePuff(m.x, m.y, 12, "rgba(203,213,225,0.42)", 1.1, -10);
+          addParticles(m.x, m.y, "#cbd5e1", 8, 110, 0.35, false);
+          addFloatText(m.x, m.y - 6, T.adMiss, "#94a3b8", 11);
+          state.adMissiles.splice(i, 1);
+          continue;
+        }
         // IRIS-T SLM clears vertical canister first (~0.24s) before high-G pitch-over!
         if (!(m.kind === "irist" && m.age < 0.24)) {
-          const turnRate = m.kind === "irist" ? 15 : (m.kind === "nasams" ? 13 : 10);
+          const turnRate = m.kind === "irist" ? 13 : (m.kind === "nasams" ? 11.5 : 8.5);
           let tvx = (dx / dist) * m.speed;
           let tvy = (dy / dist) * m.speed;
           if (m.kind === "stinger") {
@@ -3256,7 +3322,7 @@
         if (dist < 22 + m.target.radius * 0.4) {
           const tgt = m.target;
           const isHigh = m.kind !== "stinger";
-          const br = isHigh ? 34 : 24;
+          const br = isHigh ? 30 : 22;
           const lobes = [];
           for (let k = 0; k < 4; k++) {
             const a = (k / 4) * Math.PI * 2 + Math.random() * 0.7;
@@ -3268,7 +3334,7 @@
           if (tgt.hp <= 0) {
             const tag = m.kind === "irist" ? "IRIS-T" : (m.kind === "nasams" ? "NASAMS" : "ПЗРК");
             creditEnemyKill(tgt, true, tag);
-            sfx.kill(tgt.x, Math.min(3, state.combo));
+            sfx.kill(tgt.x, Math.min(2, state.combo));
             const idx = state.enemies.indexOf(tgt);
             if (idx >= 0) state.enemies.splice(idx, 1);
           } else {
