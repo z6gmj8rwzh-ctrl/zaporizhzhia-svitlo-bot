@@ -22,6 +22,7 @@ from telegram import (
     InputTextMessageContent,
     ReplyKeyboardMarkup,
     Update,
+    WebAppInfo,
 )
 from telegram.constants import ParseMode
 from telegram.error import BadRequest, Forbidden, NetworkError, TelegramError, TimedOut
@@ -38,6 +39,7 @@ from telegram.ext import (
 from card_renderer import render_schedule_card_png, render_weekly_stats_card_png
 from config import KYIV_TZ, ZOE_OUTAGE_URL, ZOE_TELEGRAM_URL, Config, load_config
 from fetcher import ScheduleFetcher
+from game_server import GameWebServer
 from i18n import (
     DEFAULT_LANG,
     LANG_BUTTONS,
@@ -796,6 +798,74 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         msg,
         parse_mode=ParseMode.HTML,
         reply_markup=markup,
+    )
+
+
+def build_game_keyboard(webapp_url: str, lang: str = DEFAULT_LANG) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    if webapp_url.startswith("https://"):
+        sep = "&" if "?" in webapp_url else "?"
+        launch_url = f"{webapp_url}{sep}lang={lang}"
+        rows.append([InlineKeyboardButton(t(lang, "game_btn_play"), web_app=WebAppInfo(url=launch_url))])
+    rows.append([InlineKeyboardButton(t(lang, "game_btn_refresh"), callback_data="game:refresh")])
+    return InlineKeyboardMarkup(rows)
+
+
+def format_game_hub_text(
+    storage: Storage,
+    chat_id: int,
+    lang: str,
+    webapp_url: str,
+) -> str:
+    lines = [t(lang, "game_title"), "", t(lang, "game_desc"), ""]
+    me = storage.get_user_game_rank(chat_id)
+    if me:
+        rec, rank = me
+        lines.append(
+            t(
+                lang,
+                "game_your_best",
+                score=f"{rec.best_score:,}".replace(",", " "),
+                wave=rec.best_wave,
+                kills=rec.best_kills,
+                rank=rank,
+            )
+        )
+    else:
+        lines.append(t(lang, "game_no_best"))
+
+    board = storage.get_game_leaderboard(limit=10)
+    lines.append("")
+    lines.append(t(lang, "game_lb_header"))
+    if not board:
+        lines.append(t(lang, "game_lb_empty"))
+    else:
+        medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+        for idx, item in enumerate(board, start=1):
+            prefix = medals.get(idx, f"{idx}.")
+            name_safe = html.escape(item.display_name)
+            score_fmt = f"{item.best_score:,}".replace(",", " ")
+            me_tag = " <b>←</b>" if item.chat_id == chat_id else ""
+            lines.append(f"{prefix} <b>{name_safe}</b> — <code>{score_fmt}</code> (W{item.best_wave}){me_tag}")
+
+    if not webapp_url.startswith("https://"):
+        lines.append("")
+        lines.append(t(lang, "game_no_domain"))
+    return "\n".join(lines)
+
+
+async def cmd_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.effective_chat or not update.message:
+        return
+    _clear_place_input(context)
+    storage: Storage = context.application.bot_data["storage"]
+    config: Config = context.application.bot_data["config"]
+    user = await _db(storage.ensure_user, update.effective_chat.id, username=_tg_username(update))
+    msg = await _db(format_game_hub_text, storage, user.chat_id, user.lang, config.webapp_url)
+    await update.message.reply_text(
+        msg,
+        parse_mode=ParseMode.HTML,
+        reply_markup=build_game_keyboard(config.webapp_url, lang=user.lang),
     )
 
 
@@ -1676,6 +1746,13 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         await _edit_text_safe(query, msg, reply_markup=build_all_keyboard(user.lang, user_queue=user.queue))
         return
 
+    if action == "game" and payload == "refresh":
+        user = await _db(storage.ensure_user, chat_id, username=username)
+        config: Config = context.application.bot_data["config"]
+        msg = await _db(format_game_hub_text, storage, chat_id, user.lang, config.webapp_url)
+        await _edit_text_safe(query, msg, reply_markup=build_game_keyboard(config.webapp_url, lang=user.lang))
+        return
+
     if action == "stats":
         parts = payload.split(":")
         if len(parts) < 2:
@@ -2056,6 +2133,7 @@ async def _register_bot_commands(app: Application) -> None:
             ("tomorrow", "Графік на завтра"),
             ("all", "Стан усіх 12 черг зараз"),
             ("stats", "Статистика за 7 / 30 днів"),
+            ("game", "Міні-гра: Захист ГЕС від шахедів"),
             ("places", "Мої місця (Дім, Друзі…)"),
             ("queue", "Обрати або змінити чергу"),
             ("settings", "Налаштування сповіщень"),
@@ -2068,6 +2146,7 @@ async def _register_bot_commands(app: Application) -> None:
             ("tomorrow", "Графік на завтра"),
             ("all", "Стан усіх 12 черг зараз"),
             ("stats", "Статистика за 7 / 30 днів"),
+            ("game", "Міні-гра: Захист ГЕС від шахедів"),
             ("places", "Мої місця (Дім, Друзі…)"),
             ("queue", "Обрати або змінити чергу"),
             ("settings", "Налаштування сповіщень"),
@@ -2080,6 +2159,7 @@ async def _register_bot_commands(app: Application) -> None:
             ("tomorrow", "График на завтра"),
             ("all", "Статус всех 12 очередей сейчас"),
             ("stats", "Статистика за 7 / 30 дней"),
+            ("game", "Мини-игра: Защита ГЭС от шахедов"),
             ("places", "Мои места (Дом, Друзья…)"),
             ("queue", "Выбрать или сменить очередь"),
             ("settings", "Настройки уведомлений"),
@@ -2092,6 +2172,7 @@ async def _register_bot_commands(app: Application) -> None:
             ("tomorrow", "Tomorrow's outage schedule"),
             ("all", "All 12 queues status now"),
             ("stats", "7-day & monthly statistics"),
+            ("game", "Mini-game: Defend Power Plants"),
             ("places", "My places (Home, Friends…)"),
             ("queue", "Choose or change queue"),
             ("settings", "Notification settings"),
@@ -2120,6 +2201,13 @@ async def post_init(app: Application) -> None:
         logger.warning("Failed to fetch bot username: %s", exc)
     await fetcher.refresh()
     await asyncio.to_thread(fetcher.sync_pending_stats, storage)
+    if config.web_port > 0:
+        try:
+            web_srv = GameWebServer(storage, config.bot_token, port=config.web_port)
+            web_srv.start()
+            app.bot_data["game_server"] = web_srv
+        except OSError as exc:
+            logger.warning("Could not start Mini App web server on port %d: %s", config.web_port, exc)
     _spawn_bg(app, _prewarm_active_cards(app), name="prewarm_cards")
     app.bot_data["tasks"] = [
         asyncio.create_task(_fetch_loop(app, config), name="fetch_loop"),
@@ -2138,6 +2226,9 @@ async def post_shutdown(app: Application) -> None:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+    game_srv: GameWebServer | None = app.bot_data.get("game_server")
+    if game_srv is not None:
+        game_srv.stop()
     fetcher: ScheduleFetcher = app.bot_data["fetcher"]
     await fetcher.close()
     storage: Storage = app.bot_data["storage"]
@@ -2181,6 +2272,7 @@ def build_application(config: Config) -> Application:
     app.add_handler(CommandHandler("tomorrow", cmd_tomorrow))
     app.add_handler(CommandHandler("all", cmd_all))
     app.add_handler(CommandHandler("stats", cmd_stats))
+    app.add_handler(CommandHandler("game", cmd_game))
     app.add_handler(CommandHandler("places", cmd_places))
     app.add_handler(CommandHandler("settings", cmd_settings))
     app.add_handler(InlineQueryHandler(on_inline_query))

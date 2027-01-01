@@ -43,6 +43,16 @@ class DailyQueueStat:
     no_gpv: bool = False
 
 
+@dataclass(frozen=True)
+class GameScoreRecord:
+    chat_id: int
+    display_name: str
+    best_score: int
+    best_wave: int
+    best_kills: int
+    games_played: int
+
+
 class Storage:
     """Thread-safe SQL storage wrapper supporting both PostgreSQL and SQLite."""
 
@@ -213,12 +223,24 @@ class Storage:
                     PRIMARY KEY (day_iso, queue)
                 )
                 """,
+                """
+                CREATE TABLE IF NOT EXISTS game_scores (
+                    chat_id BIGINT PRIMARY KEY,
+                    display_name TEXT NOT NULL,
+                    best_score INTEGER NOT NULL DEFAULT 0,
+                    best_wave INTEGER NOT NULL DEFAULT 1,
+                    best_kills INTEGER NOT NULL DEFAULT 0,
+                    games_played INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL
+                )
+                """,
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS show_schedule_card INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE schedule_snapshots ADD COLUMN IF NOT EXISTS hours_json TEXT",
                 "CREATE INDEX IF NOT EXISTS idx_user_places_chat ON user_places (chat_id)",
                 "CREATE INDEX IF NOT EXISTS idx_sent_notifications_ts ON sent_notifications (created_ts)",
                 "CREATE INDEX IF NOT EXISTS idx_daily_outage_stats_day ON daily_outage_stats (day_iso)",
+                "CREATE INDEX IF NOT EXISTS idx_game_scores_best ON game_scores (best_score DESC)",
             )
 
             def _pg_init(conn: Any) -> None:
@@ -283,6 +305,16 @@ class Storage:
                     updated_ts INTEGER NOT NULL,
                     PRIMARY KEY (day_iso, queue)
                 );
+
+                CREATE TABLE IF NOT EXISTS game_scores (
+                    chat_id INTEGER PRIMARY KEY,
+                    display_name TEXT NOT NULL,
+                    best_score INTEGER NOT NULL DEFAULT 0,
+                    best_wave INTEGER NOT NULL DEFAULT 1,
+                    best_kills INTEGER NOT NULL DEFAULT 0,
+                    games_played INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
             cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
@@ -300,6 +332,7 @@ class Storage:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_user_places_chat ON user_places (chat_id)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sent_notifications_ts ON sent_notifications (created_ts)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_daily_outage_stats_day ON daily_outage_stats (day_iso)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_game_scores_best ON game_scores (best_score DESC)")
 
         self._run_tx(_sqlite_init)
 
@@ -590,3 +623,110 @@ class Storage:
 
     def cleanup_old_daily_stats(self, older_than_iso: str) -> None:
         self._execute("DELETE FROM daily_outage_stats WHERE day_iso < ?", (older_than_iso,))
+
+    def record_game_score(
+        self,
+        chat_id: int,
+        display_name: str,
+        score: int,
+        wave: int,
+        kills: int,
+    ) -> tuple[bool, GameScoreRecord, int]:
+        """Persist a finished game run and return (is_new_record, updated_record, global_rank)."""
+        cleaned_name = " ".join((display_name or "").strip().split())[:28] or f"Player {str(chat_id)[-4:]}"
+        safe_score = max(0, int(score))
+        safe_wave = max(1, int(wave))
+        safe_kills = max(0, int(kills))
+        now_iso = self._now_iso()
+
+        prev = self._fetchone(
+            "SELECT best_score, best_wave, best_kills, games_played FROM game_scores WHERE chat_id = ?",
+            (chat_id,),
+        )
+        is_new_record = prev is None or safe_score > int(prev["best_score"])
+        best_score = max(safe_score, int(prev["best_score"])) if prev else safe_score
+        best_wave = max(safe_wave, int(prev["best_wave"])) if prev else safe_wave
+        best_kills = max(safe_kills, int(prev["best_kills"])) if prev else safe_kills
+        games_played = (int(prev["games_played"]) + 1) if prev else 1
+
+        self._execute(
+            """
+            INSERT INTO game_scores (chat_id, display_name, best_score, best_wave, best_kills, games_played, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(chat_id) DO UPDATE SET
+                display_name = excluded.display_name,
+                best_score = excluded.best_score,
+                best_wave = excluded.best_wave,
+                best_kills = excluded.best_kills,
+                games_played = excluded.games_played,
+                updated_at = excluded.updated_at
+            """,
+            (chat_id, cleaned_name, best_score, best_wave, best_kills, games_played, now_iso),
+        )
+        rank_row = self._fetchone(
+            """
+            SELECT COUNT(*) AS better_cnt FROM game_scores
+            WHERE best_score > ? OR (best_score = ? AND best_wave > ?)
+            """,
+            (best_score, best_score, best_wave),
+        )
+        rank = int(rank_row["better_cnt"]) + 1 if rank_row else 1
+        rec = GameScoreRecord(
+            chat_id=chat_id,
+            display_name=cleaned_name,
+            best_score=best_score,
+            best_wave=best_wave,
+            best_kills=best_kills,
+            games_played=games_played,
+        )
+        return is_new_record, rec, rank
+
+    def get_game_leaderboard(self, limit: int = 10) -> list[GameScoreRecord]:
+        rows = self._fetchall(
+            """
+            SELECT chat_id, display_name, best_score, best_wave, best_kills, games_played
+            FROM game_scores
+            ORDER BY best_score DESC, best_wave DESC, best_kills DESC
+            LIMIT ?
+            """,
+            (max(1, min(50, int(limit))),),
+        )
+        return [
+            GameScoreRecord(
+                chat_id=int(r["chat_id"]),
+                display_name=str(r["display_name"]),
+                best_score=int(r["best_score"]),
+                best_wave=int(r["best_wave"]),
+                best_kills=int(r["best_kills"]),
+                games_played=int(r["games_played"]),
+            )
+            for r in rows
+        ]
+
+    def get_user_game_rank(self, chat_id: int) -> tuple[GameScoreRecord, int] | None:
+        row = self._fetchone(
+            """
+            SELECT chat_id, display_name, best_score, best_wave, best_kills, games_played
+            FROM game_scores WHERE chat_id = ?
+            """,
+            (chat_id,),
+        )
+        if not row:
+            return None
+        rec = GameScoreRecord(
+            chat_id=int(row["chat_id"]),
+            display_name=str(row["display_name"]),
+            best_score=int(row["best_score"]),
+            best_wave=int(row["best_wave"]),
+            best_kills=int(row["best_kills"]),
+            games_played=int(row["games_played"]),
+        )
+        rank_row = self._fetchone(
+            """
+            SELECT COUNT(*) AS better_cnt FROM game_scores
+            WHERE best_score > ? OR (best_score = ? AND best_wave > ?)
+            """,
+            (rec.best_score, rec.best_score, rec.best_wave),
+        )
+        rank = int(rank_row["better_cnt"]) + 1 if rank_row else 1
+        return rec, rank

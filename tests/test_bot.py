@@ -17,9 +17,11 @@ from bot import (
     _send_alert_safe,
     _telegram_text_len,
     build_all_keyboard,
+    build_game_keyboard,
     build_now_keyboard,
     build_schedule_keyboard,
     build_stats_keyboard,
+    format_game_hub_text,
     on_callback,
     on_inline_query,
 )
@@ -32,6 +34,7 @@ from fetcher import (
     extract_git_ref_sha,
     parse_github_raw_url,
 )
+from game_server import GameWebServer, _is_plausible_score, verify_telegram_webapp_init_data
 from i18n import STRINGS
 from notifier import evaluate_user_alerts, seed_user_snapshots
 from telegram.error import BadRequest
@@ -1463,6 +1466,96 @@ class DirectZoeParserTests(unittest.TestCase):
                     storage.close()
 
         asyncio.run(_run())
+
+    def test_air_defense_game_auth_storage_and_http_api(self) -> None:
+        import hashlib
+        import hmac
+        import json
+        import time
+        from urllib.parse import urlencode
+        import httpx
+
+        bot_token = "123456:TEST_BOT_TOKEN_SECRET"
+        now_ts = int(time.time())
+
+        def _sign_init_data(user_dict: dict, auth_date: int) -> str:
+            fields = {
+                "auth_date": str(auth_date),
+                "query_id": "AAHdF6IQAAAAAN0XohDhrOrc",
+                "user": json.dumps(user_dict, separators=(",", ":")),
+            }
+            check_str = "\n".join(f"{k}={fields[k]}" for k in sorted(fields))
+            secret = hmac.new(b"WebAppData", bot_token.encode("utf-8"), hashlib.sha256).digest()
+            sig = hmac.new(secret, check_str.encode("utf-8"), hashlib.sha256).hexdigest()
+            fields["hash"] = sig
+            return urlencode(fields)
+
+        valid_init = _sign_init_data({"id": 7001, "username": "maksim_zp", "first_name": "Maksim"}, now_ts)
+        verified = verify_telegram_webapp_init_data(valid_init, bot_token, now_ts=now_ts)
+        self.assertIsNotNone(verified)
+        assert verified is not None
+        self.assertEqual(verified["id"], 7001)
+
+        # Tampered signature or expired auth_date must fail
+        self.assertIsNone(verify_telegram_webapp_init_data(valid_init + "tamper", bot_token, now_ts=now_ts))
+        expired_init = _sign_init_data({"id": 7001, "first_name": "Old"}, now_ts - 100000)
+        self.assertIsNone(verify_telegram_webapp_init_data(expired_init, bot_token, now_ts=now_ts))
+
+        # Anti-cheat score plausibility
+        self.assertTrue(_is_plausible_score(3400, 4, 22))
+        self.assertFalse(_is_plausible_score(999999, 1, 5))
+        self.assertFalse(_is_plausible_score(50000, 1, 0))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            storage = Storage(Path(tmp) / "game.db")
+            srv = GameWebServer(storage, bot_token, port=0, host="127.0.0.1")
+            srv.start()
+            try:
+                assert srv._server is not None
+                port = srv._server.server_address[1]
+                base = f"http://127.0.0.1:{port}"
+
+                # Health & HTML page served cleanly
+                r_health = httpx.get(f"{base}/health", timeout=5.0)
+                self.assertEqual(r_health.status_code, 200)
+                r_html = httpx.get(f"{base}/game?lang=uk", timeout=5.0)
+                self.assertEqual(r_html.status_code, 200)
+                self.assertIn("gameCanvas", r_html.text)
+
+                # Unauthorized score rejected
+                r_unauth = httpx.post(f"{base}/api/game/score", json={"initData": "bad", "score": 500, "wave": 2, "kills": 5}, timeout=5.0)
+                self.assertEqual(r_unauth.status_code, 401)
+
+                # Valid signed run saved & ranked #1
+                r_ok = httpx.post(
+                    f"{base}/api/game/score",
+                    json={"initData": valid_init, "score": 3250, "wave": 4, "kills": 24},
+                    timeout=5.0,
+                )
+                self.assertEqual(r_ok.status_code, 200)
+                j_ok = r_ok.json()
+                self.assertTrue(j_ok["ok"] and j_ok["is_new_record"])
+                self.assertEqual(j_ok["rank"], 1)
+                self.assertEqual(j_ok["leaderboard"][0]["name"], "@maksim_zp")
+
+                # Lower second run keeps personal best (is_new_record=False)
+                r_low = httpx.post(
+                    f"{base}/api/game/score",
+                    json={"initData": valid_init, "score": 900, "wave": 2, "kills": 8},
+                    timeout=5.0,
+                )
+                self.assertFalse(r_low.json()["is_new_record"])
+                self.assertEqual(r_low.json()["best_score"], 3250)
+
+                # Hub text & WebApp keyboard
+                hub_txt = format_game_hub_text(storage, 7001, "ru", "https://bot.example.up.railway.app/game")
+                self.assertIn("3 250", hub_txt)
+                self.assertIn("@maksim_zp", hub_txt)
+                kb = build_game_keyboard("https://bot.example.up.railway.app/game", lang="ru")
+                self.assertEqual(kb.inline_keyboard[0][0].web_app.url, "https://bot.example.up.railway.app/game?lang=ru")
+            finally:
+                srv.stop()
+                storage.close()
 
 
 if __name__ == "__main__":

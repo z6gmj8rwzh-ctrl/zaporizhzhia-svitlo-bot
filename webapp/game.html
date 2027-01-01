@@ -1,0 +1,1562 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>Захист енергосистеми — ППО Запоріжжя</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg-deep: #060a14;
+    --panel: rgba(13, 21, 38, 0.88);
+    --border: rgba(59, 130, 246, 0.28);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --danger: #fb7185;
+    --warn: #fbbf24;
+    --ok: #34d399;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg-deep); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    touch-action: none;
+  }
+  canvas {
+    display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair;
+  }
+
+  /* Top HUD */
+  .hud-top {
+    position: fixed; top: max(8px, env(safe-area-inset-top)); left: 10px; right: 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    pointer-events: none; z-index: 10;
+  }
+  .hud-group { display: flex; align-items: center; gap: 6px; }
+  .pill {
+    background: rgba(10, 17, 32, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border-radius: 12px; padding: 5px 10px;
+    display: flex; flex-direction: column; align-items: flex-start;
+    min-width: 58px;
+  }
+  .pill .lbl { font-size: 9px; letter-spacing: 0.6px; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .pill .val { font-size: 15px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .pill.combo .val { color: var(--warn); }
+  .pill.grid-ok .val { color: var(--ok); }
+  .pill.grid-mid .val { color: var(--warn); }
+  .pill.grid-low .val { color: var(--danger); }
+
+  .icon-btn {
+    pointer-events: auto; cursor: pointer;
+    width: 36px; height: 36px; border-radius: 11px;
+    background: rgba(10, 17, 32, 0.8); border: 1px solid rgba(148, 163, 184, 0.26);
+    color: var(--text); font-size: 16px; display: grid; place-items: center;
+    transition: transform 0.1s;
+  }
+  .icon-btn:active { transform: scale(0.92); }
+
+  /* Bottom tactical controls */
+  .hud-bottom {
+    position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: 10px; right: 10px;
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
+    pointer-events: none; z-index: 10;
+  }
+  .gauge-box {
+    flex: 1; max-width: 220px;
+    background: rgba(10, 17, 32, 0.82); border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 13px; padding: 7px 10px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  .gauge-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10px; font-weight: 700; letter-spacing: 0.4px; margin-bottom: 5px;
+    text-transform: uppercase; color: var(--muted);
+  }
+  .gauge-track {
+    height: 8px; border-radius: 99px; background: rgba(30, 41, 59, 0.9); overflow: hidden;
+  }
+  .gauge-fill {
+    height: 100%; width: 0%; border-radius: 99px;
+    background: linear-gradient(90deg, #38bdf8, #fbbf24, #f43f5e);
+    transition: width 0.06s linear;
+  }
+  .gauge-box.overheated {
+    border-color: rgba(244, 63, 94, 0.85);
+    box-shadow: 0 0 18px rgba(244, 63, 94, 0.35);
+    animation: pulseWarn 0.45s infinite alternate;
+  }
+  .gauge-box.overheated .gauge-head { color: #fda4af; }
+  @keyframes pulseWarn { from { opacity: 0.78; } to { opacity: 1; } }
+
+  .patriot-btn {
+    pointer-events: auto; cursor: pointer;
+    border-radius: 14px; padding: 9px 14px; min-width: 134px;
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    background: rgba(10, 17, 32, 0.86); color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    transition: transform 0.12s, box-shadow 0.2s, border-color 0.2s;
+  }
+  .patriot-btn .p-title { font-size: 11px; font-weight: 800; letter-spacing: 0.5px; }
+  .patriot-btn .p-bar { width: 100%; height: 6px; border-radius: 99px; background: rgba(30, 41, 59, 0.9); overflow: hidden; }
+  .patriot-btn .p-fill { height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg, #0ea5e9, #38bdf8, #67e8f9); transition: width 0.12s; }
+  .patriot-btn.ready {
+    color: #e0f2fe; border-color: #38bdf8;
+    background: linear-gradient(135deg, rgba(14, 116, 144, 0.9), rgba(29, 78, 216, 0.9));
+    box-shadow: 0 0 22px rgba(56, 189, 248, 0.55);
+    animation: patriotGlow 0.9s infinite alternate;
+  }
+  .patriot-btn.ready:active { transform: scale(0.94); }
+  @keyframes patriotGlow { from { box-shadow: 0 0 12px rgba(56, 189, 248, 0.4); } to { box-shadow: 0 0 28px rgba(56, 189, 248, 0.85); } }
+
+  /* Center overlays */
+  .overlay {
+    position: fixed; inset: 0; z-index: 20;
+    background: radial-gradient(circle at 50% 25%, rgba(15, 23, 42, 0.82), rgba(4, 7, 15, 0.94));
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    width: 100%; max-width: 400px; max-height: 92vh; overflow-y: auto;
+    background: linear-gradient(180deg, rgba(19, 30, 52, 0.96), rgba(11, 18, 34, 0.98));
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    border-radius: 22px; padding: 20px 18px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  }
+  .badge-top {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.7px; text-transform: uppercase;
+    color: #93c5fd; background: rgba(37, 99, 235, 0.22); border: 1px solid rgba(96, 165, 250, 0.35);
+    padding: 4px 10px; border-radius: 99px; margin-bottom: 10px;
+  }
+  .card h1 { margin: 0 0 6px; font-size: 23px; font-weight: 800; letter-spacing: -0.3px; }
+  .card .desc { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.45; }
+
+  .legend-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 14px;
+  }
+  .leg-item {
+    background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(51, 65, 85, 0.7);
+    border-radius: 11px; padding: 7px 9px; font-size: 11.5px; line-height: 1.3;
+  }
+  .leg-item b { display: block; font-size: 12px; color: var(--text); margin-bottom: 2px; }
+  .leg-item span { color: var(--muted); }
+
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px;
+  }
+  .stat-tile {
+    background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(51, 65, 85, 0.75);
+    border-radius: 13px; padding: 9px 11px;
+  }
+  .stat-tile .sl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+  .stat-tile .sv { font-size: 20px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .record-banner {
+    background: linear-gradient(90deg, rgba(234, 179, 8, 0.22), rgba(249, 115, 22, 0.22));
+    border: 1px solid rgba(250, 204, 21, 0.55); color: #fef08a;
+    border-radius: 12px; padding: 8px 12px; font-size: 13px; font-weight: 700;
+    text-align: center; margin-bottom: 12px; display: none;
+  }
+  .record-banner.show { display: block; }
+
+  .cta-btn {
+    width: 100%; border: none; cursor: pointer;
+    border-radius: 14px; padding: 13px 16px;
+    font-size: 15px; font-weight: 800; color: #fff; letter-spacing: 0.2px;
+    background: linear-gradient(135deg, #2563eb, #0ea5e9);
+    box-shadow: 0 8px 24px rgba(37, 99, 235, 0.45);
+    transition: transform 0.1s;
+  }
+  .cta-btn:active { transform: scale(0.97); }
+
+  .lb-box {
+    margin-top: 14px; background: rgba(8, 13, 25, 0.72);
+    border: 1px solid rgba(51, 65, 85, 0.6); border-radius: 14px; padding: 10px 12px;
+  }
+  .lb-title {
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
+    color: var(--muted); margin-bottom: 7px; display: flex; justify-content: space-between;
+  }
+  .lb-list { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+  .lb-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 7px; border-radius: 8px;
+  }
+  .lb-row.me { background: rgba(37, 99, 235, 0.26); border: 1px solid rgba(96, 165, 250, 0.45); }
+  .lb-row .lb-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .lb-row .lb-rank { width: 22px; font-weight: 800; color: #94a3b8; text-align: center; }
+  .lb-row .lb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; font-weight: 600; }
+  .lb-row .lb-meta { color: #38bdf8; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .lb-row .lb-wave { color: var(--muted); font-size: 11px; font-weight: 600; margin-left: 4px; }
+
+  .wave-toast {
+    position: fixed; top: 20%; left: 50%; transform: translateX(-50%);
+    pointer-events: none; z-index: 15; text-align: center;
+    opacity: 0; transition: opacity 0.25s, transform 0.25s;
+  }
+  .wave-toast.show { opacity: 1; transform: translate(-50%, -6px); }
+  .wave-toast .wt-main {
+    font-size: 28px; font-weight: 900; letter-spacing: 1px; color: #f8fafc;
+    text-shadow: 0 0 24px rgba(56, 189, 248, 0.85), 0 3px 10px rgba(0, 0, 0, 0.8);
+  }
+  .wave-toast .wt-sub {
+    font-size: 13px; font-weight: 700; color: #93c5fd; margin-top: 2px;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<!-- Top HUD -->
+<div class="hud-top">
+  <div class="hud-group">
+    <div class="pill"><span class="lbl" id="lblScore">ОЧКИ</span><span class="val" id="valScore">0</span></div>
+    <div class="pill"><span class="lbl" id="lblWave">ХВИЛЯ</span><span class="val" id="valWave">1</span></div>
+    <div class="pill combo"><span class="lbl">COMBO</span><span class="val" id="valCombo">×1</span></div>
+  </div>
+  <div class="hud-group">
+    <div class="pill grid-ok" id="pillGrid"><span class="lbl" id="lblGrid">МЕРЕЖА</span><span class="val" id="valGrid">100%</span></div>
+    <button class="icon-btn" id="btnSound" aria-label="Sound">🔊</button>
+    <button class="icon-btn" id="btnPause" aria-label="Pause">⏸</button>
+  </div>
+</div>
+
+<!-- Wave banner -->
+<div class="wave-toast" id="waveToast">
+  <div class="wt-main" id="wtMain">ХВИЛЯ 1</div>
+  <div class="wt-sub" id="wtSub">Приготуйтесь до перехоплення</div>
+</div>
+
+<!-- Bottom Controls -->
+<div class="hud-bottom">
+  <div class="gauge-box" id="heatBox">
+    <div class="gauge-head">
+      <span id="lblHeat">НАГРІВ СТВОЛІВ</span>
+      <span id="valHeat">0%</span>
+    </div>
+    <div class="gauge-track"><div class="gauge-fill" id="heatFill"></div></div>
+  </div>
+  <button class="patriot-btn" id="btnPatriot" type="button">
+    <span class="p-title" id="lblPatriot">⚡ PATRIOT 0%</span>
+    <div class="p-bar"><div class="p-fill" id="patriotFill"></div></div>
+  </button>
+</div>
+
+<!-- Start Overlay -->
+<div class="overlay" id="startOverlay">
+  <div class="card">
+    <div class="badge-top">⚡ ППО ЗАПОРІЖЖЯ · HARDCORE</div>
+    <h1 id="tStartTitle">Захист енергосистеми</h1>
+    <p class="desc" id="tStartDesc">Стріляйте з <b>упредженням</b> по рухомих цілях — снаряд летить до точки натискання. Слідкуйте за перегрівом стволів і бережіть 3 електростанції!</p>
+    <div class="legend-grid" id="legendGrid"></div>
+    <button class="cta-btn" id="btnStart" type="button">🚀 ПОЧАТИ ОБОРОНУ</button>
+    <div class="lb-box">
+      <div class="lb-title"><span id="tLbStartTitle">🏆 ТОП ЗАХИСНИКІВ</span><span id="tLbStartSub">РЕКОРДИ</span></div>
+      <div class="lb-list" id="startLb"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Pause Overlay -->
+<div class="overlay hidden" id="pauseOverlay">
+  <div class="card" style="text-align:center;">
+    <h1 id="tPauseTitle">⏸ Пауза</h1>
+    <p class="desc" id="tPauseDesc">Захист енергосистеми призупинено.</p>
+    <button class="cta-btn" id="btnResume" type="button">▶️ ПРОДОВЖИТИ</button>
+  </div>
+</div>
+
+<!-- Game Over Overlay -->
+<div class="overlay hidden" id="gameOverOverlay">
+  <div class="card">
+    <div class="badge-top" style="color:#fda4af;background:rgba(225,29,72,0.22);border-color:rgba(251,113,133,0.45);">⚡ BLACKOUT</div>
+    <h1 id="tOverTitle">Енергосистему втрачено</h1>
+    <p class="desc" id="tOverDesc">Усі 3 станції пошкоджено. Спробуйте втримати оборону довше!</p>
+    <div class="record-banner" id="recordBanner"></div>
+    <div class="stats-grid">
+      <div class="stat-tile"><div class="sl" id="tStatScore">ОЧКИ</div><div class="sv" id="goScore" style="color:#38bdf8;">0</div></div>
+      <div class="stat-tile"><div class="sl" id="tStatWave">ХВИЛЯ</div><div class="sv" id="goWave" style="color:#fbbf24;">1</div></div>
+      <div class="stat-tile"><div class="sl" id="tStatKills">ЗБИТО</div><div class="sv" id="goKills" style="color:#34d399;">0</div></div>
+      <div class="stat-tile"><div class="sl" id="tStatAcc">ВЛУЧНІСТЬ</div><div class="sv" id="goAcc" style="color:#e2e8f0;">0%</div></div>
+    </div>
+    <button class="cta-btn" id="btnRetry" type="button">🔁 ЗАХИСТИТИ ЗНОВУ</button>
+    <div class="lb-box">
+      <div class="lb-title"><span id="tLbOverTitle">🏆 ТАБЛИЦЯ РЕКОРДІВ</span><span id="goRankTag"></span></div>
+      <div class="lb-list" id="overLb"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if (tg) {
+    try {
+      tg.ready();
+      tg.expand();
+      if (tg.setHeaderColor) tg.setHeaderColor("#060a14");
+      if (tg.setBackgroundColor) tg.setBackgroundColor("#060a14");
+    } catch (_) {}
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  const rawLang = (params.get("lang") || (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.language_code) || "uk").toLowerCase().slice(0, 2);
+  const LANG = ["uk", "ru", "en"].includes(rawLang) ? rawLang : "uk";
+
+  const I18N = {
+    uk: {
+      score: "ОЧКИ", wave: "ХВИЛЯ", grid: "МЕРЕЖА", heat: "НАГРІВ СТВОЛІВ", overheat: "ПЕРЕГРІВ!",
+      patriot: "⚡ PATRIOT", ready: "⚡ ЗАЛП ГОТОВИЙ!",
+      startTitle: "Захист енергосистеми",
+      startDesc: "Стріляйте з <b>упредженням</b> — снаряд ППО летить до точки натискання. Контролюйте перегрів стволів і врятуйте 3 електростанції!",
+      startBtn: "🚀 ПОЧАТИ ОБОРОНУ", pauseTitle: "⏸ Пауза", pauseDesc: "Оборону призупинено.", resumeBtn: "▶️ ПРОДОВЖИТИ",
+      overTitle: "Блекаут: станції втрачено", overDesc: "Усі 3 енергооб'єкти виведено з ладу. Спробуйте побити свій рекорд!",
+      retryBtn: "🔁 ЩЕ РАЗ", statScore: "ОЧКИ", statWave: "ХВИЛЯ", statKills: "ЗБИТО", statAcc: "ВЛУЧНІСТЬ",
+      lbTitle: "🏆 ТОП ЗАХИСНИКІВ", lbSub: "РЕКОРДИ", lbEmpty: "Поки немає рекордів — станьте першим!",
+      newRecord: "🏆 НОВИЙ РЕКОРД! #{rank} у рейтингу", rankTag: "Ваше місце: #{rank}",
+      waveFmt: "ХВИЛЯ {w}", waveSub1: "Цільтесь перед дроном (упредження)",
+      waveSubJet: "⚠️ Виявлено швидкі реактивні дрони!",
+      waveSubHeavy: "⚠️ Броньовані цілі (2 влучання) + хибні цілі!",
+      waveSubMissile: "🚨 КРИЛАТІ РАКЕТИ! Готуйте Patriot!",
+      waveSubFog: "🌫 Радарні перешкоди + масована атака!",
+      waveSubHard: "🔥 Посилена атака з усіх напрямків!",
+      repaired: "🔧 +1 HP РЕМОНТ СТАНЦІЇ", decoyHit: "ПРИМАНКА! -COMBO", armorCrack: "БРОНЯ ПРОБИТА",
+      doubleKill: "DOUBLE KILL!", tripleKill: "TRIPLE KILL!", megaKill: "MEGA AIRBURST!",
+      plants: ["ПС-330", "ДніпроГЕС", "ТЕС"],
+      legend: [
+        ["🛩 Шахед-136", "1 HP · летить зграєю, маневрує"],
+        ["🔥 Реактивний", "1 HP · у 1.7× швидший (хв. 2+)"],
+        ["🛡 Броньований", "2 HP · нищить станцію за 1 удар"],
+        ["🚀 Крилата ракета", "Надшвидка · збийте або Patriot!"],
+        ["👻 Хибна ціль (?)", "Не стріляйте — гріє стволи"],
+        ["⚡ Залп Patriot", "Заряд за збиття · 4 ракети-перехоплювачі"]
+      ]
+    },
+    ru: {
+      score: "ОЧКИ", wave: "ВОЛНА", grid: "СЕТЬ", heat: "НАГРЕВ СТВОЛОВ", overheat: "ПЕРЕГРЕВ!",
+      patriot: "⚡ PATRIOT", ready: "⚡ ЗАЛП ГОТОВ!",
+      startTitle: "Защита энергосистемы",
+      startDesc: "Стреляйте на <b>упреждение</b> — снаряд ПВО летит к точке нажатия. Следите за перегревом стволов и защитите 3 электростанции!",
+      startBtn: "🚀 НАЧАТЬ ОБОРОНУ", pauseTitle: "⏸ Пауза", pauseDesc: "Оборона приостановлена.", resumeBtn: "▶️ ПРОДОЛЖИТЬ",
+      overTitle: "Блэкаут: станции потеряны", overDesc: "Все 3 энергообъекта выведены из строя. Попробуйте продержаться дольше!",
+      retryBtn: "🔁 ЕЩЁ РАЗ", statScore: "ОЧКИ", statWave: "ВОЛНА", statKills: "СБИТО", statAcc: "ТОЧНОСТЬ",
+      lbTitle: "🏆 ТОП ЗАЩИТНИКОВ", lbSub: "РЕКОРДЫ", lbEmpty: "Рекордов пока нет — станьте первым!",
+      newRecord: "🏆 НОВЫЙ РЕКОРД! #{rank} в рейтинге", rankTag: "Ваше место: #{rank}",
+      waveFmt: "ВОЛНА {w}", waveSub1: "Цельтесь чуть впереди дрона",
+      waveSubJet: "⚠️ Замечены быстрые реактивные дроны!",
+      waveSubHeavy: "⚠️ Бронированные цели (2 попадания) + приманки!",
+      waveSubMissile: "🚨 КРЫЛАТЫЕ РАКЕТЫ! Держите Patriot наготове!",
+      waveSubFog: "🌫 Помехи радара + массированная атака!",
+      waveSubHard: "🔥 Усиленная волна со всех направлений!",
+      repaired: "🔧 +1 HP РЕМОНТ СТАНЦИИ", decoyHit: "ПРИМАНКА! -COMBO", armorCrack: "БРОНЯ ПРОБИТА",
+      doubleKill: "DOUBLE KILL!", tripleKill: "TRIPLE KILL!", megaKill: "MEGA AIRBURST!",
+      plants: ["ПС-330", "ДнепроГЭС", "ТЭС"],
+      legend: [
+        ["🛩 Шахед-136", "1 HP · летит стаями, петляет"],
+        ["🔥 Реактивный", "1 HP · в 1.7× быстрее (волна 2+)"],
+        ["🛡 Бронированный", "2 HP · сносит станцию с 1 удара"],
+        ["🚀 Крылатая ракета", "Сверхбыстрая · нужен точный выстрел!"],
+        ["👻 Ложная цель (?)", "Не стреляйте — сбивает комбо"],
+        ["⚡ Залп Patriot", "Заряд за сбития · 4 самонаводящиеся ракеты"]
+      ]
+    },
+    en: {
+      score: "SCORE", wave: "WAVE", grid: "GRID", heat: "BARREL HEAT", overheat: "OVERHEAT!",
+      patriot: "⚡ PATRIOT", ready: "⚡ FIRE SALVO!",
+      startTitle: "Power Grid Defense",
+      startDesc: "<b>Lead your shots</b> — flak shells fly to your tap point. Manage barrel heat and defend all 3 Zaporizhzhia power plants!",
+      startBtn: "🚀 START DEFENSE", pauseTitle: "⏸ Paused", pauseDesc: "Air defense paused.", resumeBtn: "▶️ RESUME",
+      overTitle: "Blackout: Grid Lost", overDesc: "All 3 power stations were destroyed. Try to hold the sky longer!",
+      retryBtn: "🔁 PLAY AGAIN", statScore: "SCORE", statWave: "WAVE", statKills: "DOWNED", statAcc: "ACCURACY",
+      lbTitle: "🏆 TOP DEFENDERS", lbSub: "HIGH SCORES", lbEmpty: "No records yet — claim #1!",
+      newRecord: "🏆 NEW RECORD! #{rank} overall", rankTag: "Your rank: #{rank}",
+      waveFmt: "WAVE {w}", waveSub1: "Aim ahead of incoming drones",
+      waveSubJet: "⚠️ High-speed jet drones incoming!",
+      waveSubHeavy: "⚠️ Armored drones (2 HP) + radar decoys!",
+      waveSubMissile: "🚨 CRUISE MISSILES! Save your Patriot salvo!",
+      waveSubFog: "🌫 Radar jamming + heavy pincer swarm!",
+      waveSubHard: "🔥 Escalating multi-angle assault!",
+      repaired: "🔧 +1 HP PLANT REPAIRED", decoyHit: "DECOY! -COMBO", armorCrack: "ARMOR CRACKED",
+      doubleKill: "DOUBLE KILL!", tripleKill: "TRIPLE KILL!", megaKill: "MEGA AIRBURST!",
+      plants: ["Sub-330", "DniproGES", "Thermal"],
+      legend: [
+        ["🛩 Shahed-136", "1 HP · swarms & weaves"],
+        ["🔥 Jet Drone", "1 HP · 1.7× faster (Wave 2+)"],
+        ["🛡 Armored", "2 HP · deals 2 dmg to plants"],
+        ["🚀 Cruise Missile", "Supersonic · lead or use Patriot!"],
+        ["👻 Decoy (?)", "Don't shoot — breaks combo"],
+        ["⚡ Patriot Salvo", "Charges on kills · 4 guided missiles"]
+      ]
+    }
+  };
+  const T = I18N[LANG];
+
+  // Apply localized labels
+  const $ = (id) => document.getElementById(id);
+  $("lblScore").textContent = T.score;
+  $("lblWave").textContent = T.wave;
+  $("lblGrid").textContent = T.grid;
+  $("lblHeat").textContent = T.heat;
+  $("tStartTitle").textContent = T.startTitle;
+  $("tStartDesc").innerHTML = T.startDesc;
+  $("btnStart").textContent = T.startBtn;
+  $("tPauseTitle").textContent = T.pauseTitle;
+  $("tPauseDesc").textContent = T.pauseDesc;
+  $("btnResume").textContent = T.resumeBtn;
+  $("tOverTitle").textContent = T.overTitle;
+  $("tOverDesc").textContent = T.overDesc;
+  $("btnRetry").textContent = T.retryBtn;
+  $("tStatScore").textContent = T.statScore;
+  $("tStatWave").textContent = T.statWave;
+  $("tStatKills").textContent = T.statKills;
+  $("tStatAcc").textContent = T.statAcc;
+  $("tLbStartTitle").textContent = T.lbTitle;
+  $("tLbStartSub").textContent = T.lbSub;
+  $("tLbOverTitle").textContent = T.lbTitle;
+  $("legendGrid").innerHTML = T.legend.map(([a, b]) => `<div class="leg-item"><b>${a}</b><span>${b}</span></div>`).join("");
+
+  // Procedural Web Audio SFX (zero external audio files)
+  let soundOn = true;
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!soundOn) return null;
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+  function playTone(freq, endFreq, dur, type = "sine", gainVal = 0.08) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), now + dur);
+    g.gain.setValueAtTime(gainVal, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(g); g.connect(ctx.destination);
+    osc.start(now); osc.stop(now + dur);
+  }
+  function playNoise(dur, gainVal = 0.12, cutoff = 1100) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const bufSize = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const flt = ctx.createBiquadFilter();
+    flt.type = "lowpass"; flt.frequency.setValueAtTime(cutoff, now);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gainVal, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(flt); flt.connect(g); g.connect(ctx.destination);
+    src.start(now);
+  }
+  const sfx = {
+    fire: () => { playTone(320, 110, 0.07, "triangle", 0.07); playNoise(0.04, 0.05, 1800); },
+    burst: () => { playNoise(0.14, 0.11, 1400); playTone(160, 48, 0.12, "sine", 0.08); },
+    kill: () => { playNoise(0.2, 0.16, 1600); playTone(520, 180, 0.14, "sawtooth", 0.06); },
+    armor: () => { playTone(880, 420, 0.09, "square", 0.06); },
+    decoy: () => { playTone(260, 120, 0.18, "sawtooth", 0.07); },
+    missileWarn: () => { playTone(980, 1280, 0.14, "square", 0.05); setTimeout(() => playTone(980, 1280, 0.14, "square", 0.05), 180); },
+    plantHit: () => { playNoise(0.45, 0.24, 520); playTone(95, 28, 0.42, "sawtooth", 0.16); },
+    patriot: () => { playTone(220, 880, 0.22, "sawtooth", 0.07); playNoise(0.25, 0.12, 2200); },
+    overheat: () => { playNoise(0.32, 0.09, 2600); playTone(240, 140, 0.25, "square", 0.06); },
+    waveClear: () => { playTone(440, 440, 0.11, "triangle", 0.06); setTimeout(() => playTone(554, 554, 0.11, "triangle", 0.06), 100); setTimeout(() => playTone(659, 659, 0.2, "triangle", 0.07), 200); }
+  };
+
+  function haptic(type, val) {
+    if (!tg || !tg.HapticFeedback) return;
+    try {
+      if (type === "impact") tg.HapticFeedback.impactOccurred(val || "light");
+      else if (type === "notify") tg.HapticFeedback.notificationOccurred(val || "success");
+    } catch (_) {}
+  }
+
+  // Canvas & resize
+  const canvas = $("gameCanvas");
+  const ctx = canvas.getContext("2d");
+  let W = 400, H = 700, DPR = 1, groundY = 600;
+  let stars = [], buildings = [];
+
+  function initScenery() {
+    stars = [];
+    for (let i = 0; i < 65; i++) {
+      stars.push({
+        x: Math.random() * W, y: Math.random() * (groundY * 0.78),
+        r: Math.random() * 1.4 + 0.4, phase: Math.random() * Math.PI * 2,
+        spd: Math.random() * 1.5 + 0.6
+      });
+    }
+    buildings = [];
+    let bx = 0;
+    while (bx < W + 20) {
+      const bw = 16 + Math.random() * 24;
+      const bh = 22 + Math.random() * 54;
+      const zone = bx < W * 0.34 ? 0 : (bx < W * 0.67 ? 1 : 2);
+      const wins = [];
+      for (let wy = 8; wy < bh - 8; wy += 9) {
+        for (let wx = 4; wx < bw - 5; wx += 7) {
+          if (Math.random() < 0.45) wins.push({ wx, wy, warm: Math.random() < 0.75 });
+        }
+      }
+      buildings.push({ x: bx, w: bw, h: bh, zone, wins });
+      bx += bw + 2;
+    }
+  }
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    groundY = H - 72;
+    initScenery();
+    if (state.plants.length === 3) {
+      const xs = [W * 0.18, W * 0.50, W * 0.82];
+      state.plants.forEach((p, i) => { p.x = xs[i]; p.y = groundY; });
+      state.turrets[0].x = W * 0.34; state.turrets[0].y = groundY + 2;
+      state.turrets[1].x = W * 0.66; state.turrets[1].y = groundY + 2;
+    }
+  }
+
+  // Game State
+  const state = {
+    mode: "menu", // menu | playing | paused | gameover
+    score: 0, wave: 1, kills: 0, shots: 0, hits: 0,
+    combo: 1, bestCombo: 1, missStreak: 0,
+    heat: 0, overheated: false, overheatTimer: 0, lastShotAge: 1,
+    patriotCharge: 0,
+    shake: 0, blackoutFlash: 0, fogAlpha: 0,
+    time: 0,
+    waveRemainingToSpawn: 0, spawnTimer: 0, waveCooldown: 0,
+    plants: [], turrets: [],
+    enemies: [], shells: [], bursts: [], patriots: [], particles: [], texts: [], warnings: []
+  };
+
+  function makePlantsAndTurrets() {
+    const xs = [W * 0.18, W * 0.50, W * 0.82];
+    const kinds = ["substation", "ges", "thermal"];
+    state.plants = xs.map((x, idx) => ({
+      id: idx, name: T.plants[idx], kind: kinds[idx],
+      x, y: groundY, hp: 2, maxHp: 2, hitFlash: 0
+    }));
+    state.turrets = [
+      { x: W * 0.34, y: groundY + 2, angle: -Math.PI / 2, recoil: 0, flash: 0 },
+      { x: W * 0.66, y: groundY + 2, angle: -Math.PI / 2, recoil: 0, flash: 0 }
+    ];
+  }
+
+  function showWaveBanner(main, sub) {
+    $("wtMain").textContent = main;
+    $("wtSub").textContent = sub;
+    const el = $("waveToast");
+    el.classList.add("show");
+    clearTimeout(showWaveBanner._t);
+    showWaveBanner._t = setTimeout(() => el.classList.remove("show"), 2300);
+  }
+
+  function startWave(w) {
+    state.wave = w;
+    state.waveRemainingToSpawn = 7 + Math.floor(w * 2.8);
+    state.spawnTimer = 0.65;
+    let sub = T.waveSub1;
+    if (w === 2) sub = T.waveSubJet;
+    else if (w === 3) sub = T.waveSubHeavy;
+    else if (w === 4) sub = T.waveSubMissile;
+    else if (w >= 5 && w % 2 === 1) sub = T.waveSubFog;
+    else if (w > 4) sub = T.waveSubHard;
+    showWaveBanner(T.waveFmt.replace("{w}", w), sub);
+    updateHud();
+  }
+
+  function startGame() {
+    ensureAudio();
+    Object.assign(state, {
+      mode: "playing", score: 0, wave: 1, kills: 0, shots: 0, hits: 0,
+      combo: 1, bestCombo: 1, missStreak: 0,
+      heat: 0, overheated: false, overheatTimer: 0, lastShotAge: 1,
+      patriotCharge: 30, shake: 0, blackoutFlash: 0, fogAlpha: 0,
+      waveCooldown: 0,
+      enemies: [], shells: [], bursts: [], patriots: [], particles: [], texts: [], warnings: []
+    });
+    makePlantsAndTurrets();
+    $("startOverlay").classList.add("hidden");
+    $("pauseOverlay").classList.add("hidden");
+    $("gameOverOverlay").classList.add("hidden");
+    $("recordBanner").classList.remove("show");
+    startWave(1);
+    updateHud();
+  }
+
+  function livingPlants() {
+    return state.plants.filter((p) => p.hp > 0);
+  }
+
+  function spawnEnemy(forcedKind = null, startX = null) {
+    const alive = livingPlants();
+    if (!alive.length) return;
+    const target = alive[Math.floor(Math.random() * alive.length)];
+    const w = state.wave;
+
+    let kind = forcedKind;
+    if (!kind) {
+      const r = Math.random();
+      if (w >= 4 && r < Math.min(0.18, 0.08 + (w - 4) * 0.02)) kind = "missile";
+      else if (w >= 3 && r < 0.30) kind = "heavy";
+      else if (w >= 3 && r < 0.41) kind = "decoy";
+      else if (w >= 2 && r < 0.64) kind = "jet";
+      else kind = "shahed";
+    }
+
+    const sx = startX !== null ? Math.max(24, Math.min(W - 24, startX)) : (24 + Math.random() * (W - 48));
+    const sy = -22;
+    const baseSpeed = (H / 10.6) * (1 + (w - 1) * 0.075);
+
+    if (kind === "missile") {
+      // Warning phase before fast dive
+      sfx.missileWarn();
+      haptic("impact", "medium");
+      state.warnings.push({
+        x: sx, targetId: target.id, timer: 0.9, maxTimer: 0.9,
+        speed: baseSpeed * 2.25
+      });
+      return;
+    }
+
+    let speed = baseSpeed;
+    let hp = 1, radius = 15, pts = 100, weaveAmp = w >= 2 ? (12 + Math.min(22, w * 2.2)) : 4, weaveFreq = 2.0;
+    if (kind === "jet") { speed = baseSpeed * 1.65; radius = 14; pts = 160; weaveAmp = 6; }
+    else if (kind === "heavy") { speed = baseSpeed * 0.78; hp = 2; radius = 20; pts = 220; weaveAmp = 5; }
+    else if (kind === "decoy") { speed = baseSpeed * 1.15; hp = 1; radius = 14; pts = 0; weaveAmp = 34; weaveFreq = 4.2; }
+
+    const dx = target.x - sx;
+    const dy = (target.y - 18) - sy;
+    const dist = Math.hypot(dx, dy) || 1;
+    state.enemies.push({
+      kind, x: sx, y: sy, baseX: sx,
+      vx: (dx / dist) * speed, vy: (dy / dist) * speed, speed,
+      hp, maxHp: hp, radius, pts, targetId: target.id,
+      age: 0, phase: Math.random() * Math.PI * 2, weaveAmp, weaveFreq,
+      trail: [], hitFlash: 0
+    });
+  }
+
+  function spawnWavePacket() {
+    const w = state.wave;
+    // Higher waves drop coordinated pincers or V-pairs!
+    if (state.waveRemainingToSpawn >= 2 && Math.random() < Math.min(0.52, 0.16 + w * 0.06)) {
+      const leadX = 48 + Math.random() * (W - 96);
+      const isPincer = Math.random() < 0.45;
+      spawnEnemy("shahed", isPincer ? 32 : leadX - 28);
+      spawnEnemy(w >= 2 && Math.random() < 0.35 ? "jet" : "shahed", isPincer ? W - 32 : leadX + 28);
+      state.waveRemainingToSpawn -= 2;
+    } else {
+      spawnEnemy();
+      state.waveRemainingToSpawn -= 1;
+    }
+  }
+
+  function addParticles(x, y, color, count = 16, speed = 150, life = 0.55) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.25 + Math.random() * 0.85) * speed;
+      state.particles.push({
+        x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        r: Math.random() * 2.8 + 1.1, color, life, maxLife: life
+      });
+    }
+  }
+
+  function addFloatText(x, y, text, color = "#f8fafc", size = 15) {
+    state.texts.push({ x, y, vy: -42, text, color, size, life: 0.95, maxLife: 0.95 });
+  }
+
+  function fireAt(tx, ty) {
+    if (state.mode !== "playing") return;
+    if (ty > groundY - 22) return; // Don't shoot into own ground
+    if (state.overheated) {
+      haptic("notify", "error");
+      return;
+    }
+    ensureAudio();
+
+    // Pick nearest turret
+    const t0 = state.turrets[0], t1 = state.turrets[1];
+    const turret = Math.hypot(tx - t0.x, ty - t0.y) <= Math.hypot(tx - t1.x, ty - t1.y) ? t0 : t1;
+    const dx = tx - turret.x, dy = ty - turret.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const angle = Math.atan2(dy, dx);
+    turret.angle = angle;
+    turret.recoil = 8;
+    turret.flash = 0.08;
+
+    const shellSpeed = Math.max(660, H * 1.05);
+    const flightTime = dist / shellSpeed;
+    state.shells.push({
+      x: turret.x + Math.cos(angle) * 20,
+      y: turret.y + Math.sin(angle) * 20,
+      sx: turret.x + Math.cos(angle) * 20,
+      sy: turret.y + Math.sin(angle) * 20,
+      tx, ty, vx: (dx / dist) * shellSpeed, vy: (dy / dist) * shellSpeed,
+      timeLeft: flightTime, maxTime: flightTime
+    });
+    state.shots += 1;
+    state.lastShotAge = 0;
+    state.heat = Math.min(100, state.heat + 18.5);
+    if (state.heat >= 100) {
+      state.overheated = true;
+      state.overheatTimer = 2.15;
+      sfx.overheat();
+      haptic("notify", "error");
+      addFloatText(turret.x, groundY - 34, T.overheat, "#fb7185", 14);
+    } else {
+      sfx.fire();
+      haptic("impact", "light");
+    }
+    updateHud();
+  }
+
+  function firePatriotSalvo() {
+    if (state.mode !== "playing" || state.patriotCharge < 100) return;
+    const candidates = state.enemies
+      .filter((e) => e.kind !== "decoy")
+      .sort((a, b) => {
+        const prioA = (a.kind === "missile" ? 260 : (a.kind === "heavy" ? 120 : 0)) + a.y;
+        const prioB = (b.kind === "missile" ? 260 : (b.kind === "heavy" ? 120 : 0)) + b.y;
+        return prioB - prioA;
+      });
+    if (!candidates.length) return;
+    state.patriotCharge = 0;
+    sfx.patriot();
+    haptic("impact", "heavy");
+    const count = Math.min(4, candidates.length);
+    for (let i = 0; i < count; i++) {
+      const origin = state.turrets[i % 2];
+      state.patriots.push({
+        x: origin.x, y: origin.y - 10,
+        vx: (i % 2 === 0 ? -1 : 1) * (40 + i * 25), vy: -260,
+        target: candidates[i], speed: Math.max(580, H * 0.92), trail: [], life: 3.5
+      });
+    }
+    updateHud();
+  }
+
+  function detonateFlak(x, y, isPatriot = false) {
+    const baseR = Math.max(46, Math.min(62, Math.min(W, H) * 0.128));
+    const maxR = isPatriot ? baseR * 1.25 : Math.max(40, baseR - Math.min(10, (state.wave - 1) * 0.9));
+    state.bursts.push({ x, y, r: 6, maxR, life: 0.34, maxLife: 0.34, isPatriot, hitIds: new Set() });
+    sfx.burst();
+    addParticles(x, y, isPatriot ? "#38bdf8" : "#fbbf24", isPatriot ? 20 : 12, 170, 0.38);
+
+    // Evaluate immediate + expanding blast kills
+    let killsThisBurst = 0;
+    let hitAnyReal = false;
+    let hitDecoy = false;
+
+    for (let i = state.enemies.length - 1; i >= 0; i--) {
+      const e = state.enemies[i];
+      const d = Math.hypot(e.x - x, e.y - y);
+      if (d <= maxR + e.radius) {
+        if (e.kind === "decoy") {
+          if (!isPatriot) {
+            hitDecoy = true;
+            state.enemies.splice(i, 1);
+            addParticles(e.x, e.y, "#c084fc", 14, 140, 0.45);
+            addFloatText(e.x, e.y, T.decoyHit, "#d8b4fe", 13);
+            sfx.decoy();
+          }
+          continue;
+        }
+        hitAnyReal = true;
+        e.hp -= isPatriot ? 2 : 1;
+        if (e.hp <= 0) {
+          killsThisBurst += 1;
+          state.kills += 1;
+          const mult = state.combo;
+          const gained = Math.round(e.pts * mult);
+          state.score += gained;
+          state.patriotCharge = Math.min(100, state.patriotCharge + (e.kind === "missile" || e.kind === "heavy" ? 16 : 10));
+          addParticles(e.x, e.y, e.kind === "missile" ? "#f97316" : "#fb7185", 22, 220, 0.62);
+          addFloatText(e.x, e.y - 6, `+${gained}`, "#fde047", 15);
+          state.enemies.splice(i, 1);
+        } else {
+          // Cracked armor on Heavy drone
+          e.hitFlash = 0.25;
+          e.y -= 14;
+          addParticles(e.x, e.y, "#fbbf24", 12, 160, 0.35);
+          addFloatText(e.x, e.y - 12, T.armorCrack, "#fdba74", 12);
+          sfx.armor();
+        }
+      }
+    }
+
+    if (hitDecoy) {
+      state.combo = 1;
+      state.missStreak = 0;
+      state.heat = Math.min(100, state.heat + 12);
+      haptic("notify", "error");
+    } else if (killsThisBurst > 0) {
+      state.hits += 1;
+      state.missStreak = 0;
+      state.combo = Math.min(6, state.combo + killsThisBurst);
+      if (state.combo > state.bestCombo) state.bestCombo = state.combo;
+      sfx.kill();
+      if (killsThisBurst >= 2) {
+        const bonus = killsThisBurst * 120 * state.combo;
+        state.score += bonus;
+        state.patriotCharge = Math.min(100, state.patriotCharge + killsThisBurst * 6);
+        state.shake = Math.min(12, 4 + killsThisBurst * 3);
+        haptic("impact", "heavy");
+        const label = killsThisBurst >= 4 ? T.megaKill : (killsThisBurst === 3 ? T.tripleKill : T.doubleKill);
+        addFloatText(x, y - 28, `${label} +${bonus}`, "#38bdf8", 17);
+      } else {
+        state.shake = Math.max(state.shake, 3.5);
+        haptic("impact", "medium");
+      }
+    } else if (hitAnyReal) {
+      state.hits += 1;
+      state.missStreak = 0;
+    } else if (!isPatriot) {
+      state.missStreak += 1;
+      if (state.missStreak >= 2) {
+        state.combo = 1;
+      }
+    }
+    updateHud();
+  }
+
+  function damagePlant(plant, dmg) {
+    if (!plant || plant.hp <= 0) return;
+    plant.hp = Math.max(0, plant.hp - dmg);
+    plant.hitFlash = 0.45;
+    state.combo = 1;
+    state.shake = 16;
+    state.blackoutFlash = 0.42;
+    sfx.plantHit();
+    haptic("notify", "error");
+    addParticles(plant.x, plant.y - 18, "#f43f5e", 34, 260, 0.85);
+    addParticles(plant.x, plant.y - 22, "#fbbf24", 18, 190, 0.65);
+
+    if (livingPlants().length === 0) {
+      triggerGameOver();
+    }
+    updateHud();
+  }
+
+  async function triggerGameOver() {
+    state.mode = "gameover";
+    const acc = state.shots > 0 ? Math.min(100, Math.round((state.hits / state.shots) * 100)) : 0;
+    $("goScore").textContent = state.score.toLocaleString();
+    $("goWave").textContent = String(state.wave);
+    $("goKills").textContent = String(state.kills);
+    $("goAcc").textContent = `${acc}%`;
+    $("goRankTag").textContent = "";
+    $("recordBanner").classList.remove("show");
+    $("gameOverOverlay").classList.remove("hidden");
+    await submitScoreAndRefreshLb();
+  }
+
+  function renderLeaderboard(elId, list) {
+    const el = $(elId);
+    if (!list || !list.length) {
+      el.innerHTML = `<div style="color:#64748b;font-size:12px;text-align:center;padding:8px 0;">${T.lbEmpty}</div>`;
+      return;
+    }
+    const medals = { 1: "🥇", 2: "🥈", 3: "🥉" };
+    el.innerHTML = list.slice(0, 8).map((item) => {
+      const rankStr = medals[item.rank] || `#${item.rank}`;
+      const escName = String(item.name || "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
+      return `<div class="lb-row${item.is_me ? " me" : ""}">
+        <div class="lb-left"><span class="lb-rank">${rankStr}</span><span class="lb-name">${escName}</span></div>
+        <div class="lb-meta">${Number(item.score).toLocaleString()}<span class="lb-wave">W${item.wave}</span></div>
+      </div>`;
+    }).join("");
+  }
+
+  async function loadLeaderboard() {
+    try {
+      const r = await fetch("/api/game/leaderboard");
+      const j = await r.json();
+      if (j && j.ok) {
+        renderLeaderboard("startLb", j.leaderboard);
+        renderLeaderboard("overLb", j.leaderboard);
+      }
+    } catch (_) {}
+  }
+
+  async function submitScoreAndRefreshLb() {
+    const initData = tg ? tg.initData : "";
+    if (!initData) {
+      await loadLeaderboard();
+      return;
+    }
+    try {
+      const r = await fetch("/api/game/score", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          initData,
+          score: state.score,
+          wave: state.wave,
+          kills: state.kills
+        })
+      });
+      const j = await r.json();
+      if (j && j.ok) {
+        renderLeaderboard("overLb", j.leaderboard);
+        renderLeaderboard("startLb", j.leaderboard);
+        $("goRankTag").textContent = T.rankTag.replace("{rank}", j.rank);
+        if (j.is_new_record && state.score > 0) {
+          $("recordBanner").textContent = T.newRecord.replace("{rank}", j.rank);
+          $("recordBanner").classList.add("show");
+          haptic("notify", "success");
+        }
+      } else {
+        await loadLeaderboard();
+      }
+    } catch (_) {
+      await loadLeaderboard();
+    }
+  }
+
+  function updateHud() {
+    $("valScore").textContent = state.score.toLocaleString();
+    $("valWave").textContent = String(state.wave);
+    $("valCombo").textContent = `×${state.combo}`;
+    const hpSum = state.plants.reduce((s, p) => s + p.hp, 0);
+    const maxSum = state.plants.reduce((s, p) => s + p.maxHp, 0) || 6;
+    const gridPct = Math.round((hpSum / maxSum) * 100);
+    $("valGrid").textContent = `${gridPct}%`;
+    const pg = $("pillGrid");
+    pg.classList.remove("grid-ok", "grid-mid", "grid-low");
+    pg.classList.add(gridPct > 66 ? "grid-ok" : (gridPct > 33 ? "grid-mid" : "grid-low"));
+
+    const heatInt = Math.round(state.heat);
+    $("valHeat").textContent = state.overheated ? `${state.overheatTimer.toFixed(1)}s` : `${heatInt}%`;
+    $("lblHeat").textContent = state.overheated ? T.overheat : T.heat;
+    $("heatFill").style.width = `${heatInt}%`;
+    $("heatBox").classList.toggle("overheated", state.overheated);
+
+    const pInt = Math.round(state.patriotCharge);
+    $("patriotFill").style.width = `${pInt}%`;
+    const pBtn = $("btnPatriot");
+    const ready = pInt >= 100;
+    pBtn.classList.toggle("ready", ready);
+    $("lblPatriot").textContent = ready ? T.ready : `${T.patriot} ${pInt}%`;
+  }
+
+  // Main update loop
+  function update(dt) {
+    state.time += dt;
+    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 32);
+    if (state.blackoutFlash > 0) state.blackoutFlash = Math.max(0, state.blackoutFlash - dt * 1.4);
+
+    // Barrel cooling
+    state.lastShotAge += dt;
+    if (state.overheated) {
+      state.overheatTimer -= dt;
+      state.heat = Math.max(0, (state.overheatTimer / 2.15) * 100);
+      if (state.overheatTimer <= 0) {
+        state.overheated = false;
+        state.heat = 0;
+      }
+      updateHud();
+    } else if (state.heat > 0) {
+      const coolRate = state.lastShotAge > 0.35 ? 36 : 19;
+      state.heat = Math.max(0, state.heat - coolRate * dt);
+      updateHud();
+    }
+
+    // Radar fog gusts on wave 5+ odd waves
+    const targetFog = (state.wave >= 5 && state.wave % 2 === 1) ? (0.28 + 0.14 * Math.sin(state.time * 0.9)) : 0;
+    state.fogAlpha += (targetFog - state.fogAlpha) * Math.min(1, dt * 2);
+
+    // Turret animation
+    for (const tr of state.turrets) {
+      if (tr.recoil > 0) tr.recoil = Math.max(0, tr.recoil - dt * 42);
+      if (tr.flash > 0) tr.flash = Math.max(0, tr.flash - dt);
+    }
+    for (const pl of state.plants) {
+      if (pl.hitFlash > 0) pl.hitFlash = Math.max(0, pl.hitFlash - dt);
+    }
+
+    // Wave spawning
+    if (state.waveCooldown > 0) {
+      state.waveCooldown -= dt;
+      if (state.waveCooldown <= 0) startWave(state.wave + 1);
+    } else if (state.waveRemainingToSpawn > 0) {
+      state.spawnTimer -= dt;
+      if (state.spawnTimer <= 0) {
+        spawnWavePacket();
+        const minGap = Math.max(0.42, 1.38 - state.wave * 0.105);
+        state.spawnTimer = minGap * (0.72 + Math.random() * 0.52);
+      }
+    } else if (state.enemies.length === 0 && state.warnings.length === 0) {
+      // Wave Cleared!
+      const waveBonus = 150 * state.wave + livingPlants().length * 75;
+      state.score += waveBonus;
+      sfx.waveClear();
+      haptic("notify", "success");
+      addFloatText(W / 2, H * 0.36, `+${waveBonus}`, "#34d399", 20);
+      // Every 3 waves, repair 1 HP on a damaged living plant
+      if (state.wave % 3 === 0) {
+        const damaged = state.plants.find((p) => p.hp > 0 && p.hp < p.maxHp);
+        if (damaged) {
+          damaged.hp += 1;
+          addParticles(damaged.x, damaged.y - 20, "#34d399", 20, 140, 0.7);
+          addFloatText(damaged.x, damaged.y - 46, T.repaired, "#6ee7b7", 13);
+        }
+      }
+      state.waveCooldown = 2.2;
+      updateHud();
+    }
+
+    // Missile warnings -> launch missile
+    for (let i = state.warnings.length - 1; i >= 0; i--) {
+      const wn = state.warnings[i];
+      wn.timer -= dt;
+      if (wn.timer <= 0) {
+        const target = state.plants[wn.targetId] && state.plants[wn.targetId].hp > 0
+          ? state.plants[wn.targetId]
+          : (livingPlants()[0] || null);
+        if (target) {
+          const dx = target.x - wn.x, dy = (target.y - 16) - (-16);
+          const dist = Math.hypot(dx, dy) || 1;
+          state.enemies.push({
+            kind: "missile", x: wn.x, y: -16, baseX: wn.x,
+            vx: (dx / dist) * wn.speed, vy: (dy / dist) * wn.speed, speed: wn.speed,
+            hp: 1, maxHp: 1, radius: 13, pts: 300, targetId: target.id,
+            age: 0, phase: 0, weaveAmp: 0, weaveFreq: 0, trail: [], hitFlash: 0
+          });
+        }
+        state.warnings.splice(i, 1);
+      }
+    }
+
+    // Update enemies
+    for (let i = state.enemies.length - 1; i >= 0; i--) {
+      const e = state.enemies[i];
+      e.age += dt;
+      if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+
+      // Retarget if plant died
+      let target = state.plants[e.targetId];
+      if (!target || target.hp <= 0) {
+        const alive = livingPlants();
+        if (alive.length) {
+          target = alive[Math.floor(Math.random() * alive.length)];
+          e.targetId = target.id;
+          const dx = target.x - e.x, dy = (target.y - 18) - e.y;
+          const d = Math.hypot(dx, dy) || 1;
+          e.vx = (dx / d) * e.speed; e.vy = (dy / d) * e.speed;
+        }
+      }
+
+      e.baseX += e.vx * dt;
+      e.y += e.vy * dt;
+      const weave = e.weaveAmp > 0 ? Math.sin(e.age * e.weaveFreq + e.phase) * e.weaveAmp : 0;
+      e.x = Math.max(14, Math.min(W - 14, e.baseX + weave));
+      e.trail.push({ x: e.x, y: e.y });
+      if (e.trail.length > (e.kind === "missile" ? 18 : 10)) e.trail.shift();
+
+      if (e.y >= groundY - 14) {
+        if (e.kind === "decoy") {
+          addParticles(e.x, groundY - 10, "#94a3b8", 8, 80, 0.35);
+        } else {
+          // Check closest living plant hit
+          const hitPlant = target && target.hp > 0 ? target : livingPlants()[0];
+          const dmg = e.kind === "heavy" || e.kind === "missile" ? 2 : 1;
+          if (hitPlant && Math.abs(e.x - hitPlant.x) < 62) {
+            damagePlant(hitPlant, dmg);
+          } else {
+            // Missed plant (still damages targeted plant if close)
+            damagePlant(hitPlant, 1);
+          }
+        }
+        state.enemies.splice(i, 1);
+      }
+    }
+
+    // Update flak shells
+    for (let i = state.shells.length - 1; i >= 0; i--) {
+      const s = state.shells[i];
+      s.x += s.vx * dt; s.y += s.vy * dt;
+      s.timeLeft -= dt;
+      if (s.timeLeft <= 0) {
+        detonateFlak(s.tx, s.ty, false);
+        state.shells.splice(i, 1);
+      }
+    }
+
+    // Update Patriot interceptors
+    for (let i = state.patriots.length - 1; i >= 0; i--) {
+      const p = state.patriots[i];
+      p.life -= dt;
+      if (!p.target || !state.enemies.includes(p.target)) {
+        p.target = state.enemies.find((e) => e.kind !== "decoy") || null;
+      }
+      if (p.target) {
+        const dx = p.target.x - p.x, dy = p.target.y - p.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const desVx = (dx / dist) * p.speed;
+        const desVy = (dy / dist) * p.speed;
+        p.vx += (desVx - p.vx) * Math.min(1, dt * 11);
+        p.vy += (desVy - p.vy) * Math.min(1, dt * 11);
+        if (dist < 24) {
+          detonateFlak(p.target.x, p.target.y, true);
+          state.patriots.splice(i, 1);
+          continue;
+        }
+      }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.trail.push({ x: p.x, y: p.y });
+      if (p.trail.length > 16) p.trail.shift();
+      if (p.life <= 0 || p.y < -40) state.patriots.splice(i, 1);
+    }
+
+    // Update bursts
+    for (let i = state.bursts.length - 1; i >= 0; i--) {
+      const b = state.bursts[i];
+      b.life -= dt;
+      const prog = 1 - Math.max(0, b.life / b.maxLife);
+      b.r = b.maxR * Math.sin(prog * Math.PI * 0.65);
+      if (b.life <= 0) state.bursts.splice(i, 1);
+    }
+
+    // Update particles & floating texts
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+      pt.vy += 90 * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+    for (let i = state.texts.length - 1; i >= 0; i--) {
+      const tx = state.texts[i];
+      tx.y += tx.vy * dt; tx.life -= dt;
+      if (tx.life <= 0) state.texts.splice(i, 1);
+    }
+  }
+
+  // Rendering
+  function drawPowerPlant(p) {
+    const alive = p.hp > 0;
+    const damaged = p.hp === 1;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+
+    // Subtle ground glow
+    if (alive) {
+      const g = ctx.createRadialGradient(0, -14, 4, 0, -14, 46);
+      g.addColorStop(0, damaged ? "rgba(251,191,36,0.28)" : "rgba(56,189,248,0.25)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(-48, -56, 96, 60);
+    }
+
+    const bodyColor = !alive ? "#171c28" : (p.hitFlash > 0 ? "#fb7185" : "#1e293b");
+    const strokeColor = !alive ? "#334155" : (damaged ? "#f59e0b" : "#38bdf8");
+
+    if (p.kind === "ges") {
+      // DniproGES iconic arched dam + turbine hall
+      ctx.fillStyle = bodyColor;
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-42, 0); ctx.lineTo(-38, -28); ctx.quadraticCurveTo(0, -36, 38, -28); ctx.lineTo(42, 0); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Spillway arches & lights
+      for (let i = -28; i <= 28; i += 14) {
+        ctx.fillStyle = alive ? (damaged && Math.sin(state.time * 18 + i) > 0.2 ? "#475569" : "#fbbf24") : "#0f172a";
+        ctx.fillRect(i - 3, -22, 6, 12);
+      }
+      // Turbine building on top
+      ctx.fillStyle = alive ? "#334155" : "#111827";
+      ctx.fillRect(-16, -38, 32, 10);
+    } else if (p.kind === "thermal") {
+      // Twin cooling towers + smokestack
+      ctx.fillStyle = bodyColor; ctx.strokeStyle = strokeColor; ctx.lineWidth = 1.5;
+      for (const ox of [-18, 12]) {
+        ctx.beginPath();
+        ctx.moveTo(ox - 12, 0); ctx.quadraticCurveTo(ox - 7, -18, ox - 9, -34);
+        ctx.lineTo(ox + 9, -34); ctx.quadraticCurveTo(ox + 7, -18, ox + 12, 0); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      }
+      // Smokestack
+      ctx.fillRect(26, -44, 6, 44);
+      if (alive) {
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath(); ctx.arc(29, -45, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      // Substation PS-330: transformer block + pylons
+      ctx.fillStyle = bodyColor; ctx.strokeStyle = strokeColor; ctx.lineWidth = 1.5;
+      ctx.fillRect(-30, -22, 60, 22); ctx.strokeRect(-30, -22, 60, 22);
+      // High-voltage towers
+      for (const ox of [-20, 20]) {
+        ctx.beginPath();
+        ctx.moveTo(ox - 7, -22); ctx.lineTo(ox, -42); ctx.lineTo(ox + 7, -22);
+        ctx.moveTo(ox - 10, -34); ctx.lineTo(ox + 10, -34);
+        ctx.stroke();
+      }
+      if (alive && Math.sin(state.time * 9) > 0.3) {
+        ctx.strokeStyle = "#7dd3fc"; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(-10, -34); ctx.lineTo(0, -38); ctx.lineTo(10, -34); ctx.stroke();
+      }
+    }
+
+    // Smoke sparks when damaged
+    if (damaged && Math.random() < 0.25 && state.mode === "playing") {
+      state.particles.push({
+        x: p.x + (Math.random() - 0.5) * 26, y: p.y - 24,
+        vx: (Math.random() - 0.5) * 22, vy: -35 - Math.random() * 25,
+        r: 2.2, color: Math.random() < 0.4 ? "#fbbf24" : "#64748b", life: 0.5, maxLife: 0.5
+      });
+    }
+
+    // HP pips + label below ground line
+    for (let h = 0; h < p.maxHp; h++) {
+      const px = (h - 0.5) * 14;
+      ctx.fillStyle = h < p.hp ? (damaged ? "#fbbf24" : "#34d399") : "#1e293b";
+      ctx.beginPath(); ctx.roundRect(px - 5, 6, 10, 4, 2); ctx.fill();
+    }
+    ctx.fillStyle = alive ? "#cbd5e1" : "#475569";
+    ctx.font = "700 10px -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(p.name, 0, 22);
+    ctx.restore();
+  }
+
+  function drawEnemy(e) {
+    ctx.save();
+    // Contrail
+    if (e.trail.length > 1) {
+      for (let i = 1; i < e.trail.length; i++) {
+        const a = i / e.trail.length;
+        ctx.strokeStyle = e.kind === "missile"
+          ? `rgba(251, 146, 60, ${a * 0.75})`
+          : (e.kind === "jet" ? `rgba(251, 191, 36, ${a * 0.55})`
+          : (e.kind === "decoy" ? `rgba(192, 132, 252, ${a * 0.35})` : `rgba(248, 113, 113, ${a * 0.38})`));
+        ctx.lineWidth = e.kind === "missile" ? 3 * a : 2 * a;
+        ctx.beginPath(); ctx.moveTo(e.trail[i - 1].x, e.trail[i - 1].y); ctx.lineTo(e.trail[i].x, e.trail[i].y); ctx.stroke();
+      }
+    }
+
+    const angle = Math.atan2(e.vy, e.vx);
+    ctx.translate(e.x, e.y);
+    ctx.rotate(angle - Math.PI / 2);
+
+    if (e.kind === "decoy") {
+      const flicker = 0.45 + 0.45 * Math.sin(state.time * 22 + e.phase);
+      ctx.strokeStyle = `rgba(192, 132, 252, ${flicker})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.rotate(-(angle - Math.PI / 2));
+      ctx.fillStyle = `rgba(216, 180, 254, ${flicker})`;
+      ctx.font = "800 13px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("?", 0, 1);
+    } else if (e.kind === "missile") {
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.moveTo(0, 14); ctx.lineTo(4, 2); ctx.lineTo(4, -10); ctx.lineTo(8, -14);
+      ctx.lineTo(-8, -14); ctx.lineTo(-4, -10); ctx.lineTo(-4, 2); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#f97316";
+      ctx.beginPath(); ctx.arc(0, -15, 4.5, 0, Math.PI * 2); ctx.fill();
+    } else if (e.kind === "heavy") {
+      // Armor ring if still 2 HP
+      if (e.hp > 1) {
+        ctx.strokeStyle = "rgba(251, 191, 36, 0.85)";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : "#f59e0b";
+      ctx.beginPath();
+      ctx.moveTo(0, 16); ctx.lineTo(17, -7); ctx.lineTo(6, -12); ctx.lineTo(0, -8);
+      ctx.lineTo(-6, -12); ctx.lineTo(-17, -7); ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#fef3c7"; ctx.lineWidth = 1.2; ctx.stroke();
+    } else if (e.kind === "jet") {
+      ctx.fillStyle = "#fb923c";
+      ctx.beginPath();
+      ctx.moveTo(0, 14); ctx.lineTo(13, -8); ctx.lineTo(3, -5); ctx.lineTo(-3, -5); ctx.lineTo(-13, -8); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath(); ctx.arc(0, -9, 3.2, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // Shahed-136 delta wing
+      ctx.fillStyle = "#e11d48";
+      ctx.beginPath();
+      ctx.moveTo(0, 13); ctx.lineTo(14, -9); ctx.lineTo(12, -11); ctx.lineTo(3, -7);
+      ctx.lineTo(-3, -7); ctx.lineTo(-12, -11); ctx.lineTo(-14, -9); ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#fda4af"; ctx.lineWidth = 1; ctx.stroke();
+      // Pulsing red strobe
+      if (Math.sin(state.time * 14 + e.phase) > 0) {
+        ctx.fillStyle = "#fff1f2";
+        ctx.beginPath(); ctx.arc(0, -7, 2.3, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.save();
+    if (state.shake > 0.2) {
+      ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+    }
+
+    // Night sky gradient
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, "#040711");
+    sky.addColorStop(0.65, "#0b1428");
+    sky.addColorStop(1, "#111c33");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // Twinkling stars
+    for (const st of stars) {
+      const a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(state.time * st.spd + st.phase));
+      ctx.fillStyle = `rgba(226, 232, 240, ${a})`;
+      ctx.fillRect(st.x, st.y, st.r, st.r);
+    }
+
+    // Sweeping anti-air searchlights
+    for (let i = 0; i < 2; i++) {
+      const sx = i === 0 ? W * 0.25 : W * 0.75;
+      const sweep = -Math.PI / 2 + Math.sin(state.time * (0.65 + i * 0.22) + i * 2.1) * 0.62;
+      const len = H * 0.92;
+      const g = ctx.createLinearGradient(sx, groundY, sx + Math.cos(sweep) * len, groundY + Math.sin(sweep) * len);
+      g.addColorStop(0, "rgba(186, 230, 253, 0.16)");
+      g.addColorStop(1, "rgba(186, 230, 253, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(sx, groundY);
+      ctx.lineTo(sx + Math.cos(sweep - 0.08) * len, groundY + Math.sin(sweep - 0.08) * len);
+      ctx.lineTo(sx + Math.cos(sweep + 0.08) * len, groundY + Math.sin(sweep + 0.08) * len);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Distant Zaporizhzhia city skyline (lights dim when zone plant dies!)
+    for (const b of buildings) {
+      ctx.fillStyle = "#080f1f";
+      ctx.fillRect(b.x, groundY - b.h, b.w, b.h);
+      const zonePlant = state.plants[b.zone];
+      if (zonePlant && zonePlant.hp > 0) {
+        for (const win of b.wins) {
+          if (zonePlant.hp === 1 && (win.wx + win.wy) % 2 === 0) continue;
+          ctx.fillStyle = win.warm ? "rgba(253, 224, 71, 0.35)" : "rgba(147, 197, 253, 0.25)";
+          ctx.fillRect(b.x + win.wx, groundY - b.h + win.wy, 3, 4);
+        }
+      }
+    }
+
+    // Ground strip
+    ctx.fillStyle = "#070c18";
+    ctx.fillRect(0, groundY, W, H - groundY);
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, groundY); ctx.lineTo(W, groundY); ctx.stroke();
+
+    // Power plants & turrets
+    for (const p of state.plants) drawPowerPlant(p);
+    for (const tr of state.turrets) {
+      ctx.save();
+      ctx.translate(tr.x, tr.y);
+      ctx.fillStyle = "#1e293b"; ctx.strokeStyle = state.overheated ? "#f43f5e" : "#38bdf8"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(0, 0, 12, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.rotate(tr.angle);
+      ctx.fillStyle = state.overheated ? "#fb7185" : "#94a3b8";
+      ctx.fillRect(4 - tr.recoil * 0.5, -3.5, 16, 2.5);
+      ctx.fillRect(4 - tr.recoil * 0.5, 1, 16, 2.5);
+      if (tr.flash > 0) {
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath(); ctx.arc(22, 0, 6, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Missile lock warnings along top edge
+    for (const wn of state.warnings) {
+      const pulse = 0.5 + 0.5 * Math.sin(state.time * 28);
+      ctx.strokeStyle = `rgba(244, 63, 94, ${0.25 + pulse * 0.45})`;
+      ctx.setLineDash([6, 6]);
+      ctx.lineWidth = 1.5;
+      const target = state.plants[wn.targetId];
+      if (target) {
+        ctx.beginPath(); ctx.moveTo(wn.x, 54); ctx.lineTo(target.x, target.y - 16); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.fillStyle = `rgba(244, 63, 94, ${0.55 + pulse * 0.45})`;
+      ctx.beginPath();
+      ctx.moveTo(wn.x, 66); ctx.lineTo(wn.x - 10, 48); ctx.lineTo(wn.x + 10, 48); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.font = "900 10px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("!", wn.x, 60);
+    }
+
+    // Enemies
+    for (const e of state.enemies) drawEnemy(e);
+
+    // Atmospheric radar fog band (Wave 5+ odd waves)
+    if (state.fogAlpha > 0.01) {
+      const fg = ctx.createLinearGradient(0, 0, 0, groundY * 0.52);
+      fg.addColorStop(0, `rgba(9, 15, 30, ${state.fogAlpha})`);
+      fg.addColorStop(1, "rgba(9, 15, 30, 0)");
+      ctx.fillStyle = fg;
+      ctx.fillRect(0, 0, W, groundY * 0.52);
+    }
+
+    // Flak shells + aim crosshairs
+    for (const s of state.shells) {
+      ctx.strokeStyle = "rgba(253, 224, 71, 0.55)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(s.sx, s.sy); ctx.lineTo(s.x, s.y); ctx.stroke();
+      ctx.fillStyle = "#fef9c3";
+      ctx.beginPath(); ctx.arc(s.x, s.y, 3, 0, Math.PI * 2); ctx.fill();
+      // Target crosshair
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(s.tx - 7, s.ty); ctx.lineTo(s.tx + 7, s.ty);
+      ctx.moveTo(s.tx, s.ty - 7); ctx.lineTo(s.tx, s.ty + 7);
+      ctx.stroke();
+    }
+
+    // Patriot interceptors
+    for (const p of state.patriots) {
+      if (p.trail.length > 1) {
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.75)";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(p.trail[0].x, p.trail[0].y);
+        for (let i = 1; i < p.trail.length; i++) ctx.lineTo(p.trail[i].x, p.trail[i].y);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#e0f2fe";
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3.8, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Expanding airbursts
+    for (const b of state.bursts) {
+      const a = Math.max(0, b.life / b.maxLife);
+      const grad = ctx.createRadialGradient(b.x, b.y, 2, b.x, b.y, Math.max(4, b.r));
+      if (b.isPatriot) {
+        grad.addColorStop(0, `rgba(224, 242, 254, ${a * 0.95})`);
+        grad.addColorStop(0.55, `rgba(56, 189, 248, ${a * 0.55})`);
+        grad.addColorStop(1, "rgba(56, 189, 248, 0)");
+      } else {
+        grad.addColorStop(0, `rgba(254, 249, 195, ${a * 0.92})`);
+        grad.addColorStop(0.55, `rgba(251, 146, 60, ${a * 0.55})`);
+        grad.addColorStop(1, "rgba(244, 63, 94, 0)");
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = b.isPatriot ? `rgba(125, 211, 252, ${a * 0.85})` : `rgba(253, 224, 71, ${a * 0.75})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // Particles
+    for (const pt of state.particles) {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Floating combat callouts
+    for (const tx of state.texts) {
+      ctx.globalAlpha = Math.max(0, tx.life / tx.maxLife);
+      ctx.font = `800 ${tx.size}px -apple-system, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#000";
+      ctx.fillText(tx.text, tx.x + 1, tx.y + 1);
+      ctx.fillStyle = tx.color;
+      ctx.fillText(tx.text, tx.x, tx.y);
+    }
+    ctx.globalAlpha = 1;
+
+    // Damage flash
+    if (state.blackoutFlash > 0) {
+      ctx.fillStyle = `rgba(225, 29, 72, ${state.blackoutFlash * 0.48})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    ctx.restore();
+  }
+
+  // Input handling (multi-touch ready!)
+  canvas.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    fireAt(ev.clientX - rect.left, ev.clientY - rect.top);
+  });
+
+  window.addEventListener("keydown", (ev) => {
+    if (ev.code === "Space") {
+      ev.preventDefault();
+      if (state.mode === "playing") firePatriotSalvo();
+    } else if (ev.code === "Escape") {
+      togglePause();
+    }
+  });
+
+  function togglePause() {
+    if (state.mode === "playing") {
+      state.mode = "paused";
+      $("pauseOverlay").classList.remove("hidden");
+    } else if (state.mode === "paused") {
+      state.mode = "playing";
+      $("pauseOverlay").classList.add("hidden");
+      lastTs = performance.now();
+    }
+  }
+
+  $("btnStart").addEventListener("click", startGame);
+  $("btnRetry").addEventListener("click", startGame);
+  $("btnResume").addEventListener("click", togglePause);
+  $("btnPause").addEventListener("click", togglePause);
+  $("btnPatriot").addEventListener("click", (ev) => { ev.stopPropagation(); firePatriotSalvo(); });
+  $("btnSound").addEventListener("click", () => {
+    soundOn = !soundOn;
+    $("btnSound").textContent = soundOn ? "🔊" : "🔇";
+  });
+
+  window.addEventListener("resize", resize);
+  resize();
+  makePlantsAndTurrets();
+  loadLeaderboard();
+
+  let lastTs = performance.now();
+  function loop(ts) {
+    const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+    lastTs = ts;
+    if (state.mode === "playing") update(dt);
+    else state.time += dt * 0.4;
+    draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

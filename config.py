@@ -56,6 +56,8 @@ class Config:
     zoe_schedule_url: str = DEFAULT_ZOE_SCHEDULE_URL
     zoe_tg_url: str = DEFAULT_ZOE_TG_URL
     checkenergy_url: str = DEFAULT_CHECKENERGY_URL
+    web_port: int = 8080
+    webapp_url: str = ""
 
 
 def load_config(base_dir: Path | None = None) -> Config:
@@ -65,6 +67,18 @@ def load_config(base_dir: Path | None = None) -> Config:
 
     data_dir = root / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
+
+    railway_domain = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "").strip().removeprefix("https://").removeprefix("http://").strip("/")
+    explicit_webapp = os.environ.get("WEBAPP_URL", "").strip()
+    if explicit_webapp:
+        webapp_url = explicit_webapp
+    elif railway_domain:
+        webapp_url = f"https://{railway_domain}/game"
+    else:
+        webapp_url = ""
+
+    raw_port = os.environ.get("PORT", "8080").strip()
+    web_port = int(raw_port) if raw_port.isdigit() else 8080
 
     return Config(
         bot_token=os.environ.get("BOT_TOKEN", "").strip(),
@@ -79,4 +93,6 @@ def load_config(base_dir: Path | None = None) -> Config:
         zoe_schedule_url=os.environ.get("ZOE_SCHEDULE_URL", DEFAULT_ZOE_SCHEDULE_URL).strip(),
         zoe_tg_url=os.environ.get("ZOE_TG_URL", DEFAULT_ZOE_TG_URL).strip(),
         checkenergy_url=os.environ.get("CHECKENERGY_URL", DEFAULT_CHECKENERGY_URL).strip(),
+        web_port=web_port,
+        webapp_url=webapp_url,
     )

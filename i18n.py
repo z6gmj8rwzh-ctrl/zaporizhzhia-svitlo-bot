@@ -41,6 +41,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "/tomorrow — графік відключень на завтра\n"
             "/all — стан усіх 12 черг Запоріжжя зараз\n"
             "/stats — статистика відключень за 7 або 30 днів та рейтинг черг\n"
+            "/game — міні-гра «Захист енергосистеми» (ППО Запоріжжя)\n"
             "/places — мої адреси (Дім, Друзі, Дівчина…)\n"
             "/queue — обрати або змінити чергу (1.1 – 6.2)\n"
             "/settings — час попередження, мова та інші опції\n\n"
@@ -230,6 +231,19 @@ STRINGS: dict[str, dict[str, str]] = {
         "inl_now_off_prefix": "🔴 Світла немає",
         "inl_btn_open_bot": "🤖 Відкрити бота",
         "inl_pick_queue_btn": "⚙️ Обрати свою чергу в боті",
+        "game_title": "🎯 <b>Захист енергосистеми — ППО Запоріжжя</b>",
+        "game_desc": (
+            "Збивайте зграї шахедів, броньовані дрони та крилаті ракети, "
+            "щоб врятувати <b>ПС-330</b>, <b>ДніпроГЕС</b> і <b>ТЕС</b>.\n"
+            "Стріляйте з <b>упредженням</b> і не допускайте перегріву стволів!"
+        ),
+        "game_your_best": "🏅 Ваш рекорд: <b>{score}</b> (хвиля {wave}, збито {kills}) · <b>#{rank}</b> у рейтингу",
+        "game_no_best": "🎮 Ви ще не грали — відкрийте гру нижче та встановіть перший рекорд!",
+        "game_lb_header": "🏆 <b>Топ захисників:</b>",
+        "game_lb_empty": "<i>Поки немає рекордів — станьте першим у таблиці!</i>",
+        "game_btn_play": "🎮 Грати — Захист ГЕС",
+        "game_btn_refresh": "🔄 Оновити рейтинг",
+        "game_no_domain": "⚠️ Веб-домен міні-гри ще не налаштований на сервері.",
     },
     "ru": {
         "btn_now": "⚡ Сейчас",
@@ -260,6 +274,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "/tomorrow — график отключений на завтра\n"
             "/all — статус всех 12 очередей Запорожья сейчас\n"
             "/stats — статистика отключений за 7 или 30 дней и рейтинг очередей\n"
+            "/game — мини-игра «Защита энергосистемы» (ПВО Запорожья)\n"
             "/places — мои места (Дом, Друзья, Девушка…)\n"
             "/queue — выбрать или сменить очередь (1.1 – 6.2)\n"
             "/settings — время предупреждения, язык и другие опции\n\n"
@@ -449,6 +464,19 @@ STRINGS: dict[str, dict[str, str]] = {
         "inl_now_off_prefix": "🔴 Света нет",
         "inl_btn_open_bot": "🤖 Открыть бота",
         "inl_pick_queue_btn": "⚙️ Выбрать свою очередь в боте",
+        "game_title": "🎯 <b>Защита энергосистемы — ПВО Запорожья</b>",
+        "game_desc": (
+            "Сбивайте стаи шахедов, бронированные дроны и крылатые ракеты, "
+            "чтобы спасти <b>ПС-330</b>, <b>ДнепроГЭС</b> и <b>ТЭС</b>.\n"
+            "Стреляйте на <b>упреждение</b> и не допускайте перегрева стволов!"
+        ),
+        "game_your_best": "🏅 Ваш рекорд: <b>{score}</b> (волна {wave}, сбито {kills}) · <b>#{rank}</b> в рейтинге",
+        "game_no_best": "🎮 Вы ещё не играли — запустите игру ниже и поставьте первый рекорд!",
+        "game_lb_header": "🏆 <b>Топ защитников:</b>",
+        "game_lb_empty": "<i>Рекордов пока нет — станьте первым в таблице!</i>",
+        "game_btn_play": "🎮 Играть — Защита ГЭС",
+        "game_btn_refresh": "🔄 Обновить рейтинг",
+        "game_no_domain": "⚠️ Веб-домен мини-игры ещё не настроен на сервере.",
     },
     "en": {
         "btn_now": "⚡ Now",
@@ -479,6 +507,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "/tomorrow — tomorrow's outage schedule\n"
             "/all — all 12 Zaporizhzhia queues status now\n"
             "/stats — 7-day & monthly outage stats and queue ranking\n"
+            "/game — air-defense mini-game (Defend Power Plants)\n"
             "/places — saved places (Home, Friends…)\n"
             "/queue — choose or change queue (1.1 – 6.2)\n"
             "/settings — warning lead time, language & options\n\n"
@@ -668,6 +697,19 @@ STRINGS: dict[str, dict[str, str]] = {
         "inl_now_off_prefix": "🔴 Power OFF",
         "inl_btn_open_bot": "🤖 Open bot",
         "inl_pick_queue_btn": "⚙️ Choose your queue in bot",
+        "game_title": "🎯 <b>Power Grid Defense — Zaporizhzhia Air Defense</b>",
+        "game_desc": (
+            "Intercept Shahed swarms, armored drones, and cruise missiles "
+            "to defend <b>Sub-330</b>, <b>DniproGES</b>, and the <b>Thermal Plant</b>.\n"
+            "<b>Lead your shots</b> and watch barrel overheat!"
+        ),
+        "game_your_best": "🏅 Your best: <b>{score}</b> (wave {wave}, {kills} downed) · <b>#{rank}</b> overall",
+        "game_no_best": "🎮 No runs yet — launch the game below and set the first record!",
+        "game_lb_header": "🏆 <b>Top Defenders:</b>",
+        "game_lb_empty": "<i>No scores yet — claim #1 on the leaderboard!</i>",
+        "game_btn_play": "🎮 Play — Grid Defense",
+        "game_btn_refresh": "🔄 Refresh leaderboard",
+        "game_no_domain": "⚠️ Mini App HTTPS domain is not configured on the server yet.",
     },
 }
 
