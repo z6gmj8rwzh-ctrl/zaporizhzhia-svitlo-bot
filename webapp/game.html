@@ -5728,7 +5728,7 @@
       ctx.fillRect(-60, groundY - 46, W + 120, 74);
     }
     if (env.rainAmt > 0.02) {
-      const slant = -env.wind * 0.095;
+      const slant = -(env.wind * 2.2) / 560;
       // Far faint atmospheric rain curtain
       ctx.strokeStyle = pal.dayLight > 0.45
         ? `rgba(226, 232, 240, ${(env.rainAmt * 0.22).toFixed(3)})`
