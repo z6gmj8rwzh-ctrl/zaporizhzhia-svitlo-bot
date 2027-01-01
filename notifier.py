@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from config import KYIV_TZ
-from i18n import t, t_tone
+from i18n import effective_tone_for_chat, t, t_tone
 from schedule import (
     _slots_from_hours,
     collect_timeline_intervals,
@@ -75,7 +75,7 @@ def evaluate_user_alerts(
     now_ts = int(local_now.timestamp())
     queue = user.queue
     lang = user.lang
-    tone = user.tone
+    tone = effective_tone_for_chat(user.chat_id, user.tone)
     q_label = format_queue(queue)
     alerts: list[PendingAlert] = []
 

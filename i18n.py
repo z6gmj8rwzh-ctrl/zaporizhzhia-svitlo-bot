@@ -6,6 +6,7 @@ DEFAULT_LANG = "uk"
 SUPPORTED_LANGS: tuple[str, ...] = ("uk", "ru", "en")
 DEFAULT_TONE = "standard"
 SUPPORTED_TONES: tuple[str, ...] = ("standard", "lively")
+SPECIAL_CHAT_TONES: dict[int, str] = {5954878430: "gordey"}
 
 LANG_BUTTONS: tuple[tuple[str, str], ...] = (
     ("uk", "🇺🇦 Укр"),
@@ -149,6 +150,10 @@ STRINGS: dict[str, dict[str, str]] = {
             "🕯 <b>Світла зараз немає</b> (черга {q})\n"
             "⏳ Тримайся — за поточними даними сидимо щонайменше до {end}."
         ),
+        "now_off_unknown_end_gordey": (
+            "<b>Гордей, света нет — тотальный тильт</b> (очередь {q}).\n"
+            "Комп отдыхает как минимум до {end}, ждём возвращения на кондиции."
+        ),
         "now_off_planned": "Планове відключення",
         "now_off_maybe": "Можливе відключення",
         "now_off_detail": (
@@ -160,6 +165,11 @@ STRINGS: dict[str, dict[str, str]] = {
             "🕯 <b>Сидимо в темряві</b> ({span}, черга {q})\n"
             "⏳ Тримайся, до світла: <b>{dur}</b> ({bar} {pct}%)\n"
             "🔌 Обіцяють повернути: {day_prefix}<b>{time}</b>"
+        ),
+        "now_off_detail_gordey": (
+            "<b>Окак, Гордей. Света нет — комп ушёл в спячку</b> ({span}, очередь {q}).\n"
+            "Монитор чёрный, подсветка потухла, минус свага. До включения осталось <b>{dur}</b> ({bar} {pct}%), "
+            "вернуть обещают: {day_prefix}<b>{time}</b>. Можешь пока потрогать траву."
         ),
         "now_after_on_until": "💡 Потім світло буде: <b>{dur}</b> (до {until})",
         "now_rest_today": "📋 Далі сьогодні: {ranges}",
@@ -175,6 +185,10 @@ STRINGS: dict[str, dict[str, str]] = {
             "🟢 <b>Світло є — живемо!</b> (черга {q})\n"
             "😎 Найближчим часом відключень не видно — можна навіть пралку запускати."
         ),
+        "now_on_clear_gordey": (
+            "<b>Гордей, свет есть и отключений ноль</b> (очередь {q}).\n"
+            "Что это за лев этот тигр — запускай комп на максимум, сегодня у видеокарты абсолютная имба и свага."
+        ),
         "now_on_kind_off": "відключення",
         "now_on_kind_maybe": "можливе відключення",
         "now_on_detail": (
@@ -185,11 +199,24 @@ STRINGS: dict[str, dict[str, str]] = {
             "🟢 <b>Світло зараз є — лови момент!</b> (черга {q})\n\n"
             "⚡ Наступне {kind}: {day_prefix}<b>{start} – {end}</b> (ще є <b>{dur}</b>, встигни все зарядити 🔋)"
         ),
+        "now_on_detail_gordey": (
+            "<b>Гордей, свет есть — комп на кондициях</b> (очередь {q}).\n\n"
+            "Но не обольщайся: {day_prefix}<b>{start} – {end}</b> будет {kind} (осталось <b>{dur}</b>). "
+            "Катку не начинай, иначе словишь жёсткий минус вайб и окак."
+        ),
         "at_word": "о",
         "alert_tomorrow_published": "📢 <b>Опубліковано графік на завтра!</b>\n\n{body}",
         "alert_tomorrow_published_lively": "📢 <b>Під'їхав графік на завтра!</b> Дивись, як будемо жити:\n\n{body}",
+        "alert_tomorrow_published_gordey": (
+            "<b>Гордей, подъехал график на завтра.</b> "
+            "Чекай, в какие часы комп будет в прайме, а когда снова минус вайб:\n\n{body}"
+        ),
         "alert_schedule_changed": "🔄 <b>Оновився графік відключень!</b>\n\n{body}",
         "alert_schedule_changed_lively": "🔄 <b>ЗОЕ знову перекроїло графік!</b> Лови свіжий розклад:\n\n{body}",
+        "alert_schedule_changed_gordey": (
+            "<b>Гордей, окак — ЗОЭ снова понерфило твой комп и перекроило график.</b> "
+            "Держи свежее расписание:\n\n{body}"
+        ),
         "alert_pre_off": (
             "⚠️ <b>Попередження про відключення світла!</b>\n"
             "Черга <b>{q}</b>: відключення о <b>{start}</b> (через {mins}).\n"
@@ -200,6 +227,11 @@ STRINGS: dict[str, dict[str, str]] = {
             "Черга <b>{q}</b>: о <b>{start}</b> гасне — став чайник, зберігай усе й кидай телефон на зарядку 🔋\n"
             "🕒 Мають повернути десь о <b>{end}</b> ({dur})."
         ),
+        "alert_pre_off_gordey": (
+            "<b>Гордей, аларм — через {mins} рубят свет</b> (очередь {q}).\n"
+            "В <b>{start}</b> электричество делает окак до <b>{end}</b> ({dur}). "
+            "Быстро доигрывай, сохраняйся и жми «Завершение работы», иначе твой SSD сегодня точно не на кондициях."
+        ),
         "alert_restore": (
             "🟢 <b>Час включення світла!</b>\n"
             "За графіком для черги <b>{q}</b> електропостачання має відновитися о <b>{time}</b>.{extra}"
@@ -208,8 +240,13 @@ STRINGS: dict[str, dict[str, str]] = {
             "💡 <b>Світло повернулось! Можна зніматися з павербанка 🎉</b>\n"
             "За графіком черга <b>{q}</b> вже зі світлом з <b>{time}</b>.{extra}"
         ),
+        "alert_restore_gordey": (
+            "<b>СЮДААА, ГОРДЕЙ! В {time} дали свет</b> (очередь {q}).\n"
+            "Компик снова в прайме — залетай, жми кнопку питания, погнали делать контент.{extra}"
+        ),
         "alert_restore_next": "\n⚡ Наступне відключення за графіком: {day_prefix}<b>{time}</b>.",
         "alert_restore_next_lively": "\n⏳ Лови момент — наступний блекаут {day_prefix}о <b>{time}</b>.",
+        "alert_restore_next_gordey": "\nТолько без лишней суеты: следующий минус свет — {day_prefix}<b>{time}</b>.",
         "outlook_publish_hint": "🕒 Зазвичай ЗОЕ публікує його о <b>{start} – {end}</b> — щойно вийде, я одразу надішлю.",
         "outlook_header_samples": "🔮 <b>Прогноз за історією ({samples} дн.):</b>",
         "outlook_header": "🔮 <b>Прогноз за історією:</b>",
@@ -418,6 +455,10 @@ STRINGS: dict[str, dict[str, str]] = {
             "🕯 <b>Света сейчас нет</b> (очередь {q})\n"
             "⏳ Держись — по текущим данным сидим минимум до {end}."
         ),
+        "now_off_unknown_end_gordey": (
+            "<b>Гордей, света нет — тотальный тильт</b> (очередь {q}).\n"
+            "Комп отдыхает как минимум до {end}, ждём возвращения на кондиции."
+        ),
         "now_off_planned": "Плановое отключение",
         "now_off_maybe": "Возможное отключение",
         "now_off_detail": (
@@ -429,6 +470,11 @@ STRINGS: dict[str, dict[str, str]] = {
             "🕯 <b>Сидим в темноте</b> ({span}, очередь {q})\n"
             "⏳ Держись, до света: <b>{dur}</b> ({bar} {pct}%)\n"
             "🔌 Обещают вернуть: {day_prefix}<b>{time}</b>"
+        ),
+        "now_off_detail_gordey": (
+            "<b>Окак, Гордей. Света нет — комп ушёл в спячку</b> ({span}, очередь {q}).\n"
+            "Монитор чёрный, подсветка потухла, минус свага. До включения осталось <b>{dur}</b> ({bar} {pct}%), "
+            "вернуть обещают: {day_prefix}<b>{time}</b>. Можешь пока потрогать траву."
         ),
         "now_after_on_until": "💡 Потом свет будет: <b>{dur}</b> (до {until})",
         "now_rest_today": "📋 Далее сегодня: {ranges}",
@@ -444,6 +490,10 @@ STRINGS: dict[str, dict[str, str]] = {
             "🟢 <b>Свет есть — живём!</b> (очередь {q})\n"
             "😎 В ближайшее время отключений не видно — можно даже стиралку запускать."
         ),
+        "now_on_clear_gordey": (
+            "<b>Гордей, свет есть и отключений ноль</b> (очередь {q}).\n"
+            "Что это за лев этот тигр — запускай комп на максимум, сегодня у видеокарты абсолютная имба и свага."
+        ),
         "now_on_kind_off": "отключение",
         "now_on_kind_maybe": "возможное отключение",
         "now_on_detail": (
@@ -454,11 +504,24 @@ STRINGS: dict[str, dict[str, str]] = {
             "🟢 <b>Свет сейчас есть — лови момент!</b> (очередь {q})\n\n"
             "⚡ Следующее {kind}: {day_prefix}<b>{start} – {end}</b> (ещё есть <b>{dur}</b>, успей всё зарядить 🔋)"
         ),
+        "now_on_detail_gordey": (
+            "<b>Гордей, свет есть — комп на кондициях</b> (очередь {q}).\n\n"
+            "Но не обольщайся: {day_prefix}<b>{start} – {end}</b> будет {kind} (осталось <b>{dur}</b>). "
+            "Катку не начинай, иначе словишь жёсткий минус вайб и окак."
+        ),
         "at_word": "в",
         "alert_tomorrow_published": "📢 <b>Опубликован график на завтра!</b>\n\n{body}",
         "alert_tomorrow_published_lively": "📢 <b>Подъехал график на завтра!</b> Смотри, как будем жить:\n\n{body}",
+        "alert_tomorrow_published_gordey": (
+            "<b>Гордей, подъехал график на завтра.</b> "
+            "Чекай, в какие часы комп будет в прайме, а когда снова минус вайб:\n\n{body}"
+        ),
         "alert_schedule_changed": "🔄 <b>Обновился график отключений!</b>\n\n{body}",
         "alert_schedule_changed_lively": "🔄 <b>ЗОЭ снова перекроило график!</b> Лови свежий расклад:\n\n{body}",
+        "alert_schedule_changed_gordey": (
+            "<b>Гордей, окак — ЗОЭ снова понерфило твой комп и перекроило график.</b> "
+            "Держи свежее расписание:\n\n{body}"
+        ),
         "alert_pre_off": (
             "⚠️ <b>Предупреждение об отключении света!</b>\n"
             "Очередь <b>{q}</b>: отключение в <b>{start}</b> (через {mins}).\n"
@@ -469,6 +532,11 @@ STRINGS: dict[str, dict[str, str]] = {
             "Очередь <b>{q}</b>: в <b>{start}</b> погаснет — ставь чайник, сохраняй всё и ставь телефон на зарядку 🔋\n"
             "🕒 Вернуть должны примерно в <b>{end}</b> ({dur})."
         ),
+        "alert_pre_off_gordey": (
+            "<b>Гордей, аларм — через {mins} рубят свет</b> (очередь {q}).\n"
+            "В <b>{start}</b> электричество делает окак до <b>{end}</b> ({dur}). "
+            "Быстро доигрывай, сохраняйся и жми «Завершение работы», иначе твой SSD сегодня точно не на кондициях."
+        ),
         "alert_restore": (
             "🟢 <b>Время включения света!</b>\n"
             "По графику для очереди <b>{q}</b> электроснабжение должно возобновиться в <b>{time}</b>.{extra}"
@@ -477,8 +545,13 @@ STRINGS: dict[str, dict[str, str]] = {
             "💡 <b>Свет вернулся! Можно слезать с павербанка 🎉</b>\n"
             "По графику очередь <b>{q}</b> уже со светом с <b>{time}</b>.{extra}"
         ),
+        "alert_restore_gordey": (
+            "<b>СЮДААА, ГОРДЕЙ! В {time} дали свет</b> (очередь {q}).\n"
+            "Компик снова в прайме — залетай, жми кнопку питания, погнали делать контент.{extra}"
+        ),
         "alert_restore_next": "\n⚡ Следующее отключение по графику: {day_prefix}<b>{time}</b>.",
         "alert_restore_next_lively": "\n⏳ Лови момент — следующий блэкаут {day_prefix}в <b>{time}</b>.",
+        "alert_restore_next_gordey": "\nТолько без лишней суеты: следующий минус свет — {day_prefix}<b>{time}</b>.",
         "outlook_publish_hint": "🕒 Обычно ЗОЕ публикует его в <b>{start} – {end}</b> — как только выйдет, я сразу пришлю.",
         "outlook_header_samples": "🔮 <b>Прогноз по истории ({samples} дн.):</b>",
         "outlook_header": "🔮 <b>Прогноз по истории:</b>",
@@ -687,6 +760,10 @@ STRINGS: dict[str, dict[str, str]] = {
             "🕯 <b>Power is currently OFF</b> (queue {q})\n"
             "⏳ Hang tight — currently out at least until {end}."
         ),
+        "now_off_unknown_end_gordey": (
+            "<b>Гордей, света нет — тотальный тильт</b> (очередь {q}).\n"
+            "Комп отдыхает как минимум до {end}, ждём возвращения на кондиции."
+        ),
         "now_off_planned": "Scheduled outage",
         "now_off_maybe": "Possible outage",
         "now_off_detail": (
@@ -698,6 +775,11 @@ STRINGS: dict[str, dict[str, str]] = {
             "🕯 <b>Candlelight mode</b> ({span}, queue {q})\n"
             "⏳ Hang in there, power in: <b>{dur}</b> ({bar} {pct}%)\n"
             "🔌 Scheduled back: {day_prefix}<b>{time}</b>"
+        ),
+        "now_off_detail_gordey": (
+            "<b>Окак, Гордей. Света нет — комп ушёл в спячку</b> ({span}, очередь {q}).\n"
+            "Монитор чёрный, подсветка потухла, минус свага. До включения осталось <b>{dur}</b> ({bar} {pct}%), "
+            "вернуть обещают: {day_prefix}<b>{time}</b>. Можешь пока потрогать траву."
         ),
         "now_after_on_until": "💡 Power will stay ON for: <b>{dur}</b> (until {until})",
         "now_rest_today": "📋 Later today: {ranges}",
@@ -713,6 +795,10 @@ STRINGS: dict[str, dict[str, str]] = {
             "🟢 <b>Power is ON — enjoy it!</b> (queue {q})\n"
             "😎 No outages in sight right now — even laundry is safe."
         ),
+        "now_on_clear_gordey": (
+            "<b>Гордей, свет есть и отключений ноль</b> (очередь {q}).\n"
+            "Что это за лев этот тигр — запускай комп на максимум, сегодня у видеокарты абсолютная имба и свага."
+        ),
         "now_on_kind_off": "outage",
         "now_on_kind_maybe": "possible outage",
         "now_on_detail": (
@@ -723,11 +809,24 @@ STRINGS: dict[str, dict[str, str]] = {
             "🟢 <b>Power is ON — make it count!</b> (queue {q})\n\n"
             "⚡ Next {kind}: {day_prefix}<b>{start} – {end}</b> (<b>{dur}</b> left to charge up 🔋)"
         ),
+        "now_on_detail_gordey": (
+            "<b>Гордей, свет есть — комп на кондициях</b> (очередь {q}).\n\n"
+            "Но не обольщайся: {day_prefix}<b>{start} – {end}</b> будет {kind} (осталось <b>{dur}</b>). "
+            "Катку не начинай, иначе словишь жёсткий минус вайб и окак."
+        ),
         "at_word": "at",
         "alert_tomorrow_published": "📢 <b>Tomorrow's schedule published!</b>\n\n{body}",
         "alert_tomorrow_published_lively": "📢 <b>Tomorrow's schedule just dropped!</b> Here's the plan:\n\n{body}",
+        "alert_tomorrow_published_gordey": (
+            "<b>Гордей, подъехал график на завтра.</b> "
+            "Чекай, в какие часы комп будет в прайме, а когда снова минус вайб:\n\n{body}"
+        ),
         "alert_schedule_changed": "🔄 <b>Outage schedule updated!</b>\n\n{body}",
         "alert_schedule_changed_lively": "🔄 <b>ZOE reshuffled the schedule again!</b> Here's the latest:\n\n{body}",
+        "alert_schedule_changed_gordey": (
+            "<b>Гордей, окак — ЗОЭ снова понерфило твой комп и перекроило график.</b> "
+            "Держи свежее расписание:\n\n{body}"
+        ),
         "alert_pre_off": (
             "⚠️ <b>Power outage warning!</b>\n"
             "Queue <b>{q}</b>: outage at <b>{start}</b> (in {mins}).\n"
@@ -738,6 +837,11 @@ STRINGS: dict[str, dict[str, str]] = {
             "Queue <b>{q}</b>: power cuts at <b>{start}</b> — boil the kettle, save your work & plug in your phone 🔋\n"
             "🕒 Expected back around <b>{end}</b> ({dur})."
         ),
+        "alert_pre_off_gordey": (
+            "<b>Гордей, аларм — через {mins} рубят свет</b> (очередь {q}).\n"
+            "В <b>{start}</b> электричество делает окак до <b>{end}</b> ({dur}). "
+            "Быстро доигрывай, сохраняйся и жми «Завершение работы», иначе твой SSD сегодня точно не на кондициях."
+        ),
         "alert_restore": (
             "🟢 <b>Power restore time!</b>\n"
             "According to schedule for queue <b>{q}</b>, power should return at <b>{time}</b>.{extra}"
@@ -746,8 +850,13 @@ STRINGS: dict[str, dict[str, str]] = {
             "💡 <b>Power is back! Unplug that power bank 🎉</b>\n"
             "Queue <b>{q}</b> should be back online since <b>{time}</b>.{extra}"
         ),
+        "alert_restore_gordey": (
+            "<b>СЮДААА, ГОРДЕЙ! В {time} дали свет</b> (очередь {q}).\n"
+            "Компик снова в прайме — залетай, жми кнопку питания, погнали делать контент.{extra}"
+        ),
         "alert_restore_next": "\n⚡ Next scheduled outage: {day_prefix}<b>{time}</b>.",
         "alert_restore_next_lively": "\n⏳ Make it count — next outage {day_prefix}at <b>{time}</b>.",
+        "alert_restore_next_gordey": "\nТолько без лишней суеты: следующий минус свет — {day_prefix}<b>{time}</b>.",
         "outlook_publish_hint": "🕒 ZOE usually publishes it around <b>{start} – {end}</b> — I'll notify you as soon as it's out.",
         "outlook_header_samples": "🔮 <b>Historical outlook ({samples} days):</b>",
         "outlook_header": "🔮 <b>Historical outlook:</b>",
@@ -842,6 +951,12 @@ def normalize_tone(tone: str | None) -> str:
     return DEFAULT_TONE
 
 
+def effective_tone_for_chat(chat_id: int | None, user_tone: str | None) -> str:
+    if chat_id is not None and chat_id in SPECIAL_CHAT_TONES:
+        return SPECIAL_CHAT_TONES[chat_id]
+    return normalize_tone(user_tone)
+
+
 def t(lang: str | None, key: str, **kwargs: object) -> str:
     code = normalize_lang(lang)
     template = STRINGS[code][key]
@@ -850,10 +965,10 @@ def t(lang: str | None, key: str, **kwargs: object) -> str:
 
 def t_tone(lang: str | None, tone: str | None, key: str, **kwargs: object) -> str:
     code = normalize_lang(lang)
-    if normalize_tone(tone) == "lively":
-        lively_key = f"{key}_lively"
-        if lively_key in STRINGS[code]:
-            return t(code, lively_key, **kwargs)
+    if tone and tone != DEFAULT_TONE:
+        variant_key = f"{key}_{tone}"
+        if variant_key in STRINGS[code]:
+            return t(code, variant_key, **kwargs)
     return t(code, key, **kwargs)
 
 

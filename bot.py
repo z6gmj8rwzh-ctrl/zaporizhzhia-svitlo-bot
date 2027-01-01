@@ -47,6 +47,7 @@ from i18n import (
     LANG_DISPLAY_NAMES,
     SUPPORTED_LANGS,
     SUPPORTED_TONES,
+    effective_tone_for_chat,
     t,
 )
 from notifier import PendingAlert, evaluate_user_alerts, seed_user_snapshots
@@ -569,7 +570,7 @@ async def cmd_now(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         queue,
         lang=user.lang,
         place_name=matched.name if matched else None,
-        tone=user.tone,
+        tone=effective_tone_for_chat(user.chat_id, user.tone),
     )
     await update.message.reply_text(
         msg,
@@ -1469,7 +1470,7 @@ async def on_inline_query(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             target_queue,
             lang=lang,
             place_name=p_name,
-            tone=user.tone if user else DEFAULT_TONE,
+            tone=effective_tone_for_chat(user.chat_id, user.tone) if user else DEFAULT_TONE,
         )
         _add_article(
             f"now:{target_queue}:{lang}",
@@ -1518,7 +1519,7 @@ async def on_inline_query(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 p.queue,
                 lang=lang,
                 place_name=p.name,
-                tone=user.tone if user else DEFAULT_TONE,
+                tone=effective_tone_for_chat(user.chat_id, user.tone) if user else DEFAULT_TONE,
             )
             _add_article(
                 f"place:{p.id}:{p.queue}:{lang}",
@@ -1676,7 +1677,11 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         extra = ""
         if data:
             extra = "\n\n" + format_now_status(
-                data, datetime.now(KYIV_TZ), normalized, lang=user.lang, tone=user.tone
+                data,
+                datetime.now(KYIV_TZ),
+                normalized,
+                lang=user.lang,
+                tone=effective_tone_for_chat(user.chat_id, user.tone),
             )
         await _edit_text_safe(
             query,
@@ -1861,7 +1866,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 normalized_q,
                 lang=user.lang,
                 place_name=matched.name if matched else None,
-                tone=user.tone,
+                tone=effective_tone_for_chat(user.chat_id, user.tone),
             )
             await _edit_text_safe(
                 query,
@@ -2078,7 +2083,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                     place.queue,
                     lang=user.lang,
                     place_name=place.name,
-                    tone=user.tone,
+                    tone=effective_tone_for_chat(user.chat_id, user.tone),
                 )
                 await _edit_text_safe(
                     query,

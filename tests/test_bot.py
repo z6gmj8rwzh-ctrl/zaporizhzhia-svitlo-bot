@@ -1601,6 +1601,18 @@ class DirectZoeParserTests(unittest.TestCase):
                 self.assertTrue(any("рубят свет" in a.text for a in alerts_pre))
                 alerts_res = evaluate_user_alerts(reloaded, data, datetime(2026, 12, 22, 12, 1, tzinfo=KYIV_TZ), storage)
                 self.assertTrue(any("павербанка" in a.text for a in alerts_res))
+
+                # Personalized meme tone for chat_id 5954878430 works regardless of lang
+                gordey = storage.set_queue(5954878430, "GPV1.1")
+                from i18n import effective_tone_for_chat
+
+                g_tone = effective_tone_for_chat(gordey.chat_id, gordey.tone)
+                self.assertEqual(g_tone, "gordey")
+                g_now_on = format_now_status(data, datetime(2026, 12, 22, 9, 30, tzinfo=KYIV_TZ), "GPV1.1", lang="uk", tone=g_tone)
+                self.assertIn("Гордей", g_now_on)
+                self.assertIn("кондициях", g_now_on)
+                g_alerts = evaluate_user_alerts(gordey, data, datetime(2026, 12, 22, 9, 50, tzinfo=KYIV_TZ), storage)
+                self.assertTrue(any("Гордей" in a.text and "SSD" in a.text for a in g_alerts))
             finally:
                 storage.close()
 
