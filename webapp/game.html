@@ -7,13 +7,20 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root {
-    --bg-deep: #040812;
-    --text: #f8fafc;
-    --muted: #94a3b8;
-    --accent: #38bdf8;
-    --danger: #fb7185;
-    --warn: #fbbf24;
-    --ok: #34d399;
+    --bg-deep: #05080d;
+    --panel: rgba(9, 13, 19, 0.86);
+    --panel-hi: rgba(14, 20, 29, 0.92);
+    --line: rgba(148, 163, 184, 0.24);
+    --line-hi: rgba(203, 213, 225, 0.42);
+    --text: #eef1ec;
+    --muted: #8b95a3;
+    --amber: #d97706;
+    --amber-hi: #f59e0b;
+    --accent: #7dd3fc;
+    --danger: #e11d48;
+    --warn: #f59e0b;
+    --ok: #22c55e;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
   html, body {
@@ -26,71 +33,77 @@
     display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair;
   }
 
-  /* Top HUD */
+  body.in-menu .hud-top,
+  body.in-menu .hud-bottom { opacity: 0; pointer-events: none; }
+
+  /* Top Tactical HUD */
   .hud-top {
     position: fixed; top: max(8px, env(safe-area-inset-top)); left: 10px; right: 10px;
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    pointer-events: none; z-index: 10;
+    pointer-events: none; z-index: 10; transition: opacity 0.22s;
   }
-  .hud-group { display: flex; align-items: center; gap: 5px; }
+  .hud-group { display: flex; align-items: center; gap: 4px; }
   .pill {
-    background: linear-gradient(180deg, rgba(14, 24, 44, 0.84), rgba(8, 14, 28, 0.86));
-    border: 1px solid rgba(148, 163, 184, 0.22);
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-    border-radius: 12px; padding: 4px 9px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-top: 2px solid rgba(148, 163, 184, 0.36);
+    border-radius: 2px; padding: 4px 8px;
     display: flex; flex-direction: column; align-items: flex-start;
-    min-width: 52px;
+    min-width: 50px;
   }
-  .pill .lbl { font-size: 8.5px; letter-spacing: 0.6px; text-transform: uppercase; color: var(--muted); font-weight: 700; }
-  .pill .val { font-size: 14px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
-  .pill.combo .val { color: var(--warn); }
+  .pill .lbl { font-family: var(--mono); font-size: 8px; letter-spacing: 0.9px; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .pill .val { font-family: var(--mono); font-size: 13.5px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .pill.combo { border-top-color: var(--amber); }
+  .pill.combo .val { color: var(--amber-hi); }
+  .pill.rem { border-top-color: rgba(225, 29, 72, 0.7); }
   .pill.rem .val { color: #fda4af; }
-  .pill.grid-ok .val { color: var(--ok); }
-  .pill.grid-mid .val { color: var(--warn); }
-  .pill.grid-low .val { color: var(--danger); animation: pulseWarn 0.55s infinite alternate; }
+  .pill.grid-ok { border-top-color: rgba(34, 197, 94, 0.75); }
+  .pill.grid-ok .val { color: #4ade80; }
+  .pill.grid-mid { border-top-color: var(--amber); }
+  .pill.grid-mid .val { color: var(--amber-hi); }
+  .pill.grid-low { border-top-color: var(--danger); }
+  .pill.grid-low .val { color: #fb7185; animation: pulseWarn 0.55s infinite alternate; }
 
   .icon-btn {
     pointer-events: auto; cursor: pointer;
-    width: 34px; height: 34px; border-radius: 11px;
-    background: rgba(10, 17, 32, 0.84); border: 1px solid rgba(148, 163, 184, 0.26);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-    color: var(--text); font-size: 15px; display: grid; place-items: center;
-    transition: transform 0.1s;
+    width: 34px; height: 34px; border-radius: 2px;
+    background: var(--panel); border: 1px solid var(--line);
+    color: var(--text); display: grid; place-items: center; padding: 0;
+    transition: border-color 0.12s, background 0.12s, transform 0.08s;
   }
-  .icon-btn:active { transform: scale(0.92); }
+  .icon-btn:hover { border-color: var(--line-hi); background: var(--panel-hi); }
+  .icon-btn:active { transform: translateY(1px); }
+  .icon-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: square; }
 
   /* Bottom tactical controls */
   .hud-bottom {
     position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: 10px; right: 10px;
     display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
-    pointer-events: none; z-index: 10;
+    pointer-events: none; z-index: 10; transition: opacity 0.22s;
   }
   .gauge-box {
     flex: 1; max-width: 224px;
-    background: linear-gradient(180deg, rgba(14, 24, 44, 0.86), rgba(8, 14, 28, 0.9));
-    border: 1px solid rgba(148, 163, 184, 0.24);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-    border-radius: 13px; padding: 7px 10px;
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 2px; padding: 6px 9px;
   }
   .gauge-head {
     display: flex; justify-content: space-between; align-items: center;
-    font-size: 10px; font-weight: 700; letter-spacing: 0.45px; margin-bottom: 5px;
+    font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.7px; margin-bottom: 5px;
     text-transform: uppercase; color: var(--muted);
   }
   .gauge-track {
-    height: 8px; border-radius: 99px; background: rgba(15, 23, 42, 0.95);
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7); overflow: hidden;
+    height: 6px; border-radius: 1px; background: rgba(15, 23, 42, 0.95);
+    border: 1px solid rgba(51, 65, 85, 0.7); overflow: hidden;
   }
   .gauge-fill {
-    height: 100%; width: 0%; border-radius: 99px;
-    background: linear-gradient(90deg, #38bdf8 0%, #fbbf24 58%, #f43f5e 100%);
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #94a3b8 0%, #f59e0b 58%, #e11d48 100%);
     transition: width 0.05s linear;
   }
   .gauge-box.overheated {
-    border-color: rgba(244, 63, 94, 0.9);
-    box-shadow: 0 0 22px rgba(244, 63, 94, 0.45);
+    border-color: rgba(225, 29, 72, 0.9);
+    background: rgba(34, 10, 18, 0.92);
     animation: pulseWarn 0.4s infinite alternate;
   }
   .gauge-box.overheated .gauge-head { color: #fda4af; }
@@ -98,119 +111,268 @@
 
   .patriot-btn {
     pointer-events: auto; cursor: pointer;
-    border-radius: 14px; padding: 9px 14px; min-width: 138px;
-    border: 1px solid rgba(56, 189, 248, 0.3);
-    background: linear-gradient(180deg, rgba(14, 24, 44, 0.88), rgba(8, 14, 28, 0.92));
-    color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-    display: flex; flex-direction: column; align-items: center; gap: 4px;
-    transition: transform 0.12s, box-shadow 0.2s, border-color 0.2s;
+    border-radius: 2px; padding: 8px 13px; min-width: 140px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+    transition: transform 0.1s, background 0.18s, border-color 0.18s;
   }
-  .patriot-btn .p-title { font-size: 11px; font-weight: 800; letter-spacing: 0.5px; }
-  .patriot-btn .p-bar { width: 100%; height: 6px; border-radius: 99px; background: rgba(15, 23, 42, 0.95); overflow: hidden; }
-  .patriot-btn .p-fill { height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg, #0284c7, #38bdf8, #a5f3fc); transition: width 0.12s; }
+  .patriot-btn .p-title { font-family: var(--mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.85px; }
+  .patriot-btn .p-bar { width: 100%; height: 5px; background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(51, 65, 85, 0.7); overflow: hidden; }
+  .patriot-btn .p-fill { height: 100%; width: 0%; background: #94a3b8; transition: width 0.12s; }
   .patriot-btn.ready {
-    color: #f0f9ff; border-color: #7dd3fc;
-    background: linear-gradient(135deg, rgba(14, 116, 144, 0.95), rgba(37, 99, 235, 0.95));
-    box-shadow: 0 0 24px rgba(56, 189, 248, 0.65);
-    animation: patriotGlow 0.85s infinite alternate;
+    color: #090d13; border-color: #f59e0b;
+    background: linear-gradient(180deg, #fbbf24, #d97706);
+    animation: patriotReady 0.85s infinite alternate;
   }
-  .patriot-btn.ready:active { transform: scale(0.94); }
-  @keyframes patriotGlow { from { box-shadow: 0 0 14px rgba(56, 189, 248, 0.45); } to { box-shadow: 0 0 30px rgba(125, 211, 252, 0.95); } }
+  .patriot-btn.ready .p-bar { background: rgba(9, 13, 19, 0.35); border-color: rgba(9, 13, 19, 0.5); }
+  .patriot-btn.ready .p-fill { background: #090d13; }
+  .patriot-btn.ready:active { transform: translateY(1px); }
+  @keyframes patriotReady { from { filter: brightness(0.95); } to { filter: brightness(1.12); } }
 
-  /* Center overlays */
-  .overlay {
+  /* Full-bleed Tactical Start Screen (live night sky & city visible!) */
+  .start-screen {
     position: fixed; inset: 0; z-index: 20;
-    background: radial-gradient(circle at 50% 25%, rgba(15, 23, 42, 0.72), rgba(3, 6, 14, 0.92));
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    background:
+      radial-gradient(ellipse at 50% 42%, rgba(5, 8, 13, 0.14) 0%, rgba(5, 8, 13, 0.52) 68%, rgba(4, 6, 10, 0.84) 100%),
+      linear-gradient(180deg, rgba(4, 6, 10, 0.72) 0%, rgba(4, 6, 10, 0.14) 30%, rgba(4, 6, 10, 0.28) 72%, rgba(4, 6, 10, 0.08) 100%);
+    display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+    padding: max(12px, env(safe-area-inset-top)) 16px clamp(94px, 14vh, 132px);
+    overflow-y: auto;
+  }
+  .start-screen.hidden { display: none; }
+
+  /* Hairline military corner framing ticks */
+  .frame-corner {
+    position: fixed; width: 16px; height: 16px; pointer-events: none; z-index: 21;
+    border-color: rgba(203, 213, 225, 0.28); border-style: solid; border-width: 0;
+  }
+  .fc-tl { top: max(8px, env(safe-area-inset-top)); left: 8px; border-top-width: 1.5px; border-left-width: 1.5px; }
+  .fc-tr { top: max(8px, env(safe-area-inset-top)); right: 8px; border-top-width: 1.5px; border-right-width: 1.5px; }
+  .fc-bl { bottom: max(8px, env(safe-area-inset-bottom)); left: 8px; border-bottom-width: 1.5px; border-left-width: 1.5px; }
+  .fc-br { bottom: max(8px, env(safe-area-inset-bottom)); right: 8px; border-bottom-width: 1.5px; border-right-width: 1.5px; }
+
+  .telemetry-bar {
+    width: 100%; max-width: 480px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    font-family: var(--mono); font-size: 10px; letter-spacing: 1.1px; text-transform: uppercase;
+    color: rgba(203, 213, 225, 0.72);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+    padding-bottom: 7px;
+  }
+  .tel-left { display: flex; align-items: center; gap: 7px; }
+  .live-dot {
+    width: 6px; height: 6px; background: #ef4444;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+    animation: ledBlink 1.3s steps(2, start) infinite;
+  }
+  @keyframes ledBlink { 0% { opacity: 1; } 50% { opacity: 0.25; } }
+
+  .hero-block {
+    width: 100%; max-width: 460px; text-align: center;
+    margin: auto 0; padding: 14px 0 10px;
+  }
+  .hero-kicker {
+    font-family: var(--mono); font-size: 10px; font-weight: 700;
+    letter-spacing: 2.2px; text-transform: uppercase; color: var(--amber-hi);
+    margin-bottom: 8px; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+  }
+  .hero-title {
+    margin: 0;
+    font-size: clamp(28px, 7.2vw, 44px); font-weight: 900; line-height: 0.98;
+    letter-spacing: 0.07em; text-transform: uppercase; color: #f4f5f0;
+    text-shadow: 0 4px 24px rgba(0, 0, 0, 0.92), 0 1px 0 rgba(0, 0, 0, 0.95);
+  }
+  .hero-rule {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    margin: 11px auto 9px; max-width: 280px;
+  }
+  .hero-rule::before, .hero-rule::after {
+    content: ""; flex: 1; height: 1px; background: rgba(203, 213, 225, 0.28);
+  }
+  .hero-sub {
+    font-family: var(--mono); font-size: 10px; letter-spacing: 1.8px; text-transform: uppercase;
+    color: rgba(226, 232, 240, 0.8); white-space: nowrap;
+  }
+  .hero-brief {
+    margin: 0 auto 18px; max-width: 390px;
+    font-family: var(--mono); font-size: 10.5px; line-height: 1.5; letter-spacing: 0.35px;
+    color: rgba(203, 213, 225, 0.78);
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+  }
+  .hero-brief b { color: #f8fafc; font-weight: 700; }
+
+  /* Handcrafted chamfered military engagement button */
+  .cta-btn {
+    width: 100%; max-width: 320px; border: none; cursor: pointer;
+    padding: 14px 20px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    font-family: var(--mono); font-size: 14px; font-weight: 900;
+    letter-spacing: 1.5px; text-transform: uppercase; color: #090c10;
+    background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+    clip-path: polygon(11px 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%, 0 11px);
+    box-shadow: inset 0 1px 0 rgba(255, 251, 235, 0.45), inset 0 -2px 0 rgba(120, 53, 15, 0.55);
+    transition: filter 0.12s, transform 0.08s;
+  }
+  .cta-btn:hover { filter: brightness(1.08); }
+  .cta-btn:active { transform: translateY(1px); filter: brightness(0.94); }
+  .cta-btn svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 2.2; flex-shrink: 0; }
+  .card .cta-btn { max-width: 100%; }
+
+  /* Compact Tactical Console Dock (Tabs: Leaderboard / Target Recognition) */
+  .tac-dock {
+    width: 100%; max-width: 440px;
+    background: rgba(8, 12, 18, 0.84);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    border-top: 2px solid rgba(217, 119, 6, 0.72);
+    border-radius: 2px;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+  }
+  .tac-tabs {
+    display: grid; grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+    background: rgba(4, 7, 11, 0.55);
+  }
+  .tac-tab {
+    border: none; background: transparent; cursor: pointer;
+    padding: 9px 10px;
+    font-family: var(--mono); font-size: 10.5px; font-weight: 800;
+    letter-spacing: 1px; text-transform: uppercase; color: var(--muted);
+    border-bottom: 2px solid transparent;
+    transition: color 0.12s, background 0.12s, border-color 0.12s;
+  }
+  .tac-tab + .tac-tab { border-left: 1px solid rgba(148, 163, 184, 0.16); }
+  .tac-tab.active {
+    color: var(--text); background: rgba(217, 119, 6, 0.1);
+    border-bottom-color: var(--amber-hi);
+  }
+  .tac-pane { padding: 9px 11px; max-height: 235px; overflow-y: auto; }
+  .tac-pane.hidden { display: none; }
+
+  /* Target Identification Silhouette Chart (custom SVG aircraft, zero emojis) */
+  .legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .leg-item {
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(14, 20, 29, 0.72);
+    border: 1px solid rgba(71, 85, 105, 0.45);
+    border-radius: 2px; padding: 6px 7px;
+  }
+  .leg-icon {
+    width: 28px; height: 28px; flex-shrink: 0;
+    display: grid; place-items: center;
+    background: rgba(5, 8, 13, 0.72);
+    border: 1px solid rgba(71, 85, 105, 0.42);
+  }
+  .leg-icon svg { width: 22px; height: 22px; }
+  .leg-meta { min-width: 0; }
+  .leg-meta b {
+    display: block; font-family: var(--mono); font-size: 10px; font-weight: 800;
+    letter-spacing: 0.4px; text-transform: uppercase; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .leg-meta span {
+    display: block; font-size: 10.5px; color: var(--muted); line-height: 1.25; margin-top: 1px;
+  }
+
+  /* Pause & Game-Over Tactical Debrief Overlays */
+  .overlay {
+    position: fixed; inset: 0; z-index: 25;
+    background: rgba(4, 7, 12, 0.8);
     display: flex; align-items: center; justify-content: center; padding: 16px;
   }
   .overlay.hidden { display: none; }
   .card {
-    width: 100%; max-width: 400px; max-height: 92vh; overflow-y: auto;
-    background: linear-gradient(180deg, rgba(20, 32, 56, 0.96), rgba(10, 17, 32, 0.98));
-    border: 1px solid rgba(56, 189, 248, 0.34);
-    border-radius: 22px; padding: 20px 18px;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    width: 100%; max-width: 410px; max-height: 90vh; overflow-y: auto;
+    background: rgba(9, 13, 19, 0.96);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-top: 3px solid var(--amber);
+    border-radius: 2px; padding: 18px 18px 16px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82);
   }
-  .badge-top {
-    display: inline-flex; align-items: center; gap: 6px;
-    font-size: 10.5px; font-weight: 800; letter-spacing: 0.75px; text-transform: uppercase;
-    color: #93c5fd; background: rgba(37, 99, 235, 0.24); border: 1px solid rgba(96, 165, 250, 0.38);
-    padding: 4px 10px; border-radius: 99px; margin-bottom: 10px;
+  .card.danger-top { border-top-color: var(--danger); }
+  .card-kicker {
+    font-family: var(--mono); font-size: 10px; font-weight: 800;
+    letter-spacing: 1.6px; text-transform: uppercase; color: var(--amber-hi);
+    margin-bottom: 6px;
   }
-  .card h1 { margin: 0 0 6px; font-size: 23px; font-weight: 800; letter-spacing: -0.3px; }
-  .card .desc { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.45; }
+  .card.danger-top .card-kicker { color: #fb7185; }
+  .card h1 {
+    margin: 0 0 6px; font-size: 21px; font-weight: 900;
+    letter-spacing: 0.04em; text-transform: uppercase;
+  }
+  .card .desc { margin: 0 0 14px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 
-  .legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 12px; }
-  .leg-item {
-    background: rgba(11, 19, 36, 0.78); border: 1px solid rgba(51, 65, 85, 0.72);
-    border-radius: 10px; padding: 5.5px 8px; font-size: 11px; line-height: 1.25;
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 14px;
   }
-  .leg-item b { display: block; font-size: 11.5px; color: var(--text); margin-bottom: 1.5px; }
-  .leg-item span { color: var(--muted); }
-
-  .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
   .stat-tile {
-    background: rgba(11, 19, 36, 0.82); border: 1px solid rgba(51, 65, 85, 0.75);
-    border-radius: 13px; padding: 9px 11px;
+    background: rgba(14, 20, 29, 0.9); border: 1px solid rgba(71, 85, 105, 0.5);
+    border-radius: 2px; padding: 8px 6px; text-align: center;
   }
-  .stat-tile .sl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
-  .stat-tile .sv { font-size: 20px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .stat-tile .sl { font-family: var(--mono); font-size: 8.5px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); }
+  .stat-tile .sv { font-family: var(--mono); font-size: 16px; font-weight: 800; margin-top: 3px; font-variant-numeric: tabular-nums; }
+
   .record-banner {
-    background: linear-gradient(90deg, rgba(234, 179, 8, 0.24), rgba(249, 115, 22, 0.24));
-    border: 1px solid rgba(250, 204, 21, 0.6); color: #fef08a;
-    border-radius: 12px; padding: 8px 12px; font-size: 13px; font-weight: 700;
+    background: rgba(217, 119, 6, 0.16);
+    border: 1px solid rgba(245, 158, 11, 0.65); border-left: 3px solid #f59e0b;
+    color: #fde68a; font-family: var(--mono); letter-spacing: 0.7px; text-transform: uppercase;
+    border-radius: 2px; padding: 8px 10px; font-size: 11.5px; font-weight: 800;
     text-align: center; margin-bottom: 12px; display: none;
   }
   .record-banner.show { display: block; }
 
-  .cta-btn {
-    width: 100%; border: none; cursor: pointer;
-    border-radius: 14px; padding: 13px 16px;
-    font-size: 15px; font-weight: 800; color: #fff; letter-spacing: 0.25px;
-    background: linear-gradient(135deg, #2563eb, #0ea5e9);
-    box-shadow: 0 8px 26px rgba(14, 165, 233, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
-    transition: transform 0.1s;
-  }
-  .cta-btn:active { transform: scale(0.97); }
-
   .lb-box {
-    margin-top: 14px; background: rgba(7, 12, 23, 0.78);
-    border: 1px solid rgba(51, 65, 85, 0.6); border-radius: 14px; padding: 10px 12px;
+    margin-top: 14px; background: rgba(5, 8, 13, 0.75);
+    border: 1px solid rgba(71, 85, 105, 0.45); border-radius: 2px; padding: 9px 10px;
   }
   .lb-title {
-    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
+    font-family: var(--mono); font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;
     color: var(--muted); margin-bottom: 7px; display: flex; justify-content: space-between;
+    border-bottom: 1px solid rgba(71, 85, 105, 0.35); padding-bottom: 5px;
   }
-  .lb-list { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
-  .lb-row { display: flex; align-items: center; justify-content: space-between; padding: 4px 7px; border-radius: 8px; }
-  .lb-row.me { background: rgba(37, 99, 235, 0.28); border: 1px solid rgba(96, 165, 250, 0.5); }
-  .lb-row .lb-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
-  .lb-row .lb-rank { width: 22px; font-weight: 800; color: #94a3b8; text-align: center; }
-  .lb-row .lb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; font-weight: 600; }
-  .lb-row .lb-meta { color: #38bdf8; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .lb-row .lb-wave { color: var(--muted); font-size: 11px; font-weight: 600; margin-left: 4px; }
+  .lb-list { display: flex; flex-direction: column; gap: 3px; font-family: var(--mono); font-size: 12px; }
+  .lb-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 5px 7px; border-radius: 1px;
+    background: rgba(14, 20, 29, 0.55); border-left: 2px solid rgba(71, 85, 105, 0.45);
+  }
+  .lb-row.r1 { border-left-color: #f59e0b; }
+  .lb-row.r2 { border-left-color: #cbd5e1; }
+  .lb-row.r3 { border-left-color: #c2784b; }
+  .lb-row.me { background: rgba(217, 119, 6, 0.16); border-left-color: #f59e0b; }
+  .lb-row .lb-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .lb-row .lb-rank { width: 22px; font-weight: 800; color: var(--muted); text-align: left; }
+  .lb-row.r1 .lb-rank { color: #fbbf24; }
+  .lb-row.r2 .lb-rank { color: #e2e8f0; }
+  .lb-row.r3 .lb-rank { color: #d99b72; }
+  .lb-row .lb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 175px; font-weight: 700; color: var(--text); }
+  .lb-row .lb-meta { color: #f8fafc; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .lb-row .lb-wave { color: var(--muted); font-size: 10.5px; font-weight: 700; margin-left: 6px; }
 
   .wave-toast {
-    position: fixed; top: 19%; left: 50%; transform: translateX(-50%);
+    position: fixed; top: 18%; left: 50%; transform: translateX(-50%);
     pointer-events: none; z-index: 15; text-align: center;
     opacity: 0; transition: opacity 0.25s, transform 0.25s;
   }
   .wave-toast.show { opacity: 1; transform: translate(-50%, -6px); }
   .wave-toast .wt-main {
-    font-size: 28px; font-weight: 900; letter-spacing: 1.2px; color: #f8fafc;
-    text-shadow: 0 0 28px rgba(56, 189, 248, 0.9), 0 3px 12px rgba(0, 0, 0, 0.85);
+    font-family: var(--mono); font-size: 26px; font-weight: 900; letter-spacing: 2.5px;
+    text-transform: uppercase; color: #f4f5f0;
+    text-shadow: 0 3px 16px rgba(0, 0, 0, 0.95);
   }
   .wave-toast .wt-sub {
-    font-size: 13px; font-weight: 700; color: #93c5fd; margin-top: 3px;
-    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+    font-family: var(--mono); font-size: 11.5px; font-weight: 700; letter-spacing: 0.7px;
+    text-transform: uppercase; color: #fbbf24; margin-top: 4px;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.98);
   }
 </style>
 </head>
-<body>
+<body class="in-menu">
 <canvas id="gameCanvas"></canvas>
 
-<!-- Top HUD -->
+<!-- Top Tactical HUD -->
 <div class="hud-top">
   <div class="hud-group">
     <div class="pill"><span class="lbl" id="lblScore">ОЧКИ</span><span class="val" id="valScore">0</span></div>
@@ -220,15 +382,17 @@
   </div>
   <div class="hud-group">
     <div class="pill grid-ok" id="pillGrid"><span class="lbl" id="lblGrid">МЕРЕЖА</span><span class="val" id="valGrid">100%</span></div>
-    <button class="icon-btn" id="btnSound" aria-label="Sound">🔊</button>
-    <button class="icon-btn" id="btnPause" aria-label="Pause">⏸</button>
+    <button class="icon-btn" id="btnSound" aria-label="Sound"></button>
+    <button class="icon-btn" id="btnPause" aria-label="Pause">
+      <svg viewBox="0 0 24 24"><line x1="8" y1="5" x2="8" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/></svg>
+    </button>
   </div>
 </div>
 
 <!-- Wave banner -->
 <div class="wave-toast" id="waveToast">
   <div class="wt-main" id="wtMain">ХВИЛЯ 1</div>
-  <div class="wt-sub" id="wtSub">Приготуйтесь до перехоплення</div>
+  <div class="wt-sub" id="wtSub">ПРИГОТУЙТЕСЬ ДО ПЕРЕХОПЛЕННЯ</div>
 </div>
 
 <!-- Bottom Controls -->
@@ -241,22 +405,44 @@
     <div class="gauge-track"><div class="gauge-fill" id="heatFill"></div></div>
   </div>
   <button class="patriot-btn" id="btnPatriot" type="button">
-    <span class="p-title" id="lblPatriot">⚡ PATRIOT 0%</span>
+    <span class="p-title" id="lblPatriot">PATRIOT 0%</span>
     <div class="p-bar"><div class="p-fill" id="patriotFill"></div></div>
   </button>
 </div>
 
-<!-- Start Overlay -->
-<div class="overlay" id="startOverlay">
-  <div class="card">
-    <div class="badge-top">⚡ ППО ЗАПОРІЖЖЯ · HARDCORE</div>
-    <h1 id="tStartTitle">Захист енергосистеми</h1>
-    <p class="desc" id="tStartDesc">Стріляйте з <b>упредженням</b> по рухомих цілях — снаряд летить до точки натискання. Можна тиснути або утримувати палець для черги!</p>
-    <div class="legend-grid" id="legendGrid"></div>
-    <button class="cta-btn" id="btnStart" type="button">🚀 ПОЧАТИ ОБОРОНУ</button>
-    <div class="lb-box">
-      <div class="lb-title"><span id="tLbStartTitle">🏆 ТОП ЗАХИСНИКІВ</span><span id="tLbStartSub">РЕКОРДИ</span></div>
+<!-- Handcrafted Tactical Start Screen (live night sky & city behind!) -->
+<div class="start-screen" id="startOverlay">
+  <div class="frame-corner fc-tl"></div>
+  <div class="frame-corner fc-tr"></div>
+  <div class="frame-corner fc-bl"></div>
+  <div class="frame-corner fc-br"></div>
+
+  <div class="telemetry-bar">
+    <div class="tel-left"><span class="live-dot"></span><span id="tSectorBar">СЕКТОР 061 // ЗАПОРІЖЖЯ</span></div>
+    <span>47°50'N · 35°08'E</span>
+  </div>
+
+  <div class="hero-block">
+    <div class="hero-kicker" id="tHeroKicker">ППО ЕНЕРГОСИСТЕМИ // ГЕС · ПС-330 · ТЕС</div>
+    <h1 class="hero-title" id="tStartTitle">НЕБО ЗАПОРІЖЖЯ</h1>
+    <div class="hero-rule"><span class="hero-sub" id="tHeroSub">БОЙОВЕ ЧЕРГУВАННЯ</span></div>
+    <p class="hero-brief" id="tStartDesc">Стріляйте на <b>упередження</b> · утримуйте палець для черги · бережіть 3 станції</p>
+    <button class="cta-btn" id="btnStart" type="button">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
+      <span id="btnStartTxt">ПОЧАТИ ЧЕРГУВАННЯ</span>
+    </button>
+  </div>
+
+  <div class="tac-dock">
+    <div class="tac-tabs">
+      <button class="tac-tab active" id="tabLb" type="button"><span id="tLbStartTitle">РЕЙТИНГ</span></button>
+      <button class="tac-tab" id="tabTargets" type="button"><span id="tTabTargets">ДОВІДНИК ЦІЛЕЙ</span></button>
+    </div>
+    <div class="tac-pane" id="paneLb">
       <div class="lb-list" id="startLb"></div>
+    </div>
+    <div class="tac-pane hidden" id="paneTargets">
+      <div class="legend-grid" id="legendGrid"></div>
     </div>
   </div>
 </div>
@@ -264,28 +450,29 @@
 <!-- Pause Overlay -->
 <div class="overlay hidden" id="pauseOverlay">
   <div class="card" style="text-align:center;">
-    <h1 id="tPauseTitle">⏸ Пауза</h1>
-    <p class="desc" id="tPauseDesc">Захист енергосистеми призупинено.</p>
-    <button class="cta-btn" id="btnResume" type="button">▶️ ПРОДОВЖИТИ</button>
+    <div class="card-kicker" id="tPauseKicker">СЕКТОР 061 // ОЧІКУВАННЯ</div>
+    <h1 id="tPauseTitle">ПАУЗА</h1>
+    <p class="desc" id="tPauseDesc">Бойове чергування призупинено.</p>
+    <button class="cta-btn" id="btnResume" type="button">ПРОДОВЖИТИ</button>
   </div>
 </div>
 
-<!-- Game Over Overlay -->
+<!-- Game Over After-Action Debrief Overlay -->
 <div class="overlay hidden" id="gameOverOverlay">
-  <div class="card">
-    <div class="badge-top" style="color:#fda4af;background:rgba(225,29,72,0.22);border-color:rgba(251,113,133,0.45);">⚡ BLACKOUT</div>
-    <h1 id="tOverTitle">Енергосистему втрачено</h1>
-    <p class="desc" id="tOverDesc">Усі 3 станції пошкоджено. Спробуйте втримати оборону довше!</p>
+  <div class="card danger-top">
+    <div class="card-kicker" id="tOverKicker">ЗВІТ ППО // СЕКТОР ВТРАЧЕНО</div>
+    <h1 id="tOverTitle">БЛЕКАУТ</h1>
+    <p class="desc" id="tOverDesc">Усі 3 енергооб'єкти виведено з ладу.</p>
     <div class="record-banner" id="recordBanner"></div>
     <div class="stats-grid">
-      <div class="stat-tile"><div class="sl" id="tStatScore">ОЧКИ</div><div class="sv" id="goScore" style="color:#38bdf8;">0</div></div>
-      <div class="stat-tile"><div class="sl" id="tStatWave">ХВИЛЯ</div><div class="sv" id="goWave" style="color:#fbbf24;">1</div></div>
-      <div class="stat-tile"><div class="sl" id="tStatKills">ЗБИТО</div><div class="sv" id="goKills" style="color:#34d399;">0</div></div>
-      <div class="stat-tile"><div class="sl" id="tStatAcc">ВЛУЧНІСТЬ</div><div class="sv" id="goAcc" style="color:#e2e8f0;">0%</div></div>
+      <div class="stat-tile"><div class="sl" id="tStatScore">ОЧКИ</div><div class="sv" id="goScore" style="color:#f59e0b;">0</div></div>
+      <div class="stat-tile"><div class="sl" id="tStatWave">ХВИЛЯ</div><div class="sv" id="goWave" style="color:#f8fafc;">1</div></div>
+      <div class="stat-tile"><div class="sl" id="tStatKills">ЗБИТО</div><div class="sv" id="goKills" style="color:#4ade80;">0</div></div>
+      <div class="stat-tile"><div class="sl" id="tStatAcc">ТОЧНІСТЬ</div><div class="sv" id="goAcc" style="color:#cbd5e1;">0%</div></div>
     </div>
-    <button class="cta-btn" id="btnRetry" type="button">🔁 ЗАХИСТИТИ ЗНОВУ</button>
+    <button class="cta-btn" id="btnRetry" type="button">ПОВТОРИТИ ВИЛІТ</button>
     <div class="lb-box">
-      <div class="lb-title"><span id="tLbOverTitle">🏆 ТАБЛИЦЯ РЕКОРДІВ</span><span id="goRankTag"></span></div>
+      <div class="lb-title"><span id="tLbOverTitle">ТАБЛИЦЯ РЕКОРДІВ</span><span id="goRankTag"></span></div>
       <div class="lb-list" id="overLb"></div>
     </div>
   </div>
@@ -309,106 +496,128 @@
 
   const I18N = {
     uk: {
-      score: "ОЧКИ", wave: "ХВИЛЯ", rem: "ЦІЛІ", grid: "МЕРЕЖА", heat: "НАГРІВ СТВОЛІВ", overheat: "ПЕРЕГРІВ!",
-      patriot: "⚡ PATRIOT", ready: "⚡ ЗАЛП ГОТОВИЙ!",
-      startTitle: "Захист енергосистеми",
-      startDesc: "Стріляйте з <b>упредженням</b> — снаряд ППО летить до точки натискання. Можна тиснути або утримувати палець для черги. Бережіть 3 електростанції!",
-      startBtn: "🚀 ПОЧАТИ ОБОРОНУ", pauseTitle: "⏸ Пауза", pauseDesc: "Оборону призупинено.", resumeBtn: "▶️ ПРОДОВЖИТИ",
-      overTitle: "Блекаут: станції втрачено", overDesc: "Усі 3 енергооб'єкти виведено з ладу. Спробуйте побити свій рекорд!",
-      retryBtn: "🔁 ЩЕ РАЗ", statScore: "ОЧКИ", statWave: "ХВИЛЯ", statKills: "ЗБИТО", statAcc: "ВЛУЧНІСТЬ",
-      lbTitle: "🏆 ТОП ЗАХИСНИКІВ", lbSub: "РЕКОРДИ", lbEmpty: "Поки немає рекордів — станьте першим!",
-      newRecord: "🏆 НОВИЙ РЕКОРД! #{rank} у рейтингу", rankTag: "Ваше місце: #{rank}",
-      waveFmt: "ХВИЛЯ {w}", waveSub1: "Цільтесь перед дроном (упредження)",
-      waveSubJet: "⚠️ Виявлено швидкі реактивні дрони!",
-      waveSubHeavy: "💣 ПУСК КАБів (УМПК) + бронедрони та приманки!",
-      waveSubMissile: "🚨 КРИЛАТІ РАКЕТИ + КАБи! Готуйте Patriot!",
-      waveSubBallistic: "☄️ ЗАГРОЗА БАЛІСТИКИ + ГРОЗА! Тримайте Patriot!",
-      waveSubFog: "⛈ Гроза, балістика та масована атака!",
-      waveSubHard: "🔥 Комбінована атака: КАБи, ракети, балістика!",
-      repaired: "🔧 +1 HP РЕМОНТ СТАНЦІЇ", decoyHit: "ПРИМАНКА! -COMBO", armorCrack: "БРОНЯ ПРОБИТА!",
-      kabDown: "💣 КАБ ЗНИЩЕНО!", ballisticDown: "☄️ БАЛІСТИКУ ЗБИТО!",
-      warnKab: "💣 КАБ", warnBallistic: "☄️ БАЛІСТИКА",
-      doubleKill: "DOUBLE KILL!", tripleKill: "TRIPLE KILL!", megaKill: "MEGA AIRBURST!",
+      score: "ОЧКИ", wave: "ХВИЛЯ", rem: "ЦІЛІ", grid: "МЕРЕЖА", heat: "НАГРІВ СТВОЛІВ", overheat: "ПЕРЕГРІВ",
+      patriot: "PATRIOT", ready: "ЗАЛП ГОТОВИЙ",
+      sectorBar: "СЕКТОР 061 // ЗАПОРІЖЖЯ", heroKicker: "ППО ЕНЕРГОСИСТЕМИ // ГЕС · ПС-330 · ТЕС",
+      heroSub: "БОЙОВЕ ЧЕРГУВАННЯ", tabTargets: "ДОВІДНИК ЦІЛЕЙ",
+      startTitle: "НЕБО ЗАПОРІЖЖЯ",
+      startDesc: "Стріляйте на <b>упередження</b> · утримуйте палець для черги · бережіть 3 станції",
+      startBtn: "ПОЧАТИ ЧЕРГУВАННЯ",
+      pauseKicker: "СЕКТОР 061 // ОЧІКУВАННЯ", pauseTitle: "ПАУЗА", pauseDesc: "Бойове чергування призупинено.", resumeBtn: "ПРОДОВЖИТИ",
+      overKicker: "ЗВІТ ППО // СЕКТОР ВТРАЧЕНО", overTitle: "БЛЕКАУТ", overDesc: "Усі 3 енергооб'єкти виведено з ладу.",
+      retryBtn: "ПОВТОРИТИ ВИЛІТ", statScore: "ОЧКИ", statWave: "ХВИЛЯ", statKills: "ЗБИТО", statAcc: "ТОЧНІСТЬ",
+      lbTitle: "РЕЙТИНГ ППО", lbSub: "РЕКОРДИ", lbEmpty: "Записів ще немає — вийдіть на 01 позицію",
+      newRecord: "НОВИЙ РЕКОРД // ПОЗИЦІЯ #{rank}", rankTag: "ПОЗИЦІЯ #{rank}",
+      waveFmt: "ХВИЛЯ {w}", waveSub1: "ЦІЛЬТЕСЬ НА УПЕРЕДЖЕННЯ ПЕРЕД ДРОНОМ",
+      waveSubJet: "УВАГА // РЕАКТИВНІ ЦІЛІ НА ВИСОКІЙ ШВИДКОСТІ",
+      waveSubHeavy: "ПУСК КАБІВ (УМПК) + БРОНЕДРОНИ ТА РЕБ",
+      waveSubMissile: "ТРИВОГА // КРИЛАТІ РАКЕТИ ТА КАБИ",
+      waveSubBallistic: "ЗАГРОЗА БАЛІСТИКИ + ГРОЗА // ТРИМАЙТЕ PATRIOT",
+      waveSubFog: "ГРОЗА // БАЛІСТИКА ТА МАСОВАНИЙ НАЛІТ",
+      waveSubHard: "КОМБІНОВАНА АТАКА // КАБИ · КР · БАЛІСТИКА",
+      repaired: "+1 HP РЕМОНТ СТАНЦІЇ", decoyHit: "РЕБ // -COMBO", armorCrack: "БРОНЯ ПРОБИТА",
+      kabDown: "КАБ ЗНИЩЕНО", ballisticDown: "БАЛІСТИКУ ПЕРЕХОПЛЕНО",
+      warnKab: "КАБ УМПК", warnBallistic: "БАЛІСТИКА",
+      doubleKill: "DOUBLE KILL", tripleKill: "TRIPLE KILL", megaKill: "MEGA AIRBURST",
       plants: ["ПС-330", "ДніпроГЕС", "ТЕС"],
       legend: [
-        ["🛩 Шахед-136", "1 HP · гул мотора, зграя"],
-        ["🔥 Реактивний", "1 HP · форсаж, 1.7× швидший"],
-        ["🛡 Броньований", "2 HP · нищить станцію (-2 HP)"],
-        ["💣 КАБ (УМПК)", "2 HP · тихе планування (-2 HP)"],
-        ["🚀 Крилата ракета", "Надшвидка · збийте або Patriot"],
-        ["☄️ Балістика", "Пікірує вертикально · Patriot #1!"],
-        ["👻 Хибна ціль (?)", "Не стріляйте — гріє стволи"],
-        ["⚡ Залп Patriot", "4 ракети · перехоплює балістику"]
+        ["shahed", "SHAHED-136", "1 HP · гул мотора, зграя"],
+        ["jet", "SHAHED-238", "1 HP · форсаж, 1.7× швидший"],
+        ["heavy", "БРОНЕДРОН", "2 HP · нищить станцію (-2 HP)"],
+        ["kab", "КАБ (УМПК)", "2 HP · тихе планування (-2 HP)"],
+        ["missile", "КРИЛАТА РАКЕТА", "Надшвидка · упередження / Patriot"],
+        ["ballistic", "ІСКАНДЕР-М", "Отвісне пікірування · Patriot #1"],
+        ["decoy", "ХИБНА ЦІЛЬ (?)", "РЕБ · не стріляти, гріє стволи"],
+        ["patriot", "PATRIOT PAC-3", "4 ракети · перехоплює балістику"]
       ]
     },
     ru: {
-      score: "ОЧКИ", wave: "ВОЛНА", rem: "ЦЕЛИ", grid: "СЕТЬ", heat: "НАГРЕВ СТВОЛОВ", overheat: "ПЕРЕГРЕВ!",
-      patriot: "⚡ PATRIOT", ready: "⚡ ЗАЛП ГОТОВ!",
-      startTitle: "Защита энергосистемы",
-      startDesc: "Стреляйте на <b>упреждение</b> — снаряд ПВО летит к точке нажатия. Можно нажимать или удерживать палец для очереди. Берегите 3 станции!",
-      startBtn: "🚀 НАЧАТЬ ОБОРОНУ", pauseTitle: "⏸ Пауза", pauseDesc: "Оборона приостановлена.", resumeBtn: "▶️ ПРОДОЛЖИТЬ",
-      overTitle: "Блэкаут: станции потеряны", overDesc: "Все 3 энергообъекта выведены из строя. Попробуйте продержаться дольше!",
-      retryBtn: "🔁 ЕЩЁ РАЗ", statScore: "ОЧКИ", statWave: "ВОЛНА", statKills: "СБИТО", statAcc: "ТОЧНОСТЬ",
-      lbTitle: "🏆 ТОП ЗАЩИТНИКОВ", lbSub: "РЕКОРДЫ", lbEmpty: "Рекордов пока нет — станьте первым!",
-      newRecord: "🏆 НОВЫЙ РЕКОРД! #{rank} в рейтинге", rankTag: "Ваше место: #{rank}",
-      waveFmt: "ВОЛНА {w}", waveSub1: "Цельтесь чуть впереди дрона",
-      waveSubJet: "⚠️ Замечены быстрые реактивные дроны!",
-      waveSubHeavy: "💣 ПУСК КАБов (УМПК) + бронедроны и приманки!",
-      waveSubMissile: "🚨 КРЫЛАТЫЕ РАКЕТЫ + КАБы! Держите Patriot!",
-      waveSubBallistic: "☄️ УГРОЗА БАЛЛИСТИКИ + ГРОЗА! Берегите Patriot!",
-      waveSubFog: "⛈ Гроза, баллистика и массированная атака!",
-      waveSubHard: "🔥 Комбинированная атака: КАБы, ракеты, баллистика!",
-      repaired: "🔧 +1 HP РЕМОНТ СТАНЦИИ", decoyHit: "ПРИМАНКА! -COMBO", armorCrack: "БРОНЯ ПРОБИТА!",
-      kabDown: "💣 КАБ УНИЧТОЖЕН!", ballisticDown: "☄️ БАЛЛИСТИКА СБИТА!",
-      warnKab: "💣 КАБ", warnBallistic: "☄️ БАЛЛИСТИКА",
-      doubleKill: "DOUBLE KILL!", tripleKill: "TRIPLE KILL!", megaKill: "MEGA AIRBURST!",
+      score: "ОЧКИ", wave: "ВОЛНА", rem: "ЦЕЛИ", grid: "СЕТЬ", heat: "НАГРЕВ СТВОЛОВ", overheat: "ПЕРЕГРЕВ",
+      patriot: "PATRIOT", ready: "ЗАЛП ГОТОВ",
+      sectorBar: "СЕКТОР 061 // ЗАПОРОЖЬЕ", heroKicker: "ПВО ЭНЕРГОСИСТЕМЫ // ГЭС · ПС-330 · ТЭС",
+      heroSub: "БОЕВОЕ ДЕЖУРСТВО", tabTargets: "СПРАВОЧНИК ЦЕЛЕЙ",
+      startTitle: "НЕБО ЗАПОРОЖЬЯ",
+      startDesc: "Стреляйте на <b>упреждение</b> · удерживайте палец для очереди · берегите 3 станции",
+      startBtn: "НАЧАТЬ ДЕЖУРСТВО",
+      pauseKicker: "СЕКТОР 061 // ОЖИДАНИЕ", pauseTitle: "ПАУЗА", pauseDesc: "Боевое дежурство приостановлено.", resumeBtn: "ПРОДОЛЖИТЬ",
+      overKicker: "ОТЧЁТ ПВО // СЕКТОР ПОТЕРЯН", overTitle: "БЛЭКАУТ", overDesc: "Все 3 энергообъекта выведены из строя.",
+      retryBtn: "ПОВТОРИТЬ ВЫЛЕТ", statScore: "ОЧКИ", statWave: "ВОЛНА", statKills: "СБИТО", statAcc: "ТОЧНОСТЬ",
+      lbTitle: "РЕЙТИНГ ПВО", lbSub: "РЕКОРДЫ", lbEmpty: "Записей пока нет — займите 01 строку",
+      newRecord: "НОВЫЙ РЕКОРД // ПОЗИЦИЯ #{rank}", rankTag: "ПОЗИЦИЯ #{rank}",
+      waveFmt: "ВОЛНА {w}", waveSub1: "ЦЕЛЬТЕСЬ НА УПРЕЖДЕНИЕ ПЕРЕД ДРОНОМ",
+      waveSubJet: "ВНИМАНИЕ // БЫСТРЫЕ РЕАКТИВНЫЕ ЦЕЛИ",
+      waveSubHeavy: "ПУСК КАБОВ (УМПК) + БРОНЕДРОНЫ И РЭБ",
+      waveSubMissile: "ТРЕВОГА // КРЫЛАТЫЕ РАКЕТЫ И КАБЫ",
+      waveSubBallistic: "УГРОЗА БАЛЛИСТИКИ + ГРОЗА // ДЕРЖИТЕ PATRIOT",
+      waveSubFog: "ГРОЗА // БАЛЛИСТИКА И МАССИРОВАННЫЙ НАЛЁТ",
+      waveSubHard: "КОМБИНИРОВАННАЯ АТАКА // КАБЫ · КР · БАЛЛИСТИКА",
+      repaired: "+1 HP РЕМОНТ СТАНЦИИ", decoyHit: "РЭБ // -COMBO", armorCrack: "БРОНЯ ПРОБИТА",
+      kabDown: "КАБ УНИЧТОЖЕН", ballisticDown: "БАЛЛИСТИКА ПЕРЕХВАЧЕНА",
+      warnKab: "КАБ УМПК", warnBallistic: "БАЛЛИСТИКА",
+      doubleKill: "DOUBLE KILL", tripleKill: "TRIPLE KILL", megaKill: "MEGA AIRBURST",
       plants: ["ПС-330", "ДнепроГЭС", "ТЭС"],
       legend: [
-        ["🛩 Шахед-136", "1 HP · гул мотора, стаями"],
-        ["🔥 Реактивный", "1 HP · форсаж, в 1.7× быстрее"],
-        ["🛡 Бронированный", "2 HP · сносит станцию (-2 HP)"],
-        ["💣 КАБ (УМПК)", "2 HP · тихое планирование (-2 HP)"],
-        ["🚀 Крылатая ракета", "Сверхбыстрая · упреждение/Patriot"],
-        ["☄️ Баллистика", "Отвесное пикирование · Patriot #1!"],
-        ["👻 Ложная цель (?)", "Не стреляйте — сбивает комбо"],
-        ["⚡ Залп Patriot", "4 ракеты · перехват баллистики"]
+        ["shahed", "SHAHED-136", "1 HP · гул мотора, стаями"],
+        ["jet", "SHAHED-238", "1 HP · форсаж, в 1.7× быстрее"],
+        ["heavy", "БРОНЕДРОН", "2 HP · сносит станцию (-2 HP)"],
+        ["kab", "КАБ (УМПК)", "2 HP · тихое планирование (-2 HP)"],
+        ["missile", "КРЫЛАТАЯ РАКЕТА", "Сверхбыстрая · упреждение / Patriot"],
+        ["ballistic", "ИСКАНДЕР-М", "Отвесное пикирование · Patriot #1"],
+        ["decoy", "ЛОЖНАЯ ЦЕЛЬ (?)", "РЭБ · не стрелять, сбивает комбо"],
+        ["patriot", "PATRIOT PAC-3", "4 ракеты · перехват баллистики"]
       ]
     },
     en: {
-      score: "SCORE", wave: "WAVE", rem: "LEFT", grid: "GRID", heat: "BARREL HEAT", overheat: "OVERHEAT!",
-      patriot: "⚡ PATRIOT", ready: "⚡ FIRE SALVO!",
-      startTitle: "Power Grid Defense",
-      startDesc: "<b>Lead your shots</b> — flak shells fly to your tap point. Tap or hold for bursts. Manage barrel heat and defend all 3 power plants!",
-      startBtn: "🚀 START DEFENSE", pauseTitle: "⏸ Paused", pauseDesc: "Air defense paused.", resumeBtn: "▶️ RESUME",
-      overTitle: "Blackout: Grid Lost", overDesc: "All 3 power stations were destroyed. Try to hold the sky longer!",
-      retryBtn: "🔁 PLAY AGAIN", statScore: "SCORE", statWave: "WAVE", statKills: "DOWNED", statAcc: "ACCURACY",
-      lbTitle: "🏆 TOP DEFENDERS", lbSub: "HIGH SCORES", lbEmpty: "No records yet — claim #1!",
-      newRecord: "🏆 NEW RECORD! #{rank} overall", rankTag: "Your rank: #{rank}",
-      waveFmt: "WAVE {w}", waveSub1: "Aim ahead of incoming drones",
-      waveSubJet: "⚠️ High-speed jet drones incoming!",
-      waveSubHeavy: "💣 KAB GLIDE BOMBS + armored drones & decoys!",
-      waveSubMissile: "🚨 CRUISE MISSILES + KABs! Save Patriot!",
-      waveSubBallistic: "☄️ BALLISTIC THREAT + STORM! Ready Patriot!",
-      waveSubFog: "⛈ Storm, ballistic dive & heavy pincer swarm!",
-      waveSubHard: "🔥 Combined assault: KABs, cruise & ballistic!",
-      repaired: "🔧 +1 HP PLANT REPAIRED", decoyHit: "DECOY! -COMBO", armorCrack: "ARMOR CRACKED!",
-      kabDown: "💣 KAB DESTROYED!", ballisticDown: "☄️ BALLISTIC INTERCEPTED!",
-      warnKab: "💣 KAB", warnBallistic: "☄️ BALLISTIC",
-      doubleKill: "DOUBLE KILL!", tripleKill: "TRIPLE KILL!", megaKill: "MEGA AIRBURST!",
+      score: "SCORE", wave: "WAVE", rem: "LEFT", grid: "GRID", heat: "BARREL HEAT", overheat: "OVERHEAT",
+      patriot: "PATRIOT", ready: "FIRE SALVO",
+      sectorBar: "SECTOR 061 // ZAPORIZHZHIA", heroKicker: "AIR DEFENSE // DNIPROGES · SUB-330 · THERMAL",
+      heroSub: "COMBAT ALERT", tabTargets: "TARGET ID",
+      startTitle: "SKY OF ZAPORIZHZHIA",
+      startDesc: "<b>Lead your shots</b> · hold for controlled bursts · defend all 3 power stations",
+      startBtn: "START INTERCEPT",
+      pauseKicker: "SECTOR 061 // STANDBY", pauseTitle: "PAUSED", pauseDesc: "Air defense operations paused.", resumeBtn: "RESUME",
+      overKicker: "AFTER-ACTION // GRID LOST", overTitle: "BLACKOUT", overDesc: "All 3 power stations have been knocked offline.",
+      retryBtn: "DEPLOY AGAIN", statScore: "SCORE", statWave: "WAVE", statKills: "DOWNED", statAcc: "ACCURACY",
+      lbTitle: "LEADERBOARD", lbSub: "HIGH SCORES", lbEmpty: "No intercepts logged yet — claim #01",
+      newRecord: "NEW RECORD // RANK #{rank}", rankTag: "RANK #{rank}",
+      waveFmt: "WAVE {w}", waveSub1: "LEAD YOUR SHOTS AHEAD OF INCOMING DRONES",
+      waveSubJet: "WARNING // HIGH-SPEED JET DRONES",
+      waveSubHeavy: "KAB GLIDE BOMBS + ARMORED UAVS & DECOYS",
+      waveSubMissile: "ALERT // CRUISE MISSILES & KABS INBOUND",
+      waveSubBallistic: "BALLISTIC THREAT + STORM // READY PATRIOT",
+      waveSubFog: "STORM // BALLISTIC DIVE & HEAVY SWARM",
+      waveSubHard: "COMBINED ASSAULT // KABS · CRUISE · BALLISTIC",
+      repaired: "+1 HP PLANT REPAIRED", decoyHit: "DECOY // -COMBO", armorCrack: "ARMOR CRACKED",
+      kabDown: "KAB DESTROYED", ballisticDown: "BALLISTIC INTERCEPTED",
+      warnKab: "KAB UMPK", warnBallistic: "BALLISTIC",
+      doubleKill: "DOUBLE KILL", tripleKill: "TRIPLE KILL", megaKill: "MEGA AIRBURST",
       plants: ["Sub-330", "DniproGES", "Thermal"],
       legend: [
-        ["🛩 Shahed-136", "1 HP · buzzing swarm & weave"],
-        ["🔥 Jet Drone", "1 HP · afterburner, 1.7× faster"],
-        ["🛡 Armored", "2 HP · deals 2 dmg to plants"],
-        ["💣 KAB Glide Bomb", "2 HP · silent UMPK arc (-2 HP)"],
-        ["🚀 Cruise Missile", "Supersonic · lead or Patriot!"],
-        ["☄️ Ballistic", "Hypersonic dive · Patriot #1!"],
-        ["👻 Decoy (?)", "Don't shoot — breaks combo"],
-        ["⚡ Patriot Salvo", "4 PAC-3 · intercepts ballistics"]
+        ["shahed", "SHAHED-136", "1 HP · 2-stroke swarm & weave"],
+        ["jet", "SHAHED-238", "1 HP · jet afterburner, 1.7× speed"],
+        ["heavy", "HEAVY UAV", "2 HP · destroys station (-2 HP)"],
+        ["kab", "KAB (UMPK)", "2 HP · silent glide arc (-2 HP)"],
+        ["missile", "CRUISE MISSILE", "Supersonic · lead or Patriot"],
+        ["ballistic", "ISKANDER-M", "Vertical reentry · Patriot #1"],
+        ["decoy", "EW DECOY (?)", "Chaff echo · do not fire"],
+        ["patriot", "PATRIOT PAC-3", "4 interceptors · anti-ballistic"]
       ]
     }
   };
   const T = I18N[LANG];
+
+  const SVG_ICONS = {
+    soundOn: `<svg viewBox="0 0 24 24"><polygon points="4 9 9 9 14 5 14 19 9 15 4 15" fill="currentColor" stroke="none"/><path d="M17.5 8.5a5 5 0 0 1 0 7"/><path d="M20 6a8.5 8.5 0 0 1 0 12"/></svg>`,
+    soundOff: `<svg viewBox="0 0 24 24"><polygon points="4 9 9 9 14 5 14 19 9 15 4 15" fill="currentColor" stroke="none"/><line x1="17" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="17" y2="15"/></svg>`,
+    shahed: `<svg viewBox="0 0 28 28"><path d="M14 4 L16 9 L25 21 L24 24 L21 22 L16 20 L12 20 L7 22 L4 24 L3 21 L12 9 Z" fill="#94a3b8"/><line x1="14" y1="2" x2="14" y2="5" stroke="#e2e8f0" stroke-width="1.3"/><line x1="10" y1="23" x2="18" y2="23" stroke="#f59e0b" stroke-width="1.5"/></svg>`,
+    jet: `<svg viewBox="0 0 28 28"><path d="M14 4 L25 21 L23 23 L16 20 L12 20 L5 23 L3 21 Z" fill="#cbd5e1" stroke="#fb923c" stroke-width="0.9"/><polygon points="12,20 14,27 16,20" fill="#f59e0b"/></svg>`,
+    heavy: `<svg viewBox="0 0 28 28"><path d="M14 3 L18 10 L26 19 L25 23 L18 20 L16 23 L12 23 L10 20 L3 23 L2 19 L10 10 Z" fill="#a3a893" stroke="#f59e0b" stroke-width="1.1"/></svg>`,
+    kab: `<svg viewBox="0 0 28 28"><rect x="3" y="12" width="22" height="3.2" fill="#cbd5e1"/><path d="M14 4 Q17 6 17 10 L16.2 21 L11.8 21 L11 10 Q11 6 14 4 Z" fill="#7c8777"/><rect x="10.5" y="21" width="7" height="3.5" fill="#475569"/><rect x="11.2" y="8" width="5.6" height="1.8" fill="#eab308"/></svg>`,
+    missile: `<svg viewBox="0 0 28 28"><path d="M14 3 Q16.5 6 16.5 9 L16.5 22 L11.5 22 L11.5 9 Q11.5 6 14 3 Z" fill="#e2e8f0"/><polygon points="4,15 14,11 24,15 23,17 14,14 5,17" fill="#94a3b8"/><polygon points="9,23 14,20 19,23 19,24.5 9,24.5" fill="#64748b"/><rect x="11.6" y="9" width="4.8" height="1.6" fill="#dc2626"/></svg>`,
+    ballistic: `<svg viewBox="0 0 28 28"><path d="M14 2 L17.5 13 L17.5 23 L10.5 23 L10.5 13 Z" fill="#f1f5f9"/><polygon points="14,2 15.8,8 12.2,8" fill="#1e293b"/><polygon points="7,23 11,19 17,19 21,23 21,25 7,25" fill="#64748b"/><path d="M9 7 Q14 0.5 19 7" fill="none" stroke="#fb7185" stroke-width="1.6"/></svg>`,
+    decoy: `<svg viewBox="0 0 28 28"><path d="M14 5 L23 19 L14 16 L5 19 Z" fill="none" stroke="#c4b5fd" stroke-width="1.4" stroke-dasharray="2.5 2"/><text x="14" y="16" text-anchor="middle" fill="#e9d5ff" font-size="9" font-weight="800" font-family="monospace">?</text></svg>`,
+    patriot: `<svg viewBox="0 0 28 28"><path d="M14 3 L16 8 L16 21 L12 21 L12 8 Z" fill="#f8fafc"/><polygon points="9,22 12,18 16,18 19,22 19,24 9,24" fill="#94a3b8"/><polygon points="12.2,21 14,27 15.8,21" fill="#38bdf8"/></svg>`
+  };
 
   const $ = (id) => document.getElementById(id);
   $("lblScore").textContent = T.score;
@@ -416,12 +625,18 @@
   $("lblRem").textContent = T.rem;
   $("lblGrid").textContent = T.grid;
   $("lblHeat").textContent = T.heat;
+  $("tSectorBar").textContent = T.sectorBar;
+  $("tHeroKicker").textContent = T.heroKicker;
+  $("tHeroSub").textContent = T.heroSub;
   $("tStartTitle").textContent = T.startTitle;
   $("tStartDesc").innerHTML = T.startDesc;
-  $("btnStart").textContent = T.startBtn;
+  $("btnStartTxt").textContent = T.startBtn;
+  $("tTabTargets").textContent = T.tabTargets;
+  $("tPauseKicker").textContent = T.pauseKicker;
   $("tPauseTitle").textContent = T.pauseTitle;
   $("tPauseDesc").textContent = T.pauseDesc;
   $("btnResume").textContent = T.resumeBtn;
+  $("tOverKicker").textContent = T.overKicker;
   $("tOverTitle").textContent = T.overTitle;
   $("tOverDesc").textContent = T.overDesc;
   $("btnRetry").textContent = T.retryBtn;
@@ -430,9 +645,22 @@
   $("tStatKills").textContent = T.statKills;
   $("tStatAcc").textContent = T.statAcc;
   $("tLbStartTitle").textContent = T.lbTitle;
-  $("tLbStartSub").textContent = T.lbSub;
   $("tLbOverTitle").textContent = T.lbTitle;
-  $("legendGrid").innerHTML = T.legend.map(([a, b]) => `<div class="leg-item"><b>${a}</b><span>${b}</span></div>`).join("");
+  $("btnSound").innerHTML = SVG_ICONS.soundOn;
+  $("legendGrid").innerHTML = T.legend.map(([key, name, spec]) =>
+    `<div class="leg-item"><div class="leg-icon">${SVG_ICONS[key] || ""}</div><div class="leg-meta"><b>${name}</b><span>${spec}</span></div></div>`
+  ).join("");
+
+  // Start console tab switcher (Leaderboard / Target ID)
+  function switchStartTab(tab) {
+    const isLb = tab === "lb";
+    $("tabLb").classList.toggle("active", isLb);
+    $("tabTargets").classList.toggle("active", !isLb);
+    $("paneLb").classList.toggle("hidden", !isLb);
+    $("paneTargets").classList.toggle("hidden", isLb);
+  }
+  $("tabLb").addEventListener("click", () => switchStartTab("lb"));
+  $("tabTargets").addEventListener("click", () => switchStartTab("targets"));
 
   // =========================================================================
   // REALISTIC STEREO WEB AUDIO DSP ENGINE (Convolver Reverb + Physical SFX)
@@ -1078,6 +1306,7 @@
       patriots: [], particles: [], texts: [], warnings: [], reticles: []
     });
     makePlantsAndTurrets();
+    document.body.classList.remove("in-menu");
     $("startOverlay").classList.add("hidden");
     $("pauseOverlay").classList.add("hidden");
     $("gameOverOverlay").classList.add("hidden");
@@ -1427,16 +1656,17 @@
   function renderLeaderboard(elId, list) {
     const el = $(elId);
     if (!list || !list.length) {
-      el.innerHTML = `<div style="color:#64748b;font-size:12px;text-align:center;padding:8px 0;">${T.lbEmpty}</div>`;
+      el.innerHTML = `<div style="color:#64748b;font-size:11px;text-align:center;padding:8px 0;">${T.lbEmpty}</div>`;
       return;
     }
-    const medals = { 1: "🥇", 2: "🥈", 3: "🥉" };
-    el.innerHTML = list.slice(0, 8).map((item) => {
-      const rankStr = medals[item.rank] || `#${item.rank}`;
+    const maxRows = elId === "startLb" ? 5 : 8;
+    el.innerHTML = list.slice(0, maxRows).map((item) => {
+      const rankNum = String(item.rank).padStart(2, "0");
+      const rCls = item.rank <= 3 ? ` r${item.rank}` : "";
       const escName = String(item.name || "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
-      return `<div class="lb-row${item.is_me ? " me" : ""}">
-        <div class="lb-left"><span class="lb-rank">${rankStr}</span><span class="lb-name">${escName}</span></div>
-        <div class="lb-meta">${Number(item.score).toLocaleString()}<span class="lb-wave">W${item.wave}</span></div>
+      return `<div class="lb-row${rCls}${item.is_me ? " me" : ""}">
+        <div class="lb-left"><span class="lb-rank">${rankNum}</span><span class="lb-name">${escName}</span></div>
+        <div class="lb-meta">${Number(item.score).toLocaleString()}<span class="lb-wave">W${String(item.wave).padStart(2, "0")}</span></div>
       </div>`;
     }).join("");
   }
@@ -2871,7 +3101,7 @@
   $("btnPatriot").addEventListener("click", (ev) => { ev.stopPropagation(); firePatriotSalvo(); });
   $("btnSound").addEventListener("click", () => {
     soundOn = !soundOn;
-    $("btnSound").textContent = soundOn ? "🔊" : "🔇";
+    $("btnSound").innerHTML = soundOn ? SVG_ICONS.soundOn : SVG_ICONS.soundOff;
     updateDroneHum();
   });
 
@@ -2884,8 +3114,29 @@
   function loop(ts) {
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
     lastTs = ts;
-    if (state.mode === "playing") update(dt);
-    else state.time += dt * 0.4;
+    if (state.mode === "playing") {
+      update(dt);
+    } else {
+      // Keep the night sky, clouds, Gepard search radars & cooling tower steam alive behind the tactical menu!
+      state.time += dt * 0.72;
+      for (const cl of clouds) {
+        cl.x += cl.spd * dt * 0.55;
+        if (cl.x > W + 140) cl.x = -160;
+      }
+      for (const tr of state.turrets) tr.radarAng += dt * 2.8;
+      for (const pl of state.plants) {
+        if (pl.kind === "thermal" && pl.hp > 0 && Math.random() < dt * 2.0) {
+          addSmokePuff(pl.x - 16 + (Math.random() < 0.5 ? 0 : 28), pl.y - 38, 7, "rgba(203,213,225,0.16)", 1.6, -15);
+        }
+      }
+      for (let i = state.smokePuffs.length - 1; i >= 0; i--) {
+        const sm = state.smokePuffs[i];
+        sm.x += sm.vx * dt; sm.y += sm.vy * dt; sm.life -= dt;
+        const prog = 1 - Math.max(0, sm.life / sm.maxLife);
+        sm.curR = sm.r + (sm.maxR - sm.r) * prog;
+        if (sm.life <= 0) state.smokePuffs.splice(i, 1);
+      }
+    }
     draw();
     requestAnimationFrame(loop);
   }
