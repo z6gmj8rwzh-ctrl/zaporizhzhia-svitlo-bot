@@ -187,6 +187,7 @@
     padding: 3px 6px; color: #cbd5e1; font-variant-numeric: tabular-nums;
   }
   .ammo-chip.empty { border-color: rgba(244, 63, 94, 0.65); color: #fda4af; background: rgba(34, 9, 16, 0.85); }
+  .ammo-chip.reloading { border-color: rgba(245, 158, 11, 0.72); color: #fde68a; background: rgba(36, 24, 8, 0.88); }
   .ammo-chip.locked { opacity: 0.45; }
   .shop-bal-pill {
     font-family: var(--mono); font-size: 14px; font-weight: 900; font-variant-numeric: tabular-nums;
@@ -329,6 +330,14 @@
     animation: none;
   }
   .patriot-btn.no-ammo .p-fill { background: #e11d48; }
+  .patriot-btn.reloading {
+    border-color: rgba(245, 158, 11, 0.82);
+    background: rgba(34, 22, 6, 0.92);
+    color: #fde68a;
+    animation: none;
+  }
+  .patriot-btn.reloading .p-bar { background: rgba(15, 23, 42, 0.95); border-color: rgba(245, 158, 11, 0.45); }
+  .patriot-btn.reloading .p-fill { background: linear-gradient(90deg, #d97706, #fbbf24); }
   @keyframes patriotReady { from { filter: brightness(0.95); } to { filter: brightness(1.12); } }
 
   /* Full-bleed Tactical Start Screen (live night sky & city visible!) */
@@ -783,6 +792,8 @@
       ammoTag: "БК", noPatriotAmmo: "НЕМАЄ РАКЕТ PATRIOT // КУПІТЬ В АРСЕНАЛІ",
       noGepardAmmo: "НЕМАЄ 35-ММ СНАРЯДІВ // КУПІТЬ В АРСЕНАЛІ",
       emergReserve: "РЕЗЕРВ (+10)", adMiss: "ПРОМАХ",
+      reloadShort: "ПЕРЕЗ.", reloadingLbl: "ПЕРЕЗАРЯДКА",
+      patriotReloading: "PATRIOT ПЕРЕЗАРЯДЖАЄТЬСЯ", samReloaded: "ПЕРЕЗАРЯДЖЕНО",
       reviveHead: "АВАРІЙНЕ ВІДНОВЛЕННЯ БАЗИ", reviveBtn: "ВІДНОВИТИ БАЗУ І ПРОДОВЖИТИ (-{cost} ₴)",
       reviveNeed: "ПОТРІБНО {cost} ₴ (Є {bal} ₴)", gridRestored: "МЕРЕЖУ ВІДНОВЛЕНО // В БІЙ!",
       shopItems: {
@@ -855,6 +866,8 @@
       ammoTag: "БК", noPatriotAmmo: "НЕТ РАКЕТ PATRIOT // КУПИТЕ В АРСЕНАЛЕ",
       noGepardAmmo: "НЕТ 35-ММ СНАРЯДОВ // КУПИТЕ В АРСЕНАЛЕ",
       emergReserve: "РЕЗЕРВ (+10)", adMiss: "ПРОМАХ",
+      reloadShort: "ПЕРЕЗ.", reloadingLbl: "ПЕРЕЗАРЯДКА",
+      patriotReloading: "PATRIOT НА ПЕРЕЗАРЯДКЕ", samReloaded: "ПЕРЕЗАРЯЖЕНО",
       reviveHead: "АВАРИЙНОЕ ВОССТАНОВЛЕНИЕ БАЗЫ", reviveBtn: "ПОЧИНИТЬ БАЗУ И ПРОДОЛЖИТЬ (-{cost} ₴)",
       reviveNeed: "НУЖНО {cost} ₴ (ЕСТЬ {bal} ₴)", gridRestored: "БАЗА ВОССТАНОВЛЕНА // В БОЙ!",
       shopItems: {
@@ -927,6 +940,8 @@
       ammoTag: "AMMO", noPatriotAmmo: "NO PATRIOT MISSILES // BUY IN ARSENAL",
       noGepardAmmo: "OUT OF 35MM SHELLS // BUY IN ARSENAL",
       emergReserve: "RESERVE (+10)", adMiss: "MISS",
+      reloadShort: "RLD", reloadingLbl: "RELOADING",
+      patriotReloading: "PATRIOT RELOADING", samReloaded: "RELOADED",
       reviveHead: "EMERGENCY BASE RESTORATION", reviveBtn: "REPAIR BASE & CONTINUE (-{cost} ₴)",
       reviveNeed: "NEED {cost} ₴ (HAVE {bal} ₴)", gridRestored: "GRID RESTORED // BACK ONLINE!",
       shopItems: {
@@ -1558,6 +1573,19 @@
       playTone(132, 42, 0.14, "triangle", 0.21, x, { saturate: true, reverb: 0.52 });
       playNoise(0.68, 0.25, "bandpass", 620, 3400, 0.85, x, { pink: true, delay: 0.02, attack: 0.02, saturate: true, reverb: 0.74 });
     },
+    samReloadStart: (x) => {
+      // Heavy hydraulic launcher actuator lowering canister cradle + latch release clunk
+      playNoise(0.045, 0.11, "bandpass", 1900, 720, 2.8, x, { attack: 0.002, reverb: 0.18 });
+      playTone(195, 118, 0.42, "sawtooth", 0.055, x, { delay: 0.04, lp: 520, attack: 0.05, reverb: 0.26 });
+      playNoise(0.32, 0.045, "bandpass", 820, 460, 1.8, x, { delay: 0.06, attack: 0.04, reverb: 0.22 });
+    },
+    samReloadDone: (x) => {
+      // Steel canister lock-in clank + crisp fire-control radar ready double chirp
+      playNoise(0.055, 0.14, "bandpass", 2400, 950, 2.6, x, { attack: 0.002, saturate: true, reverb: 0.22 });
+      playTone(150, 82, 0.11, "triangle", 0.12, x, { reverb: 0.25 });
+      playTone(1180, 1180, 0.055, "sine", 0.055, x, { delay: 0.09, reverb: 0.28 });
+      playTone(1560, 1560, 0.075, "sine", 0.06, x, { delay: 0.16, reverb: 0.34 });
+    },
     gridRestore: () => {
       // Heavy HV substation breaker close + turbine power-up sweep + counter-barrage surge
       const cx = W * 0.5;
@@ -2020,7 +2048,11 @@
     patriotCharge: 0,
     upgrades: { cannon: 1, fortify: 0, manpads: 0, irist: 0, nasams: 0 },
     ammo: { gepard: 45, patriot: 4, manpads: 0, irist: 0, nasams: 0 },
+    clip: { patriot: 4, manpads: 0, irist: 0, nasams: 0 },
+    reload: { patriot: 0, manpads: 0, irist: 0, nasams: 0 },
+    reloadMax: { patriot: 6.0, manpads: 5.5, irist: 8.5, nasams: 9.0 },
     adTimers: { manpadsL: 2.8, manpadsR: 4.5, irist: 3.8, nasams: 4.4 },
+    adCdMax: { manpadsL: 5.0, manpadsR: 5.0, irist: 5.8, nasams: 6.2 },
     adFlash: { manpadsL: 0, manpadsR: 0, irist: 0, nasams: 0 },
     shake: 0, blackoutFlash: 0, skyFlash: 0, lightningFlash: 0, lightningTimer: 4, fogAlpha: 0,
     time: 0,
@@ -2048,6 +2080,34 @@
     irist: { qty: 3, cost: 420, max: () => 6 + (state.upgrades.irist || 0) * 3, unlocked: () => (state.upgrades.irist || 0) > 0 },
     nasams: { qty: 3, cost: 380, max: () => 6 + (state.upgrades.nasams || 0) * 3, unlocked: () => (state.upgrades.nasams || 0) > 0 }
   };
+  const CLIP_MAX = { patriot: 4, manpads: 2, irist: 3, nasams: 3 };
+  function getSamReloadDur(k) {
+    if (k === "patriot") return (state.upgrades.nasams || 0) >= 2 ? 5.0 : 6.0;
+    const lv = Math.max(1, state.upgrades[k] || 1);
+    if (k === "manpads") return +(5.5 - (lv - 1) * 0.65).toFixed(2);
+    if (k === "irist") return +(8.5 - (lv - 1) * 1.0).toFixed(2);
+    if (k === "nasams") return +(9.0 - (lv - 1) * 1.0).toFixed(2);
+    return 6.0;
+  }
+  function samSiteX(k) {
+    if (k === "irist") return W * 0.265;
+    if (k === "nasams") return W * 0.735;
+    if (k === "manpads") return W * 0.075;
+    return W * 0.5;
+  }
+  function startSamReload(k, silent = false) {
+    if (!CLIP_MAX[k]) return false;
+    if ((state.reload[k] || 0) > 0) return false;
+    if ((state.clip[k] || 0) > 0) return false;
+    if ((state.ammo[k] || 0) <= 0) return false;
+    const dur = getSamReloadDur(k);
+    state.reload[k] = dur;
+    state.reloadMax[k] = dur;
+    if (!silent) {
+      sfx.samReloadStart(samSiteX(k));
+    }
+    return true;
+  }
   let shopTab = "sys";
   let lastEmptyGepardWarn = -10;
   const REPAIR_COST = 350;
@@ -2221,7 +2281,11 @@
       patriotCharge: 30,
       upgrades: { cannon: 1, fortify: 0, manpads: 0, irist: 0, nasams: 0 },
       ammo: { gepard: 45, patriot: 4, manpads: 0, irist: 0, nasams: 0 },
+      clip: { patriot: 4, manpads: 0, irist: 0, nasams: 0 },
+      reload: { patriot: 0, manpads: 0, irist: 0, nasams: 0 },
+      reloadMax: { patriot: 6.0, manpads: 5.5, irist: 8.5, nasams: 9.0 },
       adTimers: { manpadsL: 2.6, manpadsR: 4.2, irist: 3.6, nasams: 4.2 },
+      adCdMax: { manpadsL: 5.0, manpadsR: 5.0, irist: 5.8, nasams: 6.2 },
       adFlash: { manpadsL: 0, manpadsR: 0, irist: 0, nasams: 0 },
       shake: 0, blackoutFlash: 0, skyFlash: 0, lightningFlash: 0, fogAlpha: 0,
       waveCooldown: 0, pointerDown: false, autoFireCd: 0,
@@ -2266,9 +2330,11 @@
       const pk = AMMO_PACKS[k];
       const unl = pk.unlocked();
       const cur = state.ammo[k] || 0;
+      const rld = k !== "gepard" ? (state.reload[k] || 0) : 0;
       const isLow = k === "gepard" ? cur <= 10 : cur <= 0;
-      const cls = !unl ? "locked" : (isLow ? "empty" : "");
-      return `<span class="ammo-chip ${cls}">${lbl}: ${unl ? `${cur}/${pk.max()}` : "—"}</span>`;
+      const cls = !unl ? "locked" : (isLow ? "empty" : (rld > 0 ? "reloading" : ""));
+      const rldTag = rld > 0 ? ` · ${T.reloadShort} ${Math.ceil(rld)}${T.secUnit}` : "";
+      return `<span class="ammo-chip ${cls}">${lbl}: ${unl ? `${cur}/${pk.max()}${rldTag}` : "—"}</span>`;
     }).join("");
 
     if (!isSys) {
@@ -2283,7 +2349,9 @@
         const emerg = ak === "gepard" && isBrokeOutOfAmmo();
         const effCost = emerg ? 0 : pk.cost;
         const canBuy = unl && !isFull && (emerg || state.uah >= effCost);
-        const lvlTxt = unl ? `${T.ammoTag}: ${cur}/${cap}` : T.shopNeedSys;
+        const rld = ak !== "gepard" ? (state.reload[ak] || 0) : 0;
+        const rldInfo = unl && rld > 0 ? ` · ${T.reloadShort} ${rld.toFixed(1)}${T.secUnit}` : "";
+        const lvlTxt = unl ? `${T.ammoTag}: ${cur}/${cap}${rldInfo}` : T.shopNeedSys;
         const btnCls = isFull ? "maxed" : (canBuy ? "ready" : "");
         const btnBody = !unl
           ? `<span>${T.shopNeedSys}</span><span>${pk.cost.toLocaleString()} ₴</span>`
@@ -2293,7 +2361,9 @@
               ? `<span>${T.emergReserve}</span><span>0 ₴</span>`
               : `<span>+${pk.qty} · ${T.shopBuy}</span><span>${pk.cost.toLocaleString()} ₴</span>`));
         const icoKey = ak === "gepard" ? "cannon" : ak;
-        const lowCol = unl && (ak === "gepard" ? cur <= 10 : cur <= 0) ? "color:#fb7185;" : "";
+        const lowCol = unl && (ak === "gepard" ? cur <= 10 : cur <= 0)
+          ? "color:#fb7185;"
+          : (rld > 0 ? "color:#fde68a;" : "");
         return `<div class="shop-item${ak === "gepard" ? " wide" : ""}${canBuy ? " affordable" : ""}${isFull || !unl ? " maxed" : ""}">
           <div>
             <div class="si-head">
@@ -2367,6 +2437,9 @@
     if (cur >= cap || state.uah < cost) return;
     state.uah -= cost;
     state.ammo[ak] = Math.min(cap, cur + addQty);
+    if (CLIP_MAX[ak] && (state.clip[ak] || 0) <= 0 && (state.reload[ak] || 0) <= 0) {
+      startSamReload(ak, true);
+    }
     const sx = ak === "irist" ? W * 0.265 : (ak === "nasams" ? W * 0.735 : (ak === "manpads" ? W * 0.08 : W * 0.5));
     addParticles(sx, groundY - 14, "#4ade80", 16, 130, 0.55, true);
     addFloatText(sx, groundY - 46, `+${addQty} ${ak === "gepard" ? "35ММ" : ak.toUpperCase()}`, "#4ade80", 14);
@@ -2433,12 +2506,20 @@
       for (const tr of state.turrets) addParticles(tr.x, tr.y - 12, "#fbbf24", 14, 130, 0.55, true);
       addFloatText(W * 0.5, groundY - 56, `GEPARD ${T.shopLvl} ${state.upgrades.cannon} (+15)`, "#fbbf24", 15);
     } else if (key === "manpads" || key === "irist" || key === "nasams") {
+      const wasDeployed = (state.upgrades[key] || 0) > 0;
       state.uah -= cost;
       state.upgrades[key] += 1;
       // Modest starter load (3 for ПЗРК, 2 for IRIS-T/NASAMS); further missiles must be bought in Ammo tab!
       const starter = key === "manpads" ? 3 : 2;
       const cap = AMMO_PACKS[key].max();
       state.ammo[key] = Math.min(cap, (state.ammo[key] || 0) + starter);
+      if (!wasDeployed) {
+        // Freshly deployed battery arrives pre-loaded in launcher canisters!
+        state.clip[key] = Math.min(CLIP_MAX[key], state.ammo[key]);
+        state.reload[key] = 0;
+      } else if ((state.clip[key] || 0) <= 0 && (state.reload[key] || 0) <= 0) {
+        startSamReload(key, true);
+      }
       if (key === "manpads") { state.adTimers.manpadsL = 1.4; state.adTimers.manpadsR = 2.4; }
       else if (key === "irist") { state.adTimers.irist = 1.6; }
       else if (key === "nasams") { state.adTimers.nasams = 1.6; }
@@ -2890,11 +2971,26 @@
   }
 
   function firePatriotSalvo() {
-    if (state.mode !== "playing" || state.patriotCharge < 100) return;
+    if (state.mode !== "playing") return;
     if ((state.ammo.patriot || 0) <= 0) {
+      if (state.patriotCharge >= 100) {
+        sfx.emptyClick();
+        haptic("notify", "error");
+        addFloatText(W * 0.5, groundY - 56, T.noPatriotAmmo, "#fb7185", 13.5);
+        updateHud();
+      }
+      return;
+    }
+    if ((state.reload.patriot || 0) > 0) {
       sfx.emptyClick();
-      haptic("notify", "error");
-      addFloatText(W * 0.5, groundY - 56, T.noPatriotAmmo, "#fb7185", 13.5);
+      haptic("impact", "light");
+      addFloatText(W * 0.5, groundY - 56, `${T.patriotReloading} (${state.reload.patriot.toFixed(1)}${T.secUnit})`, "#fbbf24", 13.5);
+      updateHud();
+      return;
+    }
+    if (state.patriotCharge < 100) return;
+    if ((state.clip.patriot || 0) <= 0) {
+      startSamReload("patriot");
       updateHud();
       return;
     }
@@ -2905,9 +3001,10 @@
         return (prio(b.kind) + b.y) - (prio(a.kind) + a.y);
       });
     if (!candidates.length) return;
-    const count = Math.min(4, candidates.length, state.ammo.patriot);
+    const count = Math.min(CLIP_MAX.patriot, candidates.length, state.clip.patriot, state.ammo.patriot);
     if (count <= 0) return;
     state.ammo.patriot -= count;
+    state.clip.patriot = Math.max(0, Math.min(state.ammo.patriot, state.clip.patriot - count));
     state.patriotCharge = 0;
     kickCamZoom(0.016);
     sfx.patriot();
@@ -2922,6 +3019,9 @@
         target: candidates[i], speed: Math.max(isAntiBallistic ? 860 : 700, H * (isAntiBallistic ? 1.32 : 1.08)),
         trail: [], life: 3.5
       });
+    }
+    if (state.clip.patriot <= 0 && state.ammo.patriot > 0) {
+      startSamReload("patriot");
     }
     updateHud();
   }
@@ -3168,14 +3268,24 @@
 
     const pInt = Math.round(state.patriotCharge);
     const pAmmo = state.ammo.patriot || 0;
+    const pClip = Math.min(pAmmo, state.clip.patriot || 0);
+    const pReload = state.reload.patriot || 0;
+    const pReloadMax = Math.max(0.1, state.reloadMax.patriot || 6.0);
     const noAmmo = pAmmo <= 0;
-    $("patriotFill").style.width = `${pInt}%`;
-    const ready = pInt >= 100 && !noAmmo;
+    const isReloading = !noAmmo && pReload > 0;
+    const ready = !noAmmo && !isReloading && pInt >= 100 && pClip > 0;
+    const ammoFmt = pClip < pAmmo ? `${pClip}/${pAmmo}` : `×${pAmmo}`;
+    $("patriotFill").style.width = isReloading
+      ? `${Math.max(0, Math.min(100, Math.round((1 - pReload / pReloadMax) * 100)))}%`
+      : `${pInt}%`;
     $("btnPatriot").classList.toggle("ready", ready);
     $("btnPatriot").classList.toggle("no-ammo", noAmmo);
+    $("btnPatriot").classList.toggle("reloading", isReloading);
     $("lblPatriot").textContent = noAmmo
       ? `${T.patriot} · ${T.ammoTag} 0`
-      : (ready ? `${T.ready} · ×${pAmmo}` : `${T.patriot} ${pInt}% · ×${pAmmo}`);
+      : (isReloading
+        ? `${T.reloadShort} ${pReload.toFixed(1)}${T.secUnit} · ×${pAmmo}`
+        : (ready ? `${T.ready} · ${ammoFmt}` : `${T.patriot} ${pInt}% · ${ammoFmt}`));
   }
 
   // =========================================================================
@@ -3437,9 +3547,42 @@
       if (p.life <= 0 || p.y < -40) state.patriots.splice(i, 1);
     }
 
-    // Autonomous Air-Defense Systems (ПЗРК Stinger, ЗРК IRIS-T SLM, ЗРК NASAMS)
+    // Autonomous Air-Defense Systems (ПЗРК Stinger, ЗРК IRIS-T SLM, ЗРК NASAMS) + Mechanical Canister Reloads
     for (const fk of ["manpadsL", "manpadsR", "irist", "nasams"]) {
       if (state.adFlash[fk] > 0) state.adFlash[fk] = Math.max(0, state.adFlash[fk] - dt);
+    }
+    const samTagMap = { patriot: "PATRIOT", manpads: "ПЗРК", irist: "IRIS-T", nasams: "NASAMS" };
+    for (const sk of ["patriot", "manpads", "irist", "nasams"]) {
+      const deployed = sk === "patriot" || (state.upgrades[sk] || 0) > 0;
+      if (!deployed) continue;
+      if ((state.reload[sk] || 0) > 0) {
+        state.reload[sk] = Math.max(0, state.reload[sk] - dt);
+        if (state.reload[sk] <= 0) {
+          state.clip[sk] = Math.min(CLIP_MAX[sk], state.ammo[sk] || 0);
+          if (sk === "manpads") { state.adTimers.manpadsL = Math.min(state.adTimers.manpadsL, 0.35); state.adTimers.manpadsR = Math.min(state.adTimers.manpadsR, 0.55); }
+          else if (sk === "irist") state.adTimers.irist = Math.min(state.adTimers.irist, 0.35);
+          else if (sk === "nasams") state.adTimers.nasams = Math.min(state.adTimers.nasams, 0.35);
+          const sx = samSiteX(sk);
+          sfx.samReloadDone(sx);
+          addParticles(sx, groundY - 14, sk === "nasams" ? "#fbbf24" : "#38bdf8", 10, 95, 0.42, true);
+          addFloatText(sx, groundY - 40, `${samTagMap[sk]} ${T.samReloaded}`, sk === "nasams" ? "#fde68a" : "#7dd3fc", 12);
+          updateHud();
+        } else {
+          if (sk === "patriot") updateHud();
+          else if (sk !== "manpads" && Math.random() < dt * 2.4) {
+            // Subtle amber mechanical service spark while loading canisters
+            const sx = samSiteX(sk);
+            state.particles.push({
+              x: sx + (Math.random() - 0.5) * 14, y: groundY - 12,
+              vx: (Math.random() - 0.5) * 28, vy: -18 - Math.random() * 24,
+              r: 1.3, color: "#fbbf24", life: 0.24, maxLife: 0.24, glow: true
+            });
+          }
+        }
+      } else if ((state.clip[sk] || 0) <= 0 && (state.ammo[sk] || 0) > 0) {
+        startSamReload(sk);
+        if (sk === "patriot") updateHud();
+      }
     }
     const pickAdTarget = (allowBallistic, preferHeavy) => {
       const lockedSet = new Set(state.adMissiles.map((m) => m.target));
@@ -3467,25 +3610,27 @@
       return pool[0];
     };
 
-    // 1. ПЗРК Stinger Mobile Flank Teams (balanced support: slow reload, 1 HP warhead, realistic night IR miss chance!)
+    // 1. ПЗРК Stinger Mobile Flank Teams (2-tube clip -> tube-swap reload; 1 HP warhead, realistic night IR miss chance!)
     const mpLv = state.upgrades.manpads || 0;
-    if (mpLv > 0) {
-      const mpCd = mpLv === 1 ? 8.5 : (mpLv === 2 ? 7.2 : 6.0);
+    if (mpLv > 0 && (state.reload.manpads || 0) <= 0) {
+      const mpCd = mpLv === 1 ? 5.0 : (mpLv === 2 ? 4.2 : 3.5);
       const mpDmg = 1;
       const sites = mpLv >= 2
         ? [{ k: "manpadsL", x: W * 0.075 }, { k: "manpadsR", x: W * 0.925 }]
         : [{ k: "manpadsL", x: W * 0.075 }];
       for (const site of sites) {
-        state.adTimers[site.k] -= dt;
+        state.adTimers[site.k] = Math.max(0, state.adTimers[site.k] - dt);
         if (state.adTimers[site.k] <= 0) {
-          if ((state.ammo.manpads || 0) <= 0) {
-            state.adTimers[site.k] = 0.5;
+          if ((state.ammo.manpads || 0) <= 0 || (state.clip.manpads || 0) <= 0 || (state.reload.manpads || 0) > 0) {
+            state.adTimers[site.k] = 0.45;
             continue;
           }
           const tgt = pickAdTarget(false, false);
           if (tgt) {
             state.ammo.manpads -= 1;
+            state.clip.manpads = Math.max(0, Math.min(state.ammo.manpads, state.clip.manpads - 1));
             state.adTimers[site.k] = mpCd;
+            state.adCdMax[site.k] = mpCd;
             state.adFlash[site.k] = 0.22;
             const ang = Math.atan2((tgt.y - 10) - (groundY - 10), tgt.x - site.x);
             const sp = Math.max(480, H * 0.76);
@@ -3498,34 +3643,40 @@
             });
             addSmokePuff(site.x, groundY - 10, 8, "rgba(226,232,240,0.34)", 0.9, -12);
             sfx.stinger(site.x);
+            if (state.clip.manpads <= 0 && state.ammo.manpads > 0) {
+              startSamReload("manpads");
+            }
             updateHud();
           } else {
-            state.adTimers[site.k] = 0.45;
+            state.adTimers[site.k] = 0.4;
           }
         }
       }
     }
 
-    // 2. ЗРК IRIS-T SLM Vertical-Launch Battery (balanced: long reload, 1 rocket Lv.1-2 / 2 rockets Lv.3, 1 HP at Lv.1)
+    // 2. ЗРК IRIS-T SLM Vertical-Launch Battery (3-canister clip -> 8.5/7.5/6.5s hydraulic tilting canister reload!)
     const irLv = state.upgrades.irist || 0;
-    if (irLv > 0) {
-      state.adTimers.irist -= dt;
+    if (irLv > 0 && (state.reload.irist || 0) <= 0) {
+      const irCd = irLv === 1 ? 5.8 : (irLv === 2 ? 4.9 : 4.2);
+      state.adTimers.irist = Math.max(0, state.adTimers.irist - dt);
       if (state.adTimers.irist <= 0) {
-        if ((state.ammo.irist || 0) <= 0) {
-          state.adTimers.irist = 0.5;
+        if ((state.ammo.irist || 0) <= 0 || (state.clip.irist || 0) <= 0) {
+          state.adTimers.irist = 0.45;
         } else {
           const tgt0 = pickAdTarget(irLv >= 3, true);
           if (tgt0) {
-            state.adTimers.irist = irLv === 1 ? 9.8 : (irLv === 2 ? 8.5 : 7.4);
+            state.adTimers.irist = irCd;
+            state.adCdMax.irist = irCd;
             state.adFlash.irist = 0.34;
             const ix = W * 0.265;
-            const salvoN = Math.min(irLv >= 3 ? 2 : 1, state.ammo.irist);
+            const salvoN = Math.min(irLv >= 3 ? 2 : 1, state.clip.irist, state.ammo.irist);
             const irDmg = irLv >= 2 ? 2 : 1;
             let fired = 0;
             for (let k = 0; k < salvoN; k++) {
               const tgt = pickAdTarget(irLv >= 3, true);
               if (!tgt) break;
               state.ammo.irist -= 1;
+              state.clip.irist = Math.max(0, Math.min(state.ammo.irist, state.clip.irist - 1));
               fired += 1;
               const missChance = tgt.kind === "ballistic" ? 0.18 : (tgt.kind === "missile" ? 0.12 : 0.05);
               state.adMissiles.push({
@@ -3538,31 +3689,37 @@
             if (fired > 0) {
               sfx.irisLaunch(ix);
               addSmokePuff(ix, groundY - 18, 15, "rgba(224,242,254,0.38)", 1.35, -22);
+              if (state.clip.irist <= 0 && state.ammo.irist > 0) {
+                startSamReload("irist");
+              }
               updateHud();
             }
           } else {
-            state.adTimers.irist = 0.45;
+            state.adTimers.irist = 0.4;
           }
         }
       }
     }
 
-    // 3. ЗРК NASAMS 6-Tube AMRAAM Launcher (balanced: 1 missile per cycle, 1 HP Lv.1-2 / 2 HP Lv.3, realistic miss chance)
+    // 3. ЗРК NASAMS 6-Tube AMRAAM Launcher (3-tube clip -> 9.0/8.0/7.0s horizontal canister reload!)
     const naLv = state.upgrades.nasams || 0;
-    if (naLv > 0) {
-      state.adTimers.nasams -= dt;
+    if (naLv > 0 && (state.reload.nasams || 0) <= 0) {
+      const naCd = naLv === 1 ? 6.2 : (naLv === 2 ? 5.3 : 4.5);
+      state.adTimers.nasams = Math.max(0, state.adTimers.nasams - dt);
       if (state.adTimers.nasams <= 0) {
-        if ((state.ammo.nasams || 0) <= 0) {
-          state.adTimers.nasams = 0.5;
+        if ((state.ammo.nasams || 0) <= 0 || (state.clip.nasams || 0) <= 0) {
+          state.adTimers.nasams = 0.45;
         } else {
           const tgt0 = pickAdTarget(true, true);
           if (tgt0) {
-            state.adTimers.nasams = naLv === 1 ? 10.5 : (naLv === 2 ? 9.0 : 7.6);
+            state.adTimers.nasams = naCd;
+            state.adCdMax.nasams = naCd;
             state.adFlash.nasams = 0.32;
             const nx = W * 0.735;
             const naDmg = naLv >= 3 ? 2 : 1;
             const missChance = (tgt0.kind === "ballistic" || tgt0.kind === "missile") ? 0.20 : 0.08;
             state.ammo.nasams -= 1;
+            state.clip.nasams = Math.max(0, Math.min(state.ammo.nasams, state.clip.nasams - 1));
             const ang = Math.atan2(tgt0.y - (groundY - 14), tgt0.x - nx);
             state.adMissiles.push({
               kind: "nasams", x: nx, y: groundY - 14,
@@ -3572,9 +3729,12 @@
             });
             sfx.nasamsLaunch(nx);
             addSmokePuff(nx, groundY - 14, 13, "rgba(253,230,138,0.32)", 1.15, -16);
+            if (state.clip.nasams <= 0 && state.ammo.nasams > 0) {
+              startSamReload("nasams");
+            }
             updateHud();
           } else {
-            state.adTimers.nasams = 0.45;
+            state.adTimers.nasams = 0.4;
           }
         }
       }
@@ -4260,10 +4420,60 @@
   // Render Deployed 3D Autonomous Air-Defense Batteries (ПЗРК Stinger, ЗРК IRIS-T SLM, ЗРК NASAMS)
   function drawAutonomousAD() {
     const vpX = W * 0.5 - cam.x * 2.4;
+    const smoothstep = (t) => {
+      const c = Math.max(0, Math.min(1, t));
+      return c * c * (3 - 2 * c);
+    };
+    const reloadTilt = (k) => {
+      const r = state.reload[k] || 0;
+      if (r <= 0) return 0;
+      const mx = Math.max(0.1, state.reloadMax[k] || 6);
+      const p = 1 - r / mx;
+      if (p < 0.18) return smoothstep(p / 0.18);
+      if (p > 0.82) return smoothstep((1 - p) / 0.18);
+      return 1;
+    };
+    const drawSamStatusBar = (ammo, clip, reload, reloadMax, cdTimer, cdMax, name, accentCol) => {
+      ctx.textAlign = "center";
+      ctx.font = "700 8px ui-monospace, monospace";
+      if (reload > 0 && ammo > 0) {
+        const frac = Math.max(0, Math.min(1, 1 - reload / Math.max(0.1, reloadMax)));
+        ctx.fillStyle = "rgba(9, 13, 20, 0.88)";
+        ctx.fillRect(-16, 4.5, 32, 3.6);
+        ctx.strokeStyle = "rgba(245, 158, 11, 0.72)";
+        ctx.lineWidth = 0.7;
+        ctx.strokeRect(-16, 4.5, 32, 3.6);
+        ctx.fillStyle = "#f59e0b";
+        ctx.fillRect(-15.3, 5.1, 30.6 * frac, 2.4);
+        ctx.fillStyle = "#fde68a";
+        ctx.fillText(`${T.reloadShort} ${reload.toFixed(1)}${T.secUnit}`, 0, 16.5);
+        return;
+      }
+      if (ammo <= 0) {
+        const blink = Math.sin(state.time * 7) > -0.2 ? "#fb7185" : "#fda4af";
+        ctx.fillStyle = blink;
+        ctx.fillText(`${name} · ${T.ammoTag} 0`, 0, 14.5);
+        return;
+      }
+      // Subtle fire-control cycle readiness micro-bar + loaded/total ammo readout
+      const readyFrac = cdTimer <= 0.45 ? 1 : Math.max(0, Math.min(1, 1 - cdTimer / Math.max(0.5, cdMax)));
+      ctx.fillStyle = "rgba(9, 13, 20, 0.72)";
+      ctx.fillRect(-13, 4.8, 26, 2.2);
+      ctx.fillStyle = readyFrac >= 0.99 ? accentCol : "rgba(148, 163, 184, 0.65)";
+      ctx.fillRect(-13, 4.8, 26 * readyFrac, 2.2);
+      const ammoStr = clip < ammo ? `${clip}/${ammo}` : `×${ammo}`;
+      ctx.fillStyle = accentCol;
+      ctx.fillText(`${name} ${ammoStr}`, 0, 15.5);
+    };
 
     // 1. ПЗРК Stinger Mobile Flank Teams (Lv.1 left flank, Lv.2+ both flanks)
     const mpLv = state.upgrades.manpads || 0;
     if (mpLv > 0) {
+      const mpAmmo = state.ammo.manpads || 0;
+      const mpClip = Math.min(mpAmmo, state.clip.manpads || 0);
+      const mpReload = state.reload.manpads || 0;
+      const mpTilt = reloadTilt("manpads");
+      const blinkOn = Math.floor(state.time * 6) % 2 === 0;
       const teams = mpLv >= 2
         ? [{ k: "manpadsL", x: W * 0.075, dir: 1 }, { k: "manpadsR", x: W * 0.925, dir: -1 }]
         : [{ k: "manpadsL", x: W * 0.075, dir: 1 }];
@@ -4287,22 +4497,28 @@
         ctx.fillRect(tm.dir > 0 ? 1 : -10, -12, 9, 5);
         ctx.fillStyle = "#0e1217";
         ctx.beginPath(); ctx.arc(-8, 0.5, 2.7, 0, Math.PI * 2); ctx.arc(8, 0.5, 2.7, 0, Math.PI * 2); ctx.fill();
-        // MANPADS operator silhouette aiming Stinger launch tube skyward
+        // MANPADS operator silhouette lowering Stinger tube during tube-swap reload
         const ox = tm.dir > 0 ? -5 : 5;
         ctx.fillStyle = "#94a3b8";
         ctx.beginPath(); ctx.arc(ox, -13.5, 2.1, 0, Math.PI * 2); ctx.fill();
         ctx.fillRect(ox - 1.6, -11.4, 3.2, 5.2);
-        ctx.strokeStyle = mpLv >= 3 ? "#fbbf24" : "#a3a893";
+        ctx.strokeStyle = mpReload > 0 ? "#fbbf24" : (mpLv >= 3 ? "#fbbf24" : "#a3a893");
         ctx.lineWidth = 2.3;
         ctx.beginPath();
-        ctx.moveTo(ox - tm.dir * 5, -9);
-        ctx.lineTo(ox + tm.dir * 9, -18.5);
+        ctx.moveTo(ox - tm.dir * 5, -9 + mpTilt * 1.4);
+        ctx.lineTo(ox + tm.dir * 9, -18.5 + mpTilt * 8.2);
         ctx.stroke();
-        const mpAmmo = state.ammo.manpads || 0;
-        ctx.fillStyle = mpAmmo > 0 ? "#86efac" : "#fb7185";
-        ctx.font = "700 8px ui-monospace, monospace";
-        ctx.textAlign = "center";
-        ctx.fillText(mpAmmo > 0 ? `ПЗРК ×${mpAmmo}` : `ПЗРК · ${T.ammoTag} 0`, 0, 12);
+        // 2 tube-clip readiness LEDs along pickup bed
+        for (let t = 0; t < CLIP_MAX.manpads; t++) {
+          ctx.fillStyle = mpReload > 0
+            ? (blinkOn ? "#f59e0b" : "#451a03")
+            : (t < mpClip ? "#4ade80" : "#1e293b");
+          ctx.fillRect(-4 + t * 5, -4.5, 3, 2);
+        }
+        drawSamStatusBar(
+          mpAmmo, mpClip, mpReload, state.reloadMax.manpads,
+          state.adTimers[tm.k], state.adCdMax[tm.k] || 5.0, "ПЗРК", "#86efac"
+        );
         ctx.restore();
       }
     }
@@ -4313,6 +4529,11 @@
       const ix = W * 0.265;
       const sx = Math.max(-5, Math.min(5, (vpX - ix) * 0.03));
       const fl = state.adFlash.irist || 0;
+      const irAmmo = state.ammo.irist || 0;
+      const irClip = Math.min(irAmmo, state.clip.irist || 0);
+      const irReload = state.reload.irist || 0;
+      const irTilt = reloadTilt("irist");
+      const blinkOn = Math.floor(state.time * 6) % 2 === 0;
       ctx.save();
       ctx.translate(ix, groundY + 2);
       if (fl > 0) {
@@ -4335,7 +4556,23 @@
       for (const wx of [-14, -5, 5, 14]) {
         ctx.beginPath(); ctx.arc(wx, 0.5, 2.7, 0, Math.PI * 2); ctx.fill();
       }
-      // 3D Elevated Vertical 8-Cell IRIS-T Launch Canisters
+      // Hydraulic lifting piston rod connecting chassis to tilted canister underside
+      const irAng = irTilt * 0.86;
+      if (irTilt > 0.04) {
+        const hx = -12 + 13 * Math.cos(irAng);
+        const hy = -8 - 13 * Math.sin(irAng);
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(4, -8);
+        ctx.lineTo(hx, hy);
+        ctx.stroke();
+      }
+      // 3D Elevated Vertical 8-Cell IRIS-T Launch Canisters (hydraulically tilts ~50 deg onto reload cradle!)
+      ctx.save();
+      ctx.translate(-12, -8);
+      ctx.rotate(-irAng);
+      ctx.translate(12, 8);
       ctx.fillStyle = "#64748b";
       ctx.beginPath();
       ctx.moveTo(-12, -26); ctx.lineTo(3, -26);
@@ -4351,22 +4588,30 @@
       }
       ctx.fillStyle = "#3b4758";
       ctx.fillRect(-12, -26, 15, 18);
-      ctx.strokeStyle = "rgba(125, 211, 252, 0.55)"; ctx.lineWidth = 0.9;
+      ctx.strokeStyle = irReload > 0 ? "rgba(245, 158, 11, 0.85)" : "rgba(125, 211, 252, 0.55)";
+      ctx.lineWidth = 0.9;
       ctx.strokeRect(-12, -26, 15, 18);
       // Individual launch tube ribs
       ctx.strokeStyle = "rgba(15, 23, 42, 0.6)";
-      for (let tx = -8; tx <= 0; tx += 4) {
+      for (let tx = -7; tx <= -2; tx += 5) {
         ctx.beginPath(); ctx.moveTo(tx, -25.5); ctx.lineTo(tx, -8.5); ctx.stroke();
       }
-      // Rotating TRML-4D phased radar indicator on top of cab
-      const rW = Math.max(1.8, Math.abs(Math.cos(state.time * 4.2)) * 5.2);
-      ctx.fillStyle = "#38bdf8";
+      // 3 canister tube-status caps along top rim (cyan = loaded, blinking amber = reloading, dark = fired)
+      for (let c = 0; c < CLIP_MAX.irist; c++) {
+        ctx.fillStyle = irReload > 0
+          ? (blinkOn ? "#f59e0b" : "#451a03")
+          : (c < irClip ? "#38bdf8" : "#0f172a");
+        ctx.fillRect(-10.8 + c * 4.8, -25.2, 3.2, 2.4);
+      }
+      ctx.restore();
+      // Rotating TRML-4D phased radar indicator (switches to amber maintenance beacon during reload!)
+      const rW = Math.max(1.8, Math.abs(Math.cos(state.time * (irReload > 0 ? 1.5 : 4.2))) * 5.2);
+      ctx.fillStyle = irReload > 0 ? (blinkOn ? "#f59e0b" : "#78350f") : "#38bdf8";
       ctx.fillRect(13 - rW * 0.5, -18.5, rW, 3);
-      const irAmmo = state.ammo.irist || 0;
-      ctx.fillStyle = irAmmo > 0 ? "#7dd3fc" : "#fb7185";
-      ctx.font = "700 8px ui-monospace, monospace";
-      ctx.textAlign = "center";
-      ctx.fillText(irAmmo > 0 ? `IRIS-T ×${irAmmo}` : `IRIS-T · ${T.ammoTag} 0`, 0, 12);
+      drawSamStatusBar(
+        irAmmo, irClip, irReload, state.reloadMax.irist,
+        state.adTimers.irist, state.adCdMax.irist || 5.8, "IRIS-T", "#7dd3fc"
+      );
       ctx.restore();
     }
 
@@ -4376,6 +4621,11 @@
       const nx = W * 0.735;
       const sx = Math.max(-5, Math.min(5, (vpX - nx) * 0.03));
       const fl = state.adFlash.nasams || 0;
+      const naAmmo = state.ammo.nasams || 0;
+      const naClip = Math.min(naAmmo, state.clip.nasams || 0);
+      const naReload = state.reload.nasams || 0;
+      const naTilt = reloadTilt("nasams");
+      const blinkOn = Math.floor(state.time * 6) % 2 === 0;
       ctx.save();
       ctx.translate(nx, groundY + 2);
       if (fl > 0) {
@@ -4392,10 +4642,10 @@
       ctx.fillRect(-17, -6, 34, 6);
       ctx.fillStyle = "#0b1017";
       ctx.beginPath(); ctx.arc(-10, 0.5, 2.5, 0, Math.PI * 2); ctx.arc(10, 0.5, 2.5, 0, Math.PI * 2); ctx.fill();
-      // 3D Angled 6-Cell AIM-120 AMRAAM Box Launcher
+      // 3D Angled 6-Cell AIM-120 AMRAAM Box Launcher (lowers horizontal onto loading cradle during reload!)
       ctx.save();
-      ctx.translate(0, -8);
-      ctx.rotate(-0.48);
+      ctx.translate(0, -8 + naTilt * 1.6);
+      ctx.rotate(-0.48 + naTilt * 0.44);
       ctx.fillStyle = "#4c5b50";
       ctx.beginPath();
       ctx.moveTo(-11, -9); ctx.lineTo(11, -9);
@@ -4403,7 +4653,8 @@
       ctx.fill();
       ctx.fillStyle = "#364239";
       ctx.fillRect(-11, -9, 22, 10);
-      ctx.strokeStyle = "rgba(251, 191, 36, 0.52)"; ctx.lineWidth = 0.9;
+      ctx.strokeStyle = naReload > 0 ? "rgba(245, 158, 11, 0.9)" : "rgba(251, 191, 36, 0.52)";
+      ctx.lineWidth = 0.9;
       ctx.strokeRect(-11, -9, 22, 10);
       // Horizontal canister divider lines
       ctx.strokeStyle = "rgba(15, 23, 42, 0.65)";
@@ -4411,18 +4662,24 @@
       ctx.moveTo(-11, -5.5); ctx.lineTo(11, -5.5);
       ctx.moveTo(-11, -2.5); ctx.lineTo(11, -2.5);
       ctx.stroke();
+      // 3 AMRAAM cell readiness LEDs on launcher face
+      for (let c = 0; c < CLIP_MAX.nasams; c++) {
+        ctx.fillStyle = naReload > 0
+          ? (blinkOn ? "#f59e0b" : "#451a03")
+          : (c < naClip ? "#fbbf24" : "#0f172a");
+        ctx.fillRect(-8.5 + c * 6.8, -8 + (c % 2) * 3.2, 3.6, 2.0);
+      }
       ctx.restore();
-      // Sentinel radar post beside launcher
-      const rw = Math.max(1.8, Math.abs(Math.sin(state.time * 4.8)) * 5.2);
+      // Sentinel radar post beside launcher (amber maintenance flash while reloading)
+      const rw = Math.max(1.8, Math.abs(Math.sin(state.time * (naReload > 0 ? 1.6 : 4.8))) * 5.2);
       ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.moveTo(13, -6); ctx.lineTo(13, -17); ctx.stroke();
-      ctx.fillStyle = "#fbbf24";
+      ctx.fillStyle = naReload > 0 ? (blinkOn ? "#f59e0b" : "#78350f") : "#fbbf24";
       ctx.fillRect(13 - rw * 0.5, -19.5, rw, 2.8);
-      const naAmmo = state.ammo.nasams || 0;
-      ctx.fillStyle = naAmmo > 0 ? "#fde68a" : "#fb7185";
-      ctx.font = "700 8px ui-monospace, monospace";
-      ctx.textAlign = "center";
-      ctx.fillText(naAmmo > 0 ? `NASAMS ×${naAmmo}` : `NASAMS · ${T.ammoTag} 0`, 0, 12);
+      drawSamStatusBar(
+        naAmmo, naClip, naReload, state.reloadMax.nasams,
+        state.adTimers.nasams, state.adCdMax.nasams || 6.2, "NASAMS", "#fde68a"
+      );
       ctx.restore();
     }
   }
