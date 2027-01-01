@@ -1201,8 +1201,57 @@
   const canvas = $("gameCanvas");
   const ctx = canvas.getContext("2d");
   let W = 400, H = 700, DPR = 1, groundY = 586, riverH = 26;
-  let stars = [], buildings = [], clouds = [], raindrops = [];
+  let stars = [], farBuildings = [], buildings = [], clouds = [], raindrops = [];
   let concretePat = null, cloudSprite = null, moonSprite = null;
+
+  // 3D Parallax Camera & Zoom Punch Rig
+  const cam = { x: 0, y: 0, tx: 0, ty: 0, zoom: 1, tZoom: 1, gyroX: 0, gyroY: 0 };
+  function kickCamZoom(amount) {
+    cam.zoom = Math.min(1.038, cam.zoom + amount);
+  }
+  function screenToWorld(sx, sy) {
+    const z = cam.zoom || 1;
+    return {
+      x: (sx - W * 0.5) / z + W * 0.5 - cam.x,
+      y: (sy - H * 0.5) / z + H * 0.5 - cam.y
+    };
+  }
+  function updateCamera(dt) {
+    if (state.mode !== "playing") {
+      // Gentle cinematic 3D orbital drift behind the tactical start menu
+      const autoX = Math.sin(state.time * 0.45) * 18;
+      const autoY = Math.cos(state.time * 0.32) * 5;
+      cam.tx = autoX + cam.gyroX * 14;
+      cam.ty = autoY + cam.gyroY * 6;
+    } else {
+      const aimNX = state.pointerX ? ((state.pointerX / Math.max(1, W)) * 2 - 1) : 0;
+      const aimNY = state.pointerY ? ((state.pointerY / Math.max(1, H)) * 2 - 1) : 0;
+      cam.tx = Math.max(-22, Math.min(22, -aimNX * 13 + cam.gyroX * 14));
+      cam.ty = Math.max(-9, Math.min(9, -aimNY * 5 + cam.gyroY * 6));
+    }
+    const lerp = Math.min(1, dt * 5.2);
+    cam.x += (cam.tx - cam.x) * lerp;
+    cam.y += (cam.ty - cam.y) * lerp;
+    cam.zoom += (1 - cam.zoom) * Math.min(1, dt * 7.5);
+
+    // Subtle 3D CSS perspective tilt on start menu hero & tactical dock
+    if (state.mode !== "playing") {
+      const ry = (cam.x / 22) * 4.2;
+      const rx = (-cam.y / 12) * 2.5;
+      const hero = document.querySelector(".hero-block");
+      const dock = document.querySelector(".tac-dock");
+      if (hero) hero.style.transform = `perspective(900px) rotateY(${ry.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg)`;
+      if (dock) dock.style.transform = `perspective(900px) rotateY(${(ry * 0.75).toFixed(2)}deg) rotateX(${(rx * 0.75).toFixed(2)}deg)`;
+    }
+  }
+  try {
+    window.addEventListener("deviceorientation", (ev) => {
+      if (typeof ev.gamma === "number" && typeof ev.beta === "number") {
+        cam.gyroX = Math.max(-1, Math.min(1, ev.gamma / 28));
+        cam.gyroY = Math.max(-1, Math.min(1, (ev.beta - 45) / 30));
+      }
+    });
+  } catch (_) {}
 
   function buildProceduralTextures() {
     // 1. Concrete micro-grain pattern for DniproGES & cooling towers
@@ -1263,33 +1312,47 @@
       });
     }
     clouds = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
+      const depth = 0.22 + Math.random() * 0.42;
       clouds.push({
-        x: Math.random() * (W + 180) - 90,
-        y: 52 + Math.random() * (groundY * 0.45),
-        scale: 0.75 + Math.random() * 0.9,
-        spd: 4 + Math.random() * 7
+        x: Math.random() * (W + 200) - 100,
+        y: 44 + Math.random() * (groundY * 0.46),
+        scale: (0.7 + Math.random() * 0.85) * (0.75 + depth * 0.5),
+        spd: (3.5 + Math.random() * 6.5) * (0.6 + depth),
+        depth
       });
     }
     raindrops = [];
     for (let i = 0; i < 55; i++) {
       raindrops.push({ x: Math.random() * W, y: Math.random() * groundY, len: 10 + Math.random() * 12, spd: 460 + Math.random() * 180 });
     }
+    // Far hazy background industrial skyline layer (3D atmospheric depth)
+    farBuildings = [];
+    let fx = -48;
+    while (fx < W + 64) {
+      const fw = 20 + Math.random() * 34;
+      const fh = 32 + Math.random() * 76;
+      const isCrane = Math.random() < 0.14;
+      farBuildings.push({ x: fx, w: fw, h: fh, isCrane, blinkPhase: Math.random() * 6.28 });
+      fx += fw + 3 + Math.random() * 8;
+    }
+    // Mid-ground 3D extruded Zaporizhzhia city blocks
     buildings = [];
-    let bx = -4;
-    while (bx < W + 24) {
-      const bw = 15 + Math.random() * 25;
-      const bh = 22 + Math.random() * 58;
+    let bx = -36;
+    while (bx < W + 48) {
+      const bw = 16 + Math.random() * 26;
+      const bh = 24 + Math.random() * 58;
       const zone = bx < W * 0.34 ? 0 : (bx < W * 0.67 ? 1 : 2);
-      const hasAntenna = Math.random() < 0.25;
+      const hasAntenna = Math.random() < 0.24;
+      const depth = 0.65 + Math.random() * 0.35;
       const wins = [];
       for (let wy = 7; wy < bh - 7; wy += 8) {
         for (let wx = 4; wx < bw - 5; wx += 6.5) {
           if (Math.random() < 0.46) wins.push({ wx, wy, warm: Math.random() < 0.78 });
         }
       }
-      buildings.push({ x: bx, w: bw, h: bh, zone, hasAntenna, wins });
-      bx += bw + 1.5;
+      buildings.push({ x: bx, w: bw, h: bh, zone, hasAntenna, depth, wins });
+      bx += bw + 2.5;
     }
   }
 
@@ -1654,6 +1717,7 @@
       });
     if (!candidates.length) return;
     state.patriotCharge = 0;
+    kickCamZoom(0.016);
     sfx.patriot();
     haptic("impact", "heavy");
     const count = Math.min(4, candidates.length);
@@ -1680,7 +1744,8 @@
       const a = (k / 5) * Math.PI * 2 + Math.random() * 0.7;
       lobes.push({ ox: Math.cos(a) * maxR * 0.28, oy: Math.sin(a) * maxR * 0.28, sr: 0.45 + Math.random() * 0.35 });
     }
-    state.bursts.push({ x, y, r: 8, maxR, life: 0.38, maxLife: 0.38, isPatriot, lobes });
+    state.bursts.push({ x, y, r: 8, maxR, life: 0.38, maxLife: 0.38, isPatriot, lobes, tilt: (Math.random() - 0.5) * 0.48 });
+    kickCamZoom(isPatriot ? 0.018 : 0.007);
     state.skyFlash = Math.max(state.skyFlash, isPatriot ? 0.22 : 0.12);
     addSmokePuff(x, y, maxR * 0.38, isPatriot ? "rgba(186,230,253,0.22)" : "rgba(51,65,85,0.38)", 2.2, -9);
     sfx.burst(x);
@@ -1711,6 +1776,7 @@
           state.patriotCharge = Math.min(100, state.patriotCharge + pBonus);
           if (e.kind === "ballistic") {
             sfx.ballisticBoom(e.x);
+            kickCamZoom(0.025);
             state.skyFlash = Math.max(state.skyFlash, 0.36);
             state.shake = Math.max(state.shake, 11);
             addParticles(e.x, e.y, "#e0f2fe", 34, 310, 0.85, true);
@@ -1777,6 +1843,7 @@
     plant.hitFlash = 0.48;
     state.combo = 1;
     state.shake = 18;
+    kickCamZoom(0.026);
     state.blackoutFlash = 0.46;
     sfx.plantHit(plant.x);
     haptic("notify", "error");
@@ -2025,6 +2092,7 @@
           const dist = Math.hypot(dx, dy) || 1;
           if (wn.kind === "ballistic") {
             sfx.sonicBoom(wn.x);
+            kickCamZoom(0.018);
             state.skyFlash = Math.max(state.skyFlash, 0.18);
             state.shake = Math.max(state.shake, 5);
             state.enemies.push({
@@ -2202,6 +2270,8 @@
   function drawPowerPlant(p) {
     const alive = p.hp > 0;
     const damaged = p.hp === 1;
+    const vpX = W * 0.5 - cam.x * 2.4;
+    const sx = Math.max(-9, Math.min(9, (vpX - p.x) * 0.045));
     ctx.save();
     ctx.translate(p.x, p.y);
 
@@ -2230,7 +2300,28 @@
     const rimCol = !alive ? "#1f2937" : (damaged ? "rgba(251,146,60,0.65)" : "rgba(203,213,225,0.42)");
 
     if (p.kind === "ges") {
-      // Realistic DniproGES concrete gravity dam, buttress piers, foaming spillway & turbine hall
+      // 3D Extruded DniproGES concrete gravity dam: angled upper roadway deck, recessed 3D spillways & 3D turbine hall
+      // 3D Top Roadway Slab receding toward horizon
+      ctx.fillStyle = alive ? "#344459" : "#121926";
+      ctx.beginPath();
+      ctx.moveTo(-44, -31); ctx.quadraticCurveTo(0, -40, 44, -31);
+      ctx.lineTo(44 + sx * 0.85, -36.5); ctx.quadraticCurveTo(sx * 0.85, -45.5, -44 + sx * 0.85, -36.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = alive ? "rgba(226, 232, 240, 0.25)" : "rgba(51, 65, 85, 0.25)";
+      ctx.lineWidth = 0.8; ctx.stroke();
+
+      // 3D Extruded Concrete Side Wing Wall
+      if (Math.abs(sx) > 0.6) {
+        const isR = sx > 0;
+        const bx0 = isR ? 48 : -48, tx0 = isR ? 44 : -44;
+        ctx.fillStyle = isR ? (alive ? "#1c2839" : "#0b101a") : (alive ? "#0f1726" : "#070b13");
+        ctx.beginPath();
+        ctx.moveTo(tx0, -31); ctx.lineTo(tx0 + sx * 0.85, -36.5);
+        ctx.lineTo(bx0 + sx * 0.85, -3); ctx.lineTo(bx0, 0); ctx.closePath();
+        ctx.fill();
+      }
+
       ctx.fillStyle = bodyFill;
       ctx.beginPath();
       ctx.moveTo(-48, 0); ctx.lineTo(-44, -31); ctx.quadraticCurveTo(0, -40, 44, -31); ctx.lineTo(48, 0); ctx.closePath();
@@ -2244,25 +2335,25 @@
       ctx.fillStyle = damShade;
       ctx.fill();
 
-      // Spillway arches, warm turbine gallery lights & cascading whitewater foam
+      // Spillway arches with 3D recessed inner pier depth, warm lamps & cascading whitewater foam
       for (let i = -32; i <= 32; i += 10.6) {
-        // Dark arched spillway bay
-        ctx.fillStyle = "#09101d";
+        ctx.fillStyle = "#060b14";
         ctx.beginPath();
-        ctx.roundRect(i - 3.2, -23, 6.4, 23, [3, 3, 0, 0]);
+        ctx.roundRect(i - 3.3, -23, 6.6, 23, [3, 3, 0, 0]);
         ctx.fill();
+        // 3D inner concrete cheek inside each recessed spillway arch
+        ctx.fillStyle = alive ? "rgba(51, 65, 85, 0.52)" : "rgba(20, 28, 40, 0.5)";
+        if (sx >= 0) ctx.fillRect(i - 3.3, -21, 1.5, 21);
+        else ctx.fillRect(i + 1.8, -21, 1.5, 21);
         if (alive) {
-          // Animated rushing water sheet + boiling foam at base
           const flow = 0.5 + 0.5 * Math.sin(state.time * 11 + i);
           const wg = ctx.createLinearGradient(0, -21, 0, 0);
           wg.addColorStop(0, `rgba(148, 197, 235, ${0.22 + flow * 0.14})`);
           wg.addColorStop(1, `rgba(224, 242, 254, ${0.42 + flow * 0.2})`);
           ctx.fillStyle = wg;
-          ctx.fillRect(i - 2.3, -19, 4.6, 19);
-          // Frothy mist cushion right at river level
+          ctx.fillRect(i - 2.1, -19, 4.2, 19);
           ctx.fillStyle = `rgba(224, 242, 254, ${0.32 + flow * 0.18})`;
           ctx.beginPath(); ctx.ellipse(i, -1, 4.8, 2.2 + flow, 0, 0, Math.PI * 2); ctx.fill();
-          // Warm sodium road lamps along the dam bridge deck
           if (!damaged || Math.sin(state.time * 18 + i) < 0.35) {
             ctx.fillStyle = "#fef08a";
             ctx.fillRect(i - 1.2, -31.5, 2.4, 2.2);
@@ -2270,7 +2361,21 @@
         }
       }
 
-      // Upper hydroelectric turbine hall + illuminated windows + steel gantry crane
+      // 3D Extruded Upper Hydroelectric Turbine Hall (roof slab + shaded side + illuminated front)
+      const thSx = sx * 0.72;
+      ctx.fillStyle = alive ? "#334155" : "#141c2b";
+      ctx.beginPath();
+      ctx.moveTo(-23, -42); ctx.lineTo(23, -42);
+      ctx.lineTo(23 + thSx, -46.5); ctx.lineTo(-23 + thSx, -46.5); ctx.closePath();
+      ctx.fill();
+      if (Math.abs(thSx) > 0.5) {
+        const edge = thSx > 0 ? 23 : -23;
+        ctx.fillStyle = thSx > 0 ? (alive ? "#182233" : "#0b101a") : (alive ? "#0e1522" : "#070b13");
+        ctx.beginPath();
+        ctx.moveTo(edge, -42); ctx.lineTo(edge + thSx, -46.5);
+        ctx.lineTo(edge + thSx, -35.5); ctx.lineTo(edge, -31); ctx.closePath();
+        ctx.fill();
+      }
       ctx.fillStyle = alive ? "#1f2a3a" : "#0e1420";
       ctx.fillRect(-23, -42, 46, 11);
       ctx.strokeStyle = rimCol; ctx.lineWidth = 1; ctx.strokeRect(-23, -42, 46, 11);
@@ -2281,19 +2386,40 @@
           ctx.fillRect(wx, -39, 3.6, 5.5);
         }
       }
-      // Rooftop steel gantry crane & red aviation beacon
+      // 3D Rooftop steel gantry crane (rear depth frame + front frame) & red aviation beacon
+      ctx.strokeStyle = alive ? "rgba(100, 116, 139, 0.45)" : "#151f2e"; ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-14 + thSx * 0.65, -45); ctx.lineTo(-12 + thSx * 0.65, -54);
+      ctx.lineTo(14 + thSx * 0.65, -54); ctx.lineTo(16 + thSx * 0.65, -45);
+      ctx.stroke();
       ctx.strokeStyle = alive ? "#64748b" : "#1e293b"; ctx.lineWidth = 1.3;
       ctx.beginPath();
       ctx.moveTo(-14, -42); ctx.lineTo(-12, -51); ctx.lineTo(14, -51); ctx.lineTo(16, -42);
       ctx.moveTo(-12, -47); ctx.lineTo(14, -47);
+      ctx.moveTo(-12, -51); ctx.lineTo(-12 + thSx * 0.65, -54);
+      ctx.moveTo(14, -51); ctx.lineTo(14 + thSx * 0.65, -54);
       ctx.stroke();
       if (alive && Math.sin(state.time * 5) > -0.2) {
         ctx.fillStyle = "#ef4444";
         ctx.beginPath(); ctx.arc(14, -52.5, 1.8, 0, Math.PI * 2); ctx.fill();
       }
     } else if (p.kind === "thermal") {
-      // Realistic Thermal Power Plant: boiler hall + twin 3D hyperbolic concrete cooling towers + striped stack
-      // Base turbine/boiler hall
+      // 3D Thermal Power Plant: extruded boiler hall + twin 3D hyperbolic cooling towers with visible elliptical hollow mouths
+      const bhSx = sx * 0.78;
+      // 3D Boiler Hall Roof & Shaded Side Wall
+      ctx.fillStyle = alive ? "#2a374b" : "#121926";
+      ctx.beginPath();
+      ctx.moveTo(-35, -15); ctx.lineTo(23, -15);
+      ctx.lineTo(23 + bhSx, -20); ctx.lineTo(-35 + bhSx, -20); ctx.closePath();
+      ctx.fill();
+      if (Math.abs(bhSx) > 0.5) {
+        const edge = bhSx > 0 ? 23 : -35;
+        ctx.fillStyle = bhSx > 0 ? (alive ? "#162030" : "#0b101a") : (alive ? "#0d1421" : "#070b13");
+        ctx.beginPath();
+        ctx.moveTo(edge, -15); ctx.lineTo(edge + bhSx, -20);
+        ctx.lineTo(edge + bhSx, -3); ctx.lineTo(edge, 0); ctx.closePath();
+        ctx.fill();
+      }
       ctx.fillStyle = alive ? "#1b2434" : "#0d121d";
       ctx.fillRect(-35, -15, 58, 15);
       ctx.strokeStyle = rimCol; ctx.lineWidth = 1; ctx.strokeRect(-35, -15, 58, 15);
@@ -2304,7 +2430,7 @@
           ctx.fillRect(wx, -11, 4, 4.5);
         }
       }
-      // Twin realistic 3D-shaded hyperbolic concrete cooling towers
+      // Twin realistic 3D-shaded hyperbolic concrete cooling towers with 3D hollow elliptical rims!
       for (const ox of [-18, 10]) {
         const g = ctx.createLinearGradient(ox - 13, 0, ox + 13, 0);
         if (!alive) { g.addColorStop(0, "#0b1019"); g.addColorStop(1, "#171f2e"); }
@@ -2312,7 +2438,7 @@
         else {
           g.addColorStop(0, "#151d2b");
           g.addColorStop(0.32, "#293548");
-          g.addColorStop(0.68, "#475569"); // cool moonlight grazing right curvature
+          g.addColorStop(0.68, "#4c5c72");
           g.addColorStop(1, "#1c2636");
         }
         ctx.fillStyle = g;
@@ -2321,22 +2447,42 @@
         ctx.lineTo(ox + 9.8, -39); ctx.quadraticCurveTo(ox + 7.5, -19, ox + 13.5, 0); ctx.closePath();
         ctx.fill();
         ctx.strokeStyle = rimCol; ctx.lineWidth = 1; ctx.stroke();
-        // Horizontal concrete ring bands + warm interior intake glow at base
-        ctx.strokeStyle = "rgba(15, 23, 42, 0.45)"; ctx.lineWidth = 0.8;
+
+        // 3D curved horizontal concrete cylinder rings
+        ctx.strokeStyle = "rgba(15, 23, 42, 0.48)"; ctx.lineWidth = 0.85;
         ctx.beginPath();
-        ctx.moveTo(ox - 9.5, -26); ctx.lineTo(ox + 9.5, -26);
-        ctx.moveTo(ox - 10.5, -14); ctx.lineTo(ox + 10.5, -14);
+        ctx.moveTo(ox - 9.3, -26); ctx.quadraticCurveTo(ox, -23.6, ox + 9.3, -26);
+        ctx.moveTo(ox - 10.6, -14); ctx.quadraticCurveTo(ox, -11.4, ox + 10.6, -14);
+        ctx.stroke();
+
+        // 3D Elliptical Hollow Cooling Tower Mouth (dark interior + moonlit back lip!)
+        const mouthG = ctx.createLinearGradient(ox - 9, -39, ox + 9, -39);
+        mouthG.addColorStop(0, "#1e293b");
+        mouthG.addColorStop(0.5, "#060b14");
+        mouthG.addColorStop(1, "#0f172a");
+        ctx.fillStyle = mouthG;
+        ctx.beginPath();
+        ctx.ellipse(ox, -39, 9.8, 3.1, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = alive ? "rgba(203, 213, 225, 0.52)" : "rgba(71, 85, 105, 0.35)";
+        ctx.lineWidth = 1.05;
         ctx.stroke();
         if (alive) {
           ctx.fillStyle = "rgba(251, 191, 36, 0.22)";
           ctx.fillRect(ox - 11, -3.5, 22, 3.5);
         }
       }
-      // Tall tapered industrial stack with authentic red-white aviation bands & glowing red beacon
-      ctx.fillStyle = alive ? "#475569" : "#111724";
+      // Tall tapered 3D industrial stack with red-white aviation bands, 3D flue rim & glowing beacon
+      const stackG = ctx.createLinearGradient(25, 0, 35, 0);
+      stackG.addColorStop(0, alive ? "#2a3444" : "#0b1019");
+      stackG.addColorStop(0.65, alive ? "#58687e" : "#151d2b");
+      stackG.addColorStop(1, alive ? "#1f2937" : "#0b1019");
+      ctx.fillStyle = stackG;
       ctx.beginPath();
       ctx.moveTo(25, 0); ctx.lineTo(27.2, -52); ctx.lineTo(32.8, -52); ctx.lineTo(35, 0); ctx.closePath();
       ctx.fill();
+      ctx.fillStyle = "#080d17";
+      ctx.beginPath(); ctx.ellipse(30, -52, 2.8, 1.0, 0, 0, Math.PI * 2); ctx.fill();
       if (alive) {
         ctx.fillStyle = "#b91c1c";
         ctx.fillRect(27.2, -49, 5.6, 5);
@@ -2355,11 +2501,50 @@
         }
       }
     } else {
-      // Realistic PS-330 High-Voltage Substation: concrete pad, ribbed oil transformers, porcelain bushings, lattice portals & catenary cables
-      ctx.fillStyle = alive ? "#1e2736" : "#0e131e";
-      ctx.fillRect(-35, -6, 70, 6);
-      // 3 Heavy ribbed oil-cooled autotransformer units
+      // 3D PS-330 High-Voltage Substation: perspective concrete pad, 3D extruded oil transformers & depth-layered lattice portals
+      const padSx = sx * 0.72;
+      ctx.fillStyle = alive ? "#283549" : "#121826";
+      ctx.beginPath();
+      ctx.moveTo(-36, -6); ctx.lineTo(36, -6);
+      ctx.lineTo(34 + padSx, -11); ctx.lineTo(-34 + padSx, -11); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = alive ? "#1a2230" : "#0d121c";
+      ctx.fillRect(-36, -6, 72, 6);
+
+      // Rear depth-offset HV steel lattice portal (gives genuine 3D truss cage depth!)
+      const portSx = sx * 0.75, portSy = -5.5;
+      ctx.strokeStyle = alive ? "rgba(71, 85, 105, 0.52)" : "rgba(30, 41, 59, 0.4)";
+      ctx.lineWidth = 1.0;
+      for (const ox of [-26, 26]) {
+        const rx = ox + portSx;
+        ctx.beginPath();
+        ctx.moveTo(rx - 4.5, -10); ctx.lineTo(rx - 1.5, -45 + portSy); ctx.lineTo(rx + 1.5, -45 + portSy); ctx.lineTo(rx + 4.5, -10);
+        ctx.moveTo(rx - 7, -37 + portSy); ctx.lineTo(rx + 7, -37 + portSy);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(-26 + portSx, -37 + portSy); ctx.lineTo(26 + portSx, -37 + portSy);
+      ctx.stroke();
+
+      // 3 Heavy 3D Isometric-Extruded Oil-Cooled Autotransformer Units
+      const trSx = sx * 0.46;
       for (const tx of [-22, 0, 22]) {
+        // 3D Top Transformer Deck
+        ctx.fillStyle = alive ? "#475569" : "#172030";
+        ctx.beginPath();
+        ctx.moveTo(tx - 8.5, -22); ctx.lineTo(tx + 8.5, -22);
+        ctx.lineTo(tx + 8.5 + trSx, -25.8); ctx.lineTo(tx - 8.5 + trSx, -25.8); ctx.closePath();
+        ctx.fill();
+        // 3D Shaded Transformer Side Wall
+        if (Math.abs(trSx) > 0.4) {
+          const edge = trSx > 0 ? (tx + 8.5) : (tx - 8.5);
+          ctx.fillStyle = trSx > 0 ? (alive ? "#243044" : "#0e1420") : (alive ? "#111827" : "#080c14");
+          ctx.beginPath();
+          ctx.moveTo(edge, -22); ctx.lineTo(edge + trSx, -25.8);
+          ctx.lineTo(edge + trSx, -9.8); ctx.lineTo(edge, -6); ctx.closePath();
+          ctx.fill();
+        }
+        // Front Ribbed Tank
         const tg = ctx.createLinearGradient(tx - 8, 0, tx + 8, 0);
         tg.addColorStop(0, alive ? "#1f2937" : "#0d121d");
         tg.addColorStop(0.65, alive ? "#3b485c" : "#161e2c");
@@ -2367,19 +2552,18 @@
         ctx.fillStyle = p.hitFlash > 0 ? "#fb7185" : tg;
         ctx.fillRect(tx - 8.5, -22, 17, 16);
         ctx.strokeStyle = rimCol; ctx.lineWidth = 0.9; ctx.strokeRect(tx - 8.5, -22, 17, 16);
-        // Cooling radiator fins
         ctx.strokeStyle = "rgba(15, 23, 42, 0.65)"; ctx.lineWidth = 1;
         for (let fx = tx - 6; fx <= tx + 6; fx += 3) {
           ctx.beginPath(); ctx.moveTo(fx, -20); ctx.lineTo(fx, -7.5); ctx.stroke();
         }
-        // Angled ceramic HV bushings on top
+        // Angled ceramic HV bushings rising from the 3D roof deck
         ctx.strokeStyle = alive ? "#94a3b8" : "#334155"; ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(tx - 3, -22); ctx.lineTo(tx - 5, -28);
-        ctx.moveTo(tx + 3, -22); ctx.lineTo(tx + 5, -28);
+        ctx.moveTo(tx - 3 + trSx * 0.4, -23.5); ctx.lineTo(tx - 5 + trSx * 0.4, -29.5);
+        ctx.moveTo(tx + 3 + trSx * 0.4, -23.5); ctx.lineTo(tx + 5 + trSx * 0.4, -29.5);
         ctx.stroke();
       }
-      // Steel lattice HV gantry towers + drooping catenary overhead busbars
+      // Front Steel Lattice HV Gantry Towers + 3D Depth Cross-Ties + Drooping Catenary Busbars
       ctx.strokeStyle = alive ? "#64748b" : "#243042"; ctx.lineWidth = 1.15;
       for (const ox of [-26, 26]) {
         ctx.beginPath();
@@ -2387,9 +2571,11 @@
         ctx.moveTo(ox - 8, -37); ctx.lineTo(ox + 8, -37);
         ctx.moveTo(ox - 4, -29); ctx.lineTo(ox + 4, -21);
         ctx.moveTo(ox + 4, -29); ctx.lineTo(ox - 4, -21);
+        // 3D depth cross-members linking front portal to rear portal
+        ctx.moveTo(ox, -45); ctx.lineTo(ox + portSx, -45 + portSy);
+        ctx.moveTo(ox, -37); ctx.lineTo(ox + portSx, -37 + portSy);
         ctx.stroke();
       }
-      // Overhead steel truss beam & drooping HV bus lines
       ctx.beginPath();
       ctx.moveTo(-26, -37); ctx.lineTo(26, -37);
       ctx.stroke();
@@ -2398,7 +2584,6 @@
       ctx.moveTo(-26, -42); ctx.quadraticCurveTo(0, -34, 26, -42);
       ctx.moveTo(-26, -37); ctx.quadraticCurveTo(0, -29, 26, -37);
       ctx.stroke();
-      // Warm yard floodlights + live realistic HV corona electric discharge
       if (alive) {
         ctx.fillStyle = "#fef08a";
         ctx.fillRect(-13, -7, 2.5, 2.5);
@@ -2406,10 +2591,10 @@
         if (Math.sin(state.time * 17) > (damaged ? -0.35 : 0.45)) {
           ctx.strokeStyle = "rgba(186, 230, 253, 0.9)"; ctx.lineWidth = 1.4;
           ctx.beginPath();
-          ctx.moveTo(-5, -28);
-          ctx.lineTo(-1, -32 + (Math.random() - 0.5) * 4);
-          ctx.lineTo(3, -29 + (Math.random() - 0.5) * 4);
-          ctx.lineTo(5, -28);
+          ctx.moveTo(-5, -29);
+          ctx.lineTo(-1, -33 + (Math.random() - 0.5) * 4);
+          ctx.lineTo(3, -30 + (Math.random() - 0.5) * 4);
+          ctx.lineTo(5, -29);
           ctx.stroke();
         }
       }
@@ -2450,12 +2635,33 @@
   }
 
   function drawTurret(tr) {
+    const turSx = Math.max(-4.5, Math.min(4.5, ((W * 0.5 - cam.x * 2.4) - tr.x) * 0.028));
     ctx.save();
     ctx.translate(tr.x, tr.y);
 
-    // Defensive earth/sandbag revetment berm
+    // 3D Warm Ground-Bounce Muzzle Light Pool when firing!
+    if (tr.flash > 0) {
+      const fa = Math.min(1, tr.flash / 0.085);
+      const gl = ctx.createRadialGradient(0, 1, 2, 0, 2, 34);
+      gl.addColorStop(0, `rgba(253, 224, 71, ${fa * 0.48})`);
+      gl.addColorStop(0.55, `rgba(251, 146, 60, ${fa * 0.22})`);
+      gl.addColorStop(1, "rgba(251, 146, 60, 0)");
+      ctx.fillStyle = gl;
+      ctx.beginPath(); ctx.ellipse(0, 2, 34, 9.5, 0, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Defensive earth/sandbag revetment berm + soft 3D contact shadow
+    ctx.fillStyle = "rgba(2, 6, 14, 0.55)";
+    ctx.beginPath(); ctx.ellipse(0, 5.2, 23, 3.8, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#141b24";
     ctx.beginPath(); ctx.ellipse(0, 3, 24, 5.5, 0, Math.PI, 0); ctx.fill();
+
+    // 3D Sloped Top Armor Glacis Deck (receding toward vanishing point)
+    ctx.fillStyle = "#536058";
+    ctx.beginPath();
+    ctx.moveTo(-17, -6); ctx.lineTo(17, -6);
+    ctx.lineTo(14.5 + turSx, -8.8); ctx.lineTo(-14.5 + turSx, -8.8); ctx.closePath();
+    ctx.fill();
 
     // Realistic Gepard 1A2 tracked Leopard-1 armored hull (dark NATO olive-charcoal steel)
     const hullGrad = ctx.createLinearGradient(0, -8, 0, 4);
@@ -2476,6 +2682,21 @@
       ctx.beginPath(); ctx.arc(wx, 2.8, 1.7, 0, Math.PI * 2); ctx.fill();
     }
 
+    // 3D Extruded Gepard Turret Roof & Shaded Side Cheek
+    ctx.fillStyle = "#5e6c63";
+    ctx.beginPath();
+    ctx.moveTo(-9, -15.5); ctx.lineTo(9, -15.5);
+    ctx.lineTo(7.5 + turSx * 0.8, -18); ctx.lineTo(-7.5 + turSx * 0.8, -18); ctx.closePath();
+    ctx.fill();
+    if (Math.abs(turSx) > 0.35) {
+      const topE = turSx > 0 ? 9 : -9, botE = turSx > 0 ? 13 : -12;
+      ctx.fillStyle = turSx > 0 ? "#242d28" : "#151a17";
+      ctx.beginPath();
+      ctx.moveTo(topE, -15.5); ctx.lineTo((turSx > 0 ? 7.5 : -7.5) + turSx * 0.8, -18);
+      ctx.lineTo(botE + turSx * 0.6, -8); ctx.lineTo(botE, -5.5); ctx.closePath();
+      ctx.fill();
+    }
+
     // Angular Gepard armored turret body + smoke-grenade launchers
     const turGrad = ctx.createLinearGradient(-12, -16, 12, -5);
     turGrad.addColorStop(0, "#505c54");
@@ -2488,13 +2709,15 @@
     ctx.strokeStyle = state.overheated ? "rgba(251, 113, 133, 0.8)" : "rgba(203, 213, 225, 0.3)";
     ctx.lineWidth = 1; ctx.stroke();
 
-    // Front Ku-band tracking radar dome + rotating rear S-band search radar bar
+    // Front Ku-band tracking radar dome + rotating rear S-band search radar bar + 3D elliptical sweep disc
     ctx.fillStyle = "#64748b";
     ctx.beginPath(); ctx.arc(0, -11.5, 3.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = state.overheated ? "#f43f5e" : "#38bdf8";
     ctx.beginPath(); ctx.arc(0, -11.5, 1.2, 0, Math.PI * 2); ctx.fill();
 
     const dishW = Math.max(2.2, Math.abs(Math.cos(tr.radarAng)) * 9.5);
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.16)"; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.ellipse(-3, -22.2, 9.5, 2.4, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(-3, -15.5); ctx.lineTo(-3, -22); ctx.stroke();
     ctx.fillStyle = "#cbd5e1";
@@ -2545,7 +2768,14 @@
 
   function drawEnemy(e) {
     ctx.save();
-    // Realistic exhaust contrails & condensation trails
+    // 3D Approach Depth Scale (starts distant 0.64x high in sky, scales smoothly up to 1.16x near plants!)
+    const depthFrac = Math.max(0, Math.min(1, (e.y + 22) / Math.max(1, groundY)));
+    const zScale = 0.64 + 0.52 * Math.pow(depthFrac, 0.85);
+    const latV = e.vx + (e.weaveAmp > 0 ? Math.cos(e.age * e.weaveFreq + e.phase) * e.weaveAmp * e.weaveFreq : 0);
+    const bank = Math.max(-0.82, Math.min(0.82, latV / Math.max(90, e.speed * 1.15)));
+    const bankScaleX = 1 - Math.abs(bank) * 0.25;
+
+    // Realistic exhaust contrails & condensation trails (depth-tapered!)
     if (e.trail.length > 1) {
       for (let i = 1; i < e.trail.length; i++) {
         const a = i / e.trail.length;
@@ -2555,22 +2785,22 @@
           : (e.kind === "kab" ? `rgba(203, 213, 225, ${a * 0.24})`
           : (e.kind === "jet" ? `rgba(253, 186, 116, ${a * 0.45})`
           : (e.kind === "decoy" ? `rgba(196, 181, 253, ${a * 0.24})` : `rgba(148, 163, 184, ${a * 0.22})`))));
-        ctx.lineWidth = e.kind === "ballistic" ? 5.2 * a : (e.kind === "missile" ? 3.8 * a : (e.kind === "jet" ? 2.6 * a : 1.6 * a));
+        ctx.lineWidth = (e.kind === "ballistic" ? 5.2 : (e.kind === "missile" ? 3.8 : (e.kind === "jet" ? 2.6 : 1.6))) * a * zScale;
         ctx.beginPath(); ctx.moveTo(e.trail[i - 1].x, e.trail[i - 1].y); ctx.lineTo(e.trail[i].x, e.trail[i].y); ctx.stroke();
       }
     }
 
-    // Subtle military HUD target acquisition corners (keeps dark-camo aircraft 100% readable at night!)
+    // Subtle military HUD target acquisition corners (scales cleanly with 3D target depth!)
     if (e.kind !== "decoy") {
       const danger = e.y > groundY * 0.7 || e.kind === "ballistic";
-      const bRad = e.radius + (danger ? 7 : 5);
+      const bRad = e.radius * zScale + (danger ? 7 : 5);
       const bCol = e.kind === "ballistic"
         ? `rgba(255, 255, 255, ${0.55 + 0.45 * Math.abs(Math.sin(state.time * 24))})`
         : (danger ? `rgba(244, 63, 94, ${0.48 + 0.42 * Math.abs(Math.sin(state.time * 16))})`
         : (e.kind === "kab" ? "rgba(251, 191, 36, 0.55)"
         : (e.kind === "missile" ? "rgba(251, 146, 60, 0.55)" : "rgba(248, 113, 113, 0.28)")));
       ctx.strokeStyle = bCol; ctx.lineWidth = danger ? 1.55 : 1.05;
-      const c = e.kind === "ballistic" ? 6 : 4.5;
+      const c = (e.kind === "ballistic" ? 6 : 4.5) * Math.max(0.85, zScale);
       ctx.beginPath();
       ctx.moveTo(e.x - bRad, e.y - bRad + c); ctx.lineTo(e.x - bRad, e.y - bRad); ctx.lineTo(e.x - bRad + c, e.y - bRad);
       ctx.moveTo(e.x + bRad - c, e.y - bRad); ctx.lineTo(e.x + bRad, e.y - bRad); ctx.lineTo(e.x + bRad, e.y - bRad + c);
@@ -2582,6 +2812,9 @@
     const angle = Math.atan2(e.vy, e.vx);
     ctx.translate(e.x, e.y);
     ctx.rotate(angle - Math.PI / 2);
+    // Atmospheric aerial perspective + 3D depth scaling + dynamic 3D wing-bank foreshortening
+    ctx.globalAlpha = 0.82 + depthFrac * 0.18;
+    ctx.scale(zScale * bankScaleX, zScale);
 
     if (e.kind === "decoy") {
       // EW foam glider / chaff radar ghost echo
@@ -2595,6 +2828,7 @@
       ctx.fillStyle = `rgba(224, 242, 254, ${flicker * 0.9})`;
       ctx.fillRect(Math.sin(state.time * 18 + e.phase) * 9, -8, 2.5, 1.4);
       ctx.fillRect(Math.cos(state.time * 21 + e.phase) * 8, 5, 2.2, 1.4);
+      ctx.scale(1 / bankScaleX, 1);
       ctx.rotate(-(angle - Math.PI / 2));
       ctx.fillStyle = `rgba(233, 213, 255, ${flicker})`;
       ctx.font = "800 11px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -2815,60 +3049,177 @@
   }
 
   function draw() {
-    ctx.save();
-    if (state.shake > 0.2) {
-      ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
-    }
+    const shakeX = state.shake > 0.2 ? (Math.random() - 0.5) * state.shake : 0;
+    const shakeY = state.shake > 0.2 ? (Math.random() - 0.5) * state.shake : 0;
 
-    // Night sky gradient with dynamic sky/lightning illumination
-    const sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, "#03060f");
-    sky.addColorStop(0.55, "#091225");
-    sky.addColorStop(1, "#12203b");
+    // -----------------------------------------------------------------------
+    // LAYER 0: Deep nocturnal sky gradient & atmospheric horizon glow (full-bleed)
+    // -----------------------------------------------------------------------
+    const sky = ctx.createLinearGradient(0, -40, 0, H + 40);
+    sky.addColorStop(0, "#02050c");
+    sky.addColorStop(0.48, "#071022");
+    sky.addColorStop(0.84, "#11203d");
+    sky.addColorStop(1, "#162a4d");
     ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(-50, -50, W + 100, H + 100);
 
-    // Crisp crescent moon & soft atmospheric halo
+    // Subtle atmospheric horizon haze behind the city
+    const hazY = groundY + cam.y * 0.35;
+    const haze = ctx.createLinearGradient(0, hazY - 120, 0, hazY + 12);
+    haze.addColorStop(0, "rgba(20, 38, 72, 0)");
+    haze.addColorStop(0.65, "rgba(26, 48, 86, 0.28)");
+    haze.addColorStop(1, "rgba(38, 66, 112, 0.36)");
+    ctx.fillStyle = haze;
+    ctx.fillRect(-50, hazY - 120, W + 100, 136);
+
+    // -----------------------------------------------------------------------
+    // LAYER 1: Deep Sky — Crescent Moon & Twinkling Stars (0.16x 3D parallax)
+    // -----------------------------------------------------------------------
     const mx = W * 0.84, my = Math.max(76, H * 0.14);
-    const moonGlow = ctx.createRadialGradient(mx, my, 6, mx, my, 82);
-    moonGlow.addColorStop(0, "rgba(186, 230, 253, 0.24)");
+    ctx.save();
+    ctx.translate(cam.x * 0.16 + shakeX * 0.2, cam.y * 0.16 + shakeY * 0.2);
+    const moonGlow = ctx.createRadialGradient(mx, my, 6, mx, my, 86);
+    moonGlow.addColorStop(0, "rgba(186, 230, 253, 0.26)");
     moonGlow.addColorStop(0.5, "rgba(147, 197, 253, 0.08)");
     moonGlow.addColorStop(1, "rgba(186, 230, 253, 0)");
     ctx.fillStyle = moonGlow;
-    ctx.beginPath(); ctx.arc(mx, my, 82, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(mx, my, 86, 0, Math.PI * 2); ctx.fill();
     if (moonSprite) ctx.drawImage(moonSprite, mx - 24, my - 24);
 
-    // Twinkling stars
     for (const st of stars) {
       const a = 0.22 + 0.62 * (0.5 + 0.5 * Math.sin(state.time * st.spd + st.phase));
       ctx.fillStyle = st.blue ? `rgba(147, 197, 253, ${a})` : `rgba(241, 245, 249, ${a})`;
       ctx.fillRect(st.x, st.y, st.r, st.r);
     }
-
-    // Subtle military radar range rings + rotating sweep arc
-    ctx.save();
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.065)";
-    ctx.lineWidth = 1;
-    for (const rFrac of [0.32, 0.58, 0.84]) {
-      ctx.beginPath(); ctx.arc(W * 0.5, groundY, Math.min(W, groundY) * rFrac, Math.PI, 0); ctx.stroke();
-    }
-    const sweepA = Math.PI + ((state.time * 0.48) % Math.PI);
-    const sweepR = Math.max(W, groundY) * 0.95;
-    const swg = ctx.createLinearGradient(W * 0.5, groundY, W * 0.5 + Math.cos(sweepA) * sweepR, groundY + Math.sin(sweepA) * sweepR);
-    swg.addColorStop(0, "rgba(56, 189, 248, 0.10)");
-    swg.addColorStop(1, "rgba(56, 189, 248, 0)");
-    ctx.strokeStyle = swg; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(W * 0.5, groundY); ctx.lineTo(W * 0.5 + Math.cos(sweepA) * sweepR, groundY + Math.sin(sweepA) * sweepR); ctx.stroke();
     ctx.restore();
 
-    // Volumetric drifting clouds
+    // -----------------------------------------------------------------------
+    // LAYER 2: 3D Perspective Tactical Airspace Radar Dome (0.42x parallax)
+    // -----------------------------------------------------------------------
+    ctx.save();
+    ctx.translate(cam.x * 0.42 + shakeX * 0.35, cam.y * 0.42 + shakeY * 0.35);
+    const domeCx = W * 0.5;
+    const domeR = Math.max(W * 0.64, groundY * 0.92);
+    // Perspective vertical range dome arcs
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.06)";
+    ctx.lineWidth = 1;
+    for (const rFrac of [0.30, 0.55, 0.80]) {
+      ctx.beginPath(); ctx.arc(domeCx, groundY, Math.min(W, groundY) * rFrac, Math.PI, 0); ctx.stroke();
+    }
+    // 3D foreshortened horizontal altitude rings (elliptical perspective slices!)
+    const ringLevels = [
+      { y: groundY - 58, rx: W * 0.46, ry: 12, a: 0.09 },
+      { y: groundY - 148, rx: W * 0.42, ry: 16, a: 0.068 },
+      { y: groundY - 262, rx: W * 0.35, ry: 18, a: 0.048 },
+      { y: groundY - 385, rx: W * 0.25, ry: 15, a: 0.032 }
+    ];
+    for (const rl of ringLevels) {
+      if (rl.y < 18) continue;
+      ctx.strokeStyle = `rgba(56, 189, 248, ${rl.a})`;
+      ctx.beginPath();
+      ctx.ellipse(domeCx - cam.x * 0.35, rl.y, rl.rx, rl.ry, 0, Math.PI, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(56, 189, 248, ${rl.a * 0.55})`;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.ellipse(domeCx - cam.x * 0.35, rl.y, rl.rx, rl.ry, 0, 0, Math.PI);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // Converging perspective azimuth meridians
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.045)";
+    for (let m = -3; m <= 3; m++) {
+      const ang = -Math.PI * 0.5 + m * 0.28;
+      ctx.beginPath();
+      ctx.moveTo(domeCx, groundY);
+      ctx.lineTo(domeCx + Math.cos(ang) * domeR, groundY + Math.sin(ang) * domeR);
+      ctx.stroke();
+    }
+    // Volumetric 3D rotating radar sweep wedge + leading beam
+    const sweepA = Math.PI + ((state.time * 0.48) % Math.PI);
+    const sweepR = Math.max(W, groundY) * 0.96;
+    const swCone = ctx.createLinearGradient(domeCx, groundY, domeCx + Math.cos(sweepA) * sweepR, groundY + Math.sin(sweepA) * sweepR);
+    swCone.addColorStop(0, "rgba(56, 189, 248, 0.09)");
+    swCone.addColorStop(0.6, "rgba(56, 189, 248, 0.03)");
+    swCone.addColorStop(1, "rgba(56, 189, 248, 0)");
+    ctx.fillStyle = swCone;
+    ctx.beginPath();
+    ctx.moveTo(domeCx, groundY);
+    ctx.arc(domeCx, groundY, sweepR, sweepA - 0.16, sweepA);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(125, 211, 252, 0.14)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(domeCx, groundY);
+    ctx.lineTo(domeCx + Math.cos(sweepA) * sweepR, groundY + Math.sin(sweepA) * sweepR);
+    ctx.stroke();
+    ctx.restore();
+
+    // -----------------------------------------------------------------------
+    // LAYER 2.5: Volumetric Drifting Clouds (per-cloud depth parallax + explosion under-lighting)
+    // -----------------------------------------------------------------------
     if (cloudSprite) {
       for (const cl of clouds) {
-        ctx.drawImage(cloudSprite, cl.x, cl.y, 180 * cl.scale, 70 * cl.scale);
+        const d = cl.depth || 0.35;
+        const cx = cl.x + cam.x * d + shakeX * d;
+        const cy = cl.y + cam.y * d + shakeY * d;
+        const cw = 180 * cl.scale, ch = 70 * cl.scale;
+        ctx.drawImage(cloudSprite, cx, cy, cw, ch);
+        // Subtle warm under-glow when flak bursts near the cloud
+        for (const b of state.bursts) {
+          const dist = Math.hypot((cx + cw * 0.5) - b.x, (cy + ch * 0.5) - b.y);
+          if (dist < 175) {
+            const ba = Math.max(0, (b.life / b.maxLife) * (1 - dist / 175)) * 0.32;
+            const cg = ctx.createRadialGradient(cx + cw * 0.5, cy + ch * 0.65, 4, cx + cw * 0.5, cy + ch * 0.55, cw * 0.45);
+            cg.addColorStop(0, b.isPatriot ? `rgba(125, 211, 252, ${ba})` : `rgba(251, 146, 60, ${ba})`);
+            cg.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = cg;
+            ctx.fillRect(cx, cy, cw, ch);
+          }
+        }
       }
     }
 
-    // Sweeping anti-air searchlights (tracking closest threat or patrolling)
+    // -----------------------------------------------------------------------
+    // LAYER 3: Far Hazy Zaporizhzhia Industrial Skyline (0.42x 3D parallax)
+    // -----------------------------------------------------------------------
+    ctx.save();
+    ctx.translate(cam.x * 0.42 + shakeX * 0.42, cam.y * 0.42 + shakeY * 0.42);
+    for (const fb of farBuildings) {
+      ctx.fillStyle = "#0b162a";
+      ctx.fillRect(fb.x, groundY - fb.h, fb.w, fb.h + 18);
+      // Faint moonlit upper rim for atmospheric silhouette separation
+      ctx.fillStyle = "rgba(148, 163, 184, 0.08)";
+      ctx.fillRect(fb.x, groundY - fb.h, fb.w, 1.5);
+      if (fb.isCrane) {
+        const crX = fb.x + fb.w * 0.5, crTop = groundY - fb.h - 24;
+        ctx.strokeStyle = "rgba(71, 85, 105, 0.45)";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(crX, groundY - fb.h); ctx.lineTo(crX, crTop);
+        ctx.moveTo(crX - 18, crTop + 5); ctx.lineTo(crX + 26, crTop - 2);
+        ctx.moveTo(crX, crTop); ctx.lineTo(crX + 22, crTop - 1);
+        ctx.stroke();
+        if (Math.sin(state.time * 3.4 + fb.blinkPhase) > 0.25) {
+          ctx.fillStyle = "rgba(248, 113, 113, 0.72)";
+          ctx.beginPath(); ctx.arc(crX, crTop - 1, 1.4, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+    // Atmospheric mist veil separating far skyline from mid-ground 3D city
+    const mistG = ctx.createLinearGradient(0, groundY - 62, 0, groundY + 6);
+    mistG.addColorStop(0, "rgba(15, 29, 54, 0)");
+    mistG.addColorStop(1, "rgba(15, 29, 54, 0.52)");
+    ctx.fillStyle = mistG;
+    ctx.fillRect(-60, groundY - 62, W + 120, 72);
+    ctx.restore();
+
+    // -----------------------------------------------------------------------
+    // LAYER 3.5: Volumetric Anti-Air Searchlights (0.68x 3D parallax)
+    // -----------------------------------------------------------------------
+    ctx.save();
+    ctx.translate(cam.x * 0.68 + shakeX * 0.65, cam.y * 0.68 + shakeY * 0.65);
     for (let i = 0; i < 2; i++) {
       const sx = i === 0 ? W * 0.24 : W * 0.76;
       let sweep = -Math.PI / 2 + Math.sin(state.time * (0.68 + i * 0.21) + i * 2.1) * 0.62;
@@ -2877,20 +3228,110 @@
         const angToE = Math.atan2(targetE.y - groundY, targetE.x - sx);
         sweep = sweep * 0.45 + angToE * 0.55;
       }
-      const len = H * 0.94;
+      const len = H * 0.96;
       const g = ctx.createLinearGradient(sx, groundY, sx + Math.cos(sweep) * len, groundY + Math.sin(sweep) * len);
-      g.addColorStop(0, "rgba(186, 230, 253, 0.19)");
+      g.addColorStop(0, "rgba(186, 230, 253, 0.21)");
+      g.addColorStop(0.55, "rgba(186, 230, 253, 0.06)");
       g.addColorStop(1, "rgba(186, 230, 253, 0)");
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.moveTo(sx, groundY);
-      ctx.lineTo(sx + Math.cos(sweep - 0.075) * len, groundY + Math.sin(sweep - 0.075) * len);
-      ctx.lineTo(sx + Math.cos(sweep + 0.075) * len, groundY + Math.sin(sweep + 0.075) * len);
+      ctx.lineTo(sx + Math.cos(sweep - 0.08) * len, groundY + Math.sin(sweep - 0.08) * len);
+      ctx.lineTo(sx + Math.cos(sweep + 0.08) * len, groundY + Math.sin(sweep + 0.08) * len);
+      ctx.closePath();
+      ctx.fill();
+      // Narrow brighter core beam for 3D volumetric spotlight feel
+      const cg = ctx.createLinearGradient(sx, groundY, sx + Math.cos(sweep) * len * 0.8, groundY + Math.sin(sweep) * len * 0.8);
+      cg.addColorStop(0, "rgba(224, 242, 254, 0.16)");
+      cg.addColorStop(1, "rgba(224, 242, 254, 0)");
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.moveTo(sx, groundY);
+      ctx.lineTo(sx + Math.cos(sweep - 0.025) * len * 0.8, groundY + Math.sin(sweep - 0.025) * len * 0.8);
+      ctx.lineTo(sx + Math.cos(sweep + 0.025) * len * 0.8, groundY + Math.sin(sweep + 0.025) * len * 0.8);
       ctx.closePath();
       ctx.fill();
     }
+    ctx.restore();
 
-    // Soft volumetric lingering flak & steam smoke puffs
+    // -----------------------------------------------------------------------
+    // LAYER 3.8: Mid-Ground 3D Extruded Zaporizhzhia Skyline (0.76x parallax)
+    // -----------------------------------------------------------------------
+    ctx.save();
+    ctx.translate(cam.x * 0.76 + shakeX * 0.74, cam.y * 0.76 + shakeY * 0.74);
+    const cityVpX = W * 0.5 - cam.x * 2.5;
+    for (const b of buildings) {
+      const topY = groundY - b.h;
+      const cx = b.x + b.w * 0.5;
+      const sideW = Math.max(-13, Math.min(13, (cityVpX - cx) * 0.052 * (b.depth || 0.8)));
+      const roofH = Math.max(2.5, Math.min(6.5, b.h * 0.085));
+      const zonePlant = state.plants[b.zone];
+      const zoneLit = zonePlant && zonePlant.hp > 0;
+
+      // 3D Roof Slab receding upward toward horizon
+      ctx.fillStyle = "#132138";
+      ctx.beginPath();
+      ctx.moveTo(b.x, topY);
+      ctx.lineTo(b.x + b.w, topY);
+      ctx.lineTo(b.x + b.w + sideW, topY - roofH);
+      ctx.lineTo(b.x + sideW, topY - roofH);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3D Extruded Side Wall (moon-facing right walls catch subtle slate sheen; left walls fall in deeper shadow)
+      if (Math.abs(sideW) > 0.75) {
+        const edgeX = sideW > 0 ? (b.x + b.w) : b.x;
+        ctx.fillStyle = sideW > 0 ? "#0e1a2e" : "#040812";
+        ctx.beginPath();
+        ctx.moveTo(edgeX, topY);
+        ctx.lineTo(edgeX + sideW, topY - roofH);
+        ctx.lineTo(edgeX + sideW, groundY + 4);
+        ctx.lineTo(edgeX, groundY + 4);
+        ctx.closePath();
+        ctx.fill();
+        // Faint perspective side-wall windows on taller blocks
+        if (zoneLit && Math.abs(sideW) > 4.2 && b.h > 36) {
+          ctx.fillStyle = sideW > 0 ? "rgba(253, 224, 71, 0.16)" : "rgba(147, 197, 253, 0.12)";
+          const swx = edgeX + sideW * 0.45;
+          for (let wy = 10; wy < b.h - 10; wy += 12) {
+            ctx.fillRect(swx - 1, topY + wy - roofH * 0.45, Math.max(1.5, Math.abs(sideW) * 0.28), 2.8);
+          }
+        }
+      }
+
+      // Building Front Facade
+      ctx.fillStyle = "#070e1d";
+      ctx.fillRect(b.x, topY, b.w, b.h + 4);
+      // Crisp 3D corner highlight along front roofline & moonlit corner
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(b.x, topY); ctx.lineTo(b.x + b.w, topY);
+      ctx.stroke();
+
+      if (b.hasAntenna) {
+        ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(cx + sideW * 0.4, topY - roofH * 0.5); ctx.lineTo(cx + sideW * 0.4, topY - roofH * 0.5 - 10); ctx.stroke();
+      }
+      if (zoneLit) {
+        for (const win of b.wins) {
+          if (zonePlant.hp === 1 && (win.wx + win.wy) % 2 === 0) continue;
+          ctx.fillStyle = win.warm ? "rgba(253, 224, 71, 0.36)" : "rgba(147, 197, 253, 0.28)";
+          ctx.fillRect(b.x + win.wx, topY + win.wy, 2.8, 3.8);
+        }
+      }
+    }
+    ctx.restore();
+
+    // -----------------------------------------------------------------------
+    // LAYER 4: Foreground World Space (1.0x camera + cam.zoom + shake — EXACT inverse of screenToWorld!)
+    // -----------------------------------------------------------------------
+    ctx.save();
+    ctx.translate(W * 0.5 + shakeX, H * 0.5 + shakeY);
+    ctx.scale(cam.zoom, cam.zoom);
+    ctx.translate(-W * 0.5 + cam.x, -H * 0.5 + cam.y);
+
+    // Soft volumetric lingering flak & cooling-tower steam puffs
     for (const sm of state.smokePuffs) {
       const a = Math.max(0, sm.life / sm.maxLife);
       const rad = Math.max(4, sm.curR || sm.r);
@@ -2905,69 +3346,114 @@
       ctx.restore();
     }
 
-    // Distant Zaporizhzhia skyline (zones black out when plants fail)
-    for (const b of buildings) {
-      ctx.fillStyle = "#070e1d";
-      ctx.fillRect(b.x, groundY - b.h, b.w, b.h);
-      if (b.hasAntenna) {
-        ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(b.x + b.w * 0.5, groundY - b.h); ctx.lineTo(b.x + b.w * 0.5, groundY - b.h - 10); ctx.stroke();
-      }
-      const zonePlant = state.plants[b.zone];
-      if (zonePlant && zonePlant.hp > 0) {
-        for (const win of b.wins) {
-          if (zonePlant.hp === 1 && (win.wx + win.wy) % 2 === 0) continue;
-          ctx.fillStyle = win.warm ? "rgba(253, 224, 71, 0.36)" : "rgba(147, 197, 253, 0.28)";
-          ctx.fillRect(b.x + win.wx, groundY - b.h + win.wy, 2.8, 3.8);
-        }
-      }
-    }
-
-    // Dnipro River water reflection strip below ground line!
-    const waterGrad = ctx.createLinearGradient(0, groundY, 0, H);
-    waterGrad.addColorStop(0, "#091830");
-    waterGrad.addColorStop(0.45, "#060e1d");
-    waterGrad.addColorStop(1, "#040812");
+    // 3D Perspective Dnipro River Water Plane
+    const waterH = H - groundY + 60;
+    const waterGrad = ctx.createLinearGradient(0, groundY, 0, H + 40);
+    waterGrad.addColorStop(0, "#0b1c36");
+    waterGrad.addColorStop(0.35, "#071124");
+    waterGrad.addColorStop(1, "#030710");
     ctx.fillStyle = waterGrad;
-    ctx.fillRect(0, groundY, W, H - groundY);
+    ctx.fillRect(-60, groundY, W + 120, waterH);
 
-    // Animated Dnipro water shimmer reflecting living plants, moon & explosions
-    for (let r = 0; r < 6; r++) {
-      const wy = groundY + 6 + r * 7;
-      const mw = 22 - r * 2.5 + Math.sin(state.time * 3.2 + r * 1.4) * 5;
-      ctx.fillStyle = `rgba(186, 230, 253, ${0.14 - r * 0.018})`;
-      ctx.fillRect(mx - mw * 0.5, wy, mw, 1.8);
+    // 3D perspective quadratic horizontal wave perspective lines (dense near bank, wider near viewer)
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.055)";
+    ctx.lineWidth = 1;
+    for (let i = 1; i <= 7; i++) {
+      const frac = (i / 7) * (i / 7);
+      const wy = groundY + 5 + frac * (H - groundY - 4);
+      ctx.beginPath(); ctx.moveTo(-60, wy); ctx.lineTo(W + 60, wy); ctx.stroke();
     }
+
+    // Animated moon reflection stretching in 3D perspective across Dnipro
+    const moonRefX = mx - cam.x * 0.84;
+    for (let r = 0; r < 6; r++) {
+      const frac = (r + 1) / 6;
+      const wy = groundY + 6 + frac * frac * 48;
+      const mw = (18 + frac * 14) + Math.sin(state.time * 3.2 + r * 1.4) * 5;
+      ctx.fillStyle = `rgba(186, 230, 253, ${0.15 - r * 0.02})`;
+      ctx.fillRect(moonRefX - mw * 0.5, wy, mw, 1.5 + frac * 1.4);
+    }
+
+    // Living power plant perspective reflections on Dnipro
     for (const p of state.plants) {
       if (p.hp <= 0) continue;
       for (let r = 0; r < 7; r++) {
-        const wy = groundY + 5 + r * 6;
-        const ww = 46 - r * 4.5 + Math.sin(state.time * 4.6 + r * 1.1 + p.id) * 8;
-        const alpha = (0.26 - r * 0.028) * (p.hp === 1 ? 0.65 : 1);
+        const frac = r / 6;
+        const wy = groundY + 6 + frac * frac * 44;
+        const ww = 42 + frac * 14 + Math.sin(state.time * 4.6 + r * 1.1 + p.id) * 7;
+        const alpha = (0.27 - r * 0.03) * (p.hp === 1 ? 0.65 : 1);
         ctx.fillStyle = p.kind === "ges"
           ? `rgba(253, 211, 102, ${alpha})`
           : (p.kind === "thermal" ? `rgba(251, 186, 116, ${alpha * 0.85})` : `rgba(147, 197, 253, ${alpha * 0.9})`);
-        ctx.fillRect(p.x - ww * 0.5, wy, ww, 2.2);
+        ctx.fillRect(p.x - ww * 0.5, wy, ww, 1.8 + frac * 1.4);
       }
       if (p.kind === "thermal") {
-        // Red aviation stack glint on the water
         for (let r = 0; r < 4; r++) {
-          const wy = groundY + 7 + r * 8;
+          const wy = groundY + 8 + r * 9;
           ctx.fillStyle = `rgba(248, 113, 113, ${0.22 - r * 0.04})`;
           ctx.fillRect(p.x + 26 + Math.sin(state.time * 5 + r) * 3, wy, 9 - r, 1.8);
         }
       }
     }
-    // Gentle dark-blue horizontal water ripples
-    ctx.fillStyle = "rgba(148, 163, 184, 0.055)";
-    for (let r = 0; r < 10; r++) {
-      const rx = ((r * 137 + state.time * (10 + (r % 3) * 5)) % (W + 80)) - 40;
-      const ry = groundY + 8 + ((r * 19) % Math.max(24, H - groundY - 14));
-      ctx.fillRect(rx, ry, 28 + (r % 4) * 14, 1.4);
+
+    // Live 3D water reflections of sky flak explosions & Patriot detonations!
+    for (const b of state.bursts) {
+      const a = Math.max(0, b.life / b.maxLife);
+      const prox = Math.max(0.25, Math.min(1, b.y / Math.max(1, groundY)));
+      for (let r = 0; r < 5; r++) {
+        const frac = r / 4;
+        const wy = groundY + 7 + frac * frac * 42;
+        const rw = (b.maxR * 0.85 + frac * 22) * (0.65 + 0.35 * a);
+        const rx = b.x + Math.sin(state.time * 16 + r * 2.1) * 5;
+        const ra = a * prox * (0.34 - r * 0.055);
+        ctx.fillStyle = b.isPatriot
+          ? `rgba(125, 211, 252, ${ra})`
+          : `rgba(251, 146, 60, ${ra})`;
+        ctx.fillRect(rx - rw * 0.5, wy, rw, 2.0 + frac * 1.6);
+      }
     }
-    // Concrete riverbank embankment edge
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.28)"; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(0, groundY); ctx.lineTo(W, groundY); ctx.stroke();
+    // Live warm muzzle-flash reflections below firing Gepard turrets
+    for (const tr of state.turrets) {
+      if (tr.flash > 0) {
+        const fa = Math.min(1, tr.flash / 0.085);
+        for (let r = 0; r < 3; r++) {
+          const wy = groundY + 8 + r * 8;
+          ctx.fillStyle = `rgba(253, 224, 71, ${fa * (0.28 - r * 0.07)})`;
+          ctx.fillRect(tr.x - 18 - r * 4, wy, 36 + r * 8, 2.2);
+        }
+      }
+    }
+
+    // Perspective drifting water shimmer ripples
+    ctx.fillStyle = "rgba(148, 163, 184, 0.065)";
+    for (let r = 0; r < 11; r++) {
+      const rx = ((r * 137 + state.time * (10 + (r % 3) * 5)) % (W + 100)) - 50;
+      const frac = ((r * 19) % 100) / 100;
+      const ry = groundY + 8 + frac * frac * Math.max(24, H - groundY - 12);
+      ctx.fillRect(rx, ry, (22 + (r % 4) * 12) * (0.7 + frac * 0.8), 1.2 + frac * 0.9);
+    }
+
+    // 3D Beveled Concrete Riverbank Embankment (top walkway deck + shaded vertical river wall)
+    ctx.fillStyle = "#182438";
+    ctx.fillRect(-60, groundY - 2, W + 120, 4);
+    ctx.fillStyle = "#0b1322";
+    ctx.fillRect(-60, groundY + 2, W + 120, 4.5);
+    ctx.strokeStyle = "rgba(186, 206, 232, 0.34)"; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(-60, groundY - 2); ctx.lineTo(W + 60, groundY - 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.7)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(-60, groundY + 2); ctx.lineTo(W + 60, groundY + 2); ctx.stroke();
+
+    // 3D Ground-Projected Altitude Shadows beneath diving aircraft
+    for (const e of state.enemies) {
+      if (e.kind === "decoy" || e.y < groundY * 0.25) continue;
+      const altFrac = Math.max(0, Math.min(1, (e.y - groundY * 0.25) / (groundY * 0.75)));
+      const shX = e.x - (1 - altFrac) * 24;
+      const shY = groundY + 3.5;
+      ctx.fillStyle = `rgba(2, 6, 14, ${0.09 + altFrac * 0.36})`;
+      ctx.beginPath();
+      ctx.ellipse(shX, shY, (e.radius * 0.95) * (0.55 + altFrac * 0.55), 2.2 + altFrac * 1.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Power plants, turrets & brass casings
     for (const p of state.plants) drawPowerPlant(p);
@@ -2984,7 +3470,6 @@
       const pulse = 0.5 + 0.5 * Math.sin(state.time * (wn.kind === "ballistic" ? 38 : 28));
       const target = state.plants[wn.targetId];
       if (wn.kind === "ballistic") {
-        // Pulsing crimson reentry line + compact target ring on endangered plant during final 2s
         if (target) {
           ctx.strokeStyle = `rgba(244, 63, 94, ${0.38 + pulse * 0.5})`;
           ctx.setLineDash([8, 6]); ctx.lineWidth = 2.0;
@@ -2992,7 +3477,7 @@
           ctx.setLineDash([]);
           const cr = 18 + pulse * 6;
           ctx.strokeStyle = `rgba(254, 205, 211, ${0.5 + pulse * 0.45})`; ctx.lineWidth = 1.4;
-          ctx.beginPath(); ctx.arc(target.x, target.y - 20, cr, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(target.x, target.y - 6, cr * 1.15, cr * 0.35, 0, 0, Math.PI * 2); ctx.stroke();
         }
         const bx = Math.max(36, Math.min(W - 36, wn.x));
         ctx.fillStyle = `rgba(225, 29, 72, ${0.82 + pulse * 0.18})`;
@@ -3000,7 +3485,6 @@
         ctx.fillStyle = "#fff"; ctx.font = "900 9.5px ui-monospace, monospace"; ctx.textAlign = "center";
         ctx.fillText("!", bx, 74);
       } else if (wn.kind === "kab") {
-        // Subtle dashed amber glide curve + tiny entry arrow during final 1.7s
         if (target) {
           ctx.strokeStyle = `rgba(251, 191, 36, ${0.22 + pulse * 0.32})`;
           ctx.setLineDash([5, 6]); ctx.lineWidth = 1.2;
@@ -3027,13 +3511,16 @@
       }
     }
 
-    // Enemies
-    for (const e of state.enemies) drawEnemy(e);
+    // Enemies (depth-ordered so lower/closer aircraft render in front of higher/farther ones!)
+    const sortedEnemies = state.enemies.length > 1 ? state.enemies.slice().sort((a, b) => a.y - b.y) : state.enemies;
+    for (const e of sortedEnemies) drawEnemy(e);
 
     // Patriot lock-on HUD brackets around locked enemies
     for (const p of state.patriots) {
       if (p.target && state.enemies.includes(p.target)) {
-        const tx = p.target.x, ty = p.target.y, br = p.target.radius + 7;
+        const df = Math.max(0, Math.min(1, (p.target.y + 22) / Math.max(1, groundY)));
+        const zs = 0.64 + 0.52 * Math.pow(df, 0.85);
+        const tx = p.target.x, ty = p.target.y, br = p.target.radius * zs + 7;
         ctx.strokeStyle = "rgba(125, 211, 252, 0.9)"; ctx.lineWidth = 1.6;
         ctx.strokeRect(tx - br, ty - br, br * 2, br * 2);
       }
@@ -3041,11 +3528,11 @@
 
     // Storm rain & radar fog on Wave 5+
     if (state.fogAlpha > 0.01) {
-      const fg = ctx.createLinearGradient(0, 0, 0, groundY * 0.56);
+      const fg = ctx.createLinearGradient(0, -30, 0, groundY * 0.56);
       fg.addColorStop(0, `rgba(7, 13, 27, ${state.fogAlpha})`);
       fg.addColorStop(1, "rgba(7, 13, 27, 0)");
       ctx.fillStyle = fg;
-      ctx.fillRect(0, 0, W, groundY * 0.56);
+      ctx.fillRect(-50, -30, W + 100, groundY * 0.56 + 30);
       ctx.strokeStyle = "rgba(148, 163, 184, 0.22)"; ctx.lineWidth = 1;
       ctx.beginPath();
       for (const rd of raindrops) {
@@ -3054,12 +3541,15 @@
       ctx.stroke();
     }
 
-    // Animated aim reticles
+    // Animated 3D aim reticles
     for (const rt of state.reticles) {
       const a = Math.max(0, rt.life / rt.maxLife);
       const rad = 7 + (1 - a) * 10;
-      ctx.strokeStyle = `rgba(56, 189, 248, ${a * 0.8})`; ctx.lineWidth = 1.3;
+      ctx.strokeStyle = `rgba(56, 189, 248, ${a * 0.82})`; ctx.lineWidth = 1.3;
       ctx.beginPath(); ctx.arc(rt.x, rt.y, rad, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = `rgba(56, 189, 248, ${a * 0.35})`;
+      ctx.beginPath(); ctx.ellipse(rt.x, rt.y, rad * 1.15, rad * 0.42, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = `rgba(56, 189, 248, ${a * 0.82})`;
       ctx.beginPath();
       ctx.moveTo(rt.x - rad - 4, rt.y); ctx.lineTo(rt.x - rad + 3, rt.y);
       ctx.moveTo(rt.x + rad - 3, rt.y); ctx.lineTo(rt.x + rad + 4, rt.y);
@@ -3068,29 +3558,41 @@
       ctx.stroke();
     }
 
-    // Realistic 35mm incandescent tungsten tracer shells
+    // 3D Depth-Tapered 35mm Incandescent Tungsten Tracer Shells
     for (const s of state.shells) {
       const segLen = Math.hypot(s.x - s.sx, s.y - s.sy) || 1;
-      const tailFrac = Math.max(0, 1 - 110 / segLen);
+      const tailFrac = Math.max(0, 1 - 115 / segLen);
       const tailX = s.sx + (s.x - s.sx) * tailFrac;
       const tailY = s.sy + (s.y - s.sy) * tailFrac;
+      const shellDepth = Math.max(0.55, Math.min(1.15, 0.55 + (s.y / Math.max(1, groundY)) * 0.6));
       // Faint smoke wisp from muzzle to tail
       ctx.strokeStyle = "rgba(148, 163, 184, 0.14)"; ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.moveTo(s.sx, s.sy); ctx.lineTo(s.x, s.y); ctx.stroke();
-      // Hot glowing orange-white tracer streak
+      // Tapered 3D cone tracer streak (thicker near foreground, finer deeper in sky)
+      const ang = Math.atan2(s.y - tailY, s.x - tailX);
+      const nx = -Math.sin(ang), ny = Math.cos(ang);
+      const wHead = 1.75 * shellDepth;
+      const wTail = 0.45 * shellDepth;
       const trGrad = ctx.createLinearGradient(tailX, tailY, s.x, s.y);
       trGrad.addColorStop(0, "rgba(234, 88, 12, 0)");
-      trGrad.addColorStop(0.55, "rgba(251, 146, 60, 0.72)");
+      trGrad.addColorStop(0.55, "rgba(251, 146, 60, 0.78)");
       trGrad.addColorStop(1, "rgba(255, 251, 235, 0.98)");
-      ctx.strokeStyle = trGrad; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.moveTo(tailX, tailY); ctx.lineTo(s.x, s.y); ctx.stroke();
+      ctx.fillStyle = trGrad;
+      ctx.beginPath();
+      ctx.moveTo(tailX + nx * wTail, tailY + ny * wTail);
+      ctx.lineTo(s.x + nx * wHead, s.y + ny * wHead);
+      ctx.lineTo(s.x - nx * wHead, s.y - ny * wHead);
+      ctx.lineTo(tailX - nx * wTail, tailY - ny * wTail);
+      ctx.closePath();
+      ctx.fill();
       // Incandescent tracer tip glow
-      const glow = ctx.createRadialGradient(s.x, s.y, 0.5, s.x, s.y, 7);
+      const glowR = 7.2 * shellDepth;
+      const glow = ctx.createRadialGradient(s.x, s.y, 0.5, s.x, s.y, glowR);
       glow.addColorStop(0, "#ffffff");
       glow.addColorStop(0.45, "rgba(253, 224, 71, 0.85)");
       glow.addColorStop(1, "rgba(249, 115, 22, 0)");
       ctx.fillStyle = glow;
-      ctx.beginPath(); ctx.arc(s.x, s.y, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(s.x, s.y, glowR, 0, Math.PI * 2); ctx.fill();
     }
 
     // Realistic Patriot PAC-3 guided interceptor missiles
@@ -3104,10 +3606,11 @@
         }
       }
       const pAng = Math.atan2(p.vy, p.vx);
+      const pDepth = Math.max(0.65, Math.min(1.15, 0.65 + (p.y / Math.max(1, groundY)) * 0.5));
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(pAng);
-      // Roaring solid-rocket motor plume
+      ctx.scale(pDepth, pDepth);
       const fl = 11 + Math.random() * 7;
       const pg = ctx.createRadialGradient(-8, 0, 1, -10, 0, fl);
       pg.addColorStop(0, "#ffffff");
@@ -3116,7 +3619,6 @@
       pg.addColorStop(1, "rgba(234, 88, 12, 0)");
       ctx.fillStyle = pg;
       ctx.beginPath(); ctx.arc(-9, 0, fl, 0, Math.PI * 2); ctx.fill();
-      // Slender white PAC-3 airframe + rear stabilizers
       ctx.fillStyle = "#e2e8f0";
       ctx.beginPath();
       ctx.moveTo(10, 0); ctx.lineTo(5, 1.8); ctx.lineTo(-8, 1.8); ctx.lineTo(-10, 4.5);
@@ -3125,18 +3627,30 @@
       ctx.restore();
     }
 
-    // Authentic anti-air flak airbursts (dark carbon flak cloud + fiery incandescent core + refracted shockwave)
+    // Authentic 3D Flak Airbursts (perspective-tilted 3D shockwave rings + dark carbon cloud + fiery core)
     for (const b of state.bursts) {
       const a = Math.max(0, b.life / b.maxLife);
       const prog = 1 - a;
-      // Subtle atmospheric pressure shockwave ring (fades rapidly after detonation)
-      if (prog < 0.72) {
-        const sa = Math.max(0, 1 - prog / 0.72);
+      const tilt = b.tilt || 0.18;
+      // 3D perspective-tilted elliptical pressure shockwave rings
+      if (prog < 0.76) {
+        const sa = Math.max(0, 1 - prog / 0.76);
+        const sr = b.maxR * (0.3 + prog * 1.24);
         ctx.strokeStyle = b.isPatriot
-          ? `rgba(224, 242, 254, ${sa * 0.52})`
-          : `rgba(254, 243, 199, ${sa * 0.42})`;
-        ctx.lineWidth = 1.6 * sa + 0.5;
-        ctx.beginPath(); ctx.arc(b.x, b.y, b.maxR * (0.28 + prog * 1.15), 0, Math.PI * 2); ctx.stroke();
+          ? `rgba(224, 242, 254, ${sa * 0.56})`
+          : `rgba(254, 243, 199, ${sa * 0.45})`;
+        ctx.lineWidth = 1.7 * sa + 0.5;
+        ctx.beginPath();
+        ctx.ellipse(b.x, b.y, sr, sr * 0.44, tilt, 0, Math.PI * 2);
+        ctx.stroke();
+        // Secondary orthogonal 3D spherical compression halo
+        ctx.strokeStyle = b.isPatriot
+          ? `rgba(125, 211, 252, ${sa * 0.30})`
+          : `rgba(253, 186, 116, ${sa * 0.24})`;
+        ctx.lineWidth = 1.0 * sa + 0.4;
+        ctx.beginPath();
+        ctx.ellipse(b.x, b.y, sr * 0.88, sr * 0.88, 0, 0, Math.PI * 2);
+        ctx.stroke();
       }
       // Dark flak smoke billow behind the fireball
       const smR = Math.max(8, b.maxR * (0.45 + prog * 0.55));
@@ -3191,8 +3705,11 @@
       ctx.fillText(tx.text, tx.x, tx.y);
     }
     ctx.globalAlpha = 1;
+    ctx.restore();
 
-    // Sky / lightning / blackout damage flashes
+    // -----------------------------------------------------------------------
+    // LAYER 5: Screen-Space Post-FX Flashes & Optical 3D Lens Vignette
+    // -----------------------------------------------------------------------
     if (state.skyFlash > 0.01) {
       ctx.fillStyle = `rgba(253, 224, 71, ${state.skyFlash * 0.16})`;
       ctx.fillRect(0, 0, W, H);
@@ -3205,25 +3722,31 @@
       ctx.fillStyle = `rgba(225, 29, 72, ${state.blackoutFlash * 0.45})`;
       ctx.fillRect(0, 0, W, H);
     }
-
-    ctx.restore();
+    const vig = ctx.createRadialGradient(W * 0.5, H * 0.48, Math.min(W, H) * 0.36, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+    vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+    vig.addColorStop(1, "rgba(2, 6, 14, 0.34)");
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
   }
 
-  // Input handling (tap + drag/hold burst support!)
+    // Input handling (3D camera-compensated tap + drag/hold burst + hover 3D parallax!)
   canvas.addEventListener("pointerdown", (ev) => {
     ev.preventDefault();
     const rect = canvas.getBoundingClientRect();
-    state.pointerX = ev.clientX - rect.left;
-    state.pointerY = ev.clientY - rect.top;
+    const sx = ev.clientX - rect.left, sy = ev.clientY - rect.top;
+    const wp = screenToWorld(sx, sy);
+    state.pointerX = wp.x;
+    state.pointerY = wp.y;
     state.pointerDown = true;
     state.autoFireCd = 0.24;
-    fireAt(state.pointerX, state.pointerY);
+    fireAt(wp.x, wp.y);
   });
-  canvas.addEventListener("pointermove", (ev) => {
-    if (!state.pointerDown) return;
+  window.addEventListener("pointermove", (ev) => {
     const rect = canvas.getBoundingClientRect();
-    state.pointerX = ev.clientX - rect.left;
-    state.pointerY = ev.clientY - rect.top;
+    const sx = ev.clientX - rect.left, sy = ev.clientY - rect.top;
+    const wp = screenToWorld(sx, sy);
+    state.pointerX = wp.x;
+    state.pointerY = wp.y;
   });
   window.addEventListener("pointerup", () => { state.pointerDown = false; });
   window.addEventListener("pointercancel", () => { state.pointerDown = false; });
@@ -3272,6 +3795,7 @@
   function loop(ts) {
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
     lastTs = ts;
+    updateCamera(dt);
     if (state.mode === "playing") {
       update(dt);
     } else {
