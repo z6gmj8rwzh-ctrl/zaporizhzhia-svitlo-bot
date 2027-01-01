@@ -136,7 +136,7 @@
   .shop-btn.low-ammo .shop-pip { display: inline-block; background: #f43f5e; box-shadow: 0 0 7px rgba(244, 63, 94, 0.95); }
 
   /* Tactical Arsenal Modal */
-  .shop-card { max-width: 470px; padding: 15px 15px 14px; }
+  .card.shop-card { max-width: 472px; padding: 15px 15px 14px; }
   .shop-head {
     display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
     border-bottom: 1px solid rgba(148, 163, 184, 0.2); padding-bottom: 9px; margin-bottom: 9px;
@@ -179,10 +179,11 @@
     padding: 6px 10px; white-space: nowrap;
   }
   .shop-grid {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 12px;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 7px; margin-bottom: 12px;
   }
   @media (max-width: 390px) { .shop-grid { grid-template-columns: 1fr; } }
   .shop-item {
+    min-width: 0; overflow: hidden;
     display: flex; flex-direction: column; justify-content: space-between; gap: 7px;
     background: rgba(13, 19, 28, 0.92);
     border: 1px solid rgba(71, 85, 105, 0.52); border-top: 2px solid rgba(148, 163, 184, 0.35);
@@ -1948,7 +1949,7 @@
         const lvlTxt = unl ? `${T.ammoTag}: ${cur}/${cap}` : T.shopNeedSys;
         const btnCls = isFull ? "maxed" : (canBuy ? "ready" : "");
         const btnBody = !unl
-          ? `<span>${T.shopNeedSys}</span>`
+          ? `<span>${T.shopNeedSys}</span><span>${pk.cost.toLocaleString()} ₴</span>`
           : (isFull ? `<span>${T.shopAmmoFull}</span>` : `<span>+${pk.qty} · ${T.shopBuy}</span><span>${pk.cost.toLocaleString()} ₴</span>`);
         return `<div class="shop-item${canBuy ? " affordable" : ""}${isFull || !unl ? " maxed" : ""}">
           <div>
