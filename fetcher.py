@@ -17,12 +17,13 @@ import httpx
 
 from channel_monitor import parse_channel_html
 from config import DEFAULT_CHECKENERGY_URL, DEFAULT_ZOE_SCHEDULE_URL, DEFAULT_ZOE_TG_URL, KYIV_TZ
-from schedule import QUEUES
+from schedule import QUEUES, calc_day_off_minutes
 from zoe_parser import (
     ParsedDaySchedule,
     _all_yes_hours,
     build_payload_from_parsed,
     parse_checkenergy_json,
+    parse_checkenergy_outlook,
     parse_zoe_telegram_posts,
     parse_zoe_website_html,
 )
@@ -314,11 +315,18 @@ class ScheduleFetcher:
         self._checkenergy_backoff_until: float = 0.0
         self._last_checkenergy_bytes: bytes | None = None
         self._checkenergy_days_cache: dict[str, ParsedDaySchedule] = {}
+        self._outlook: dict[str, Any] | None = (
+            self._data.get("outlook") if isinstance(self._data, dict) and isinstance(self._data.get("outlook"), dict) else None
+        )
         self._etags: dict[str, str] = {}
         self._json_cache_by_url: dict[str, dict[str, Any]] = {}
         self._github_shas: dict[str, str] = {}
         self._info_refs_backoff_until: dict[str, float] = {}
         self._last_built_date: date | None = None
+        self._pending_live_stats: dict[tuple[str, str], tuple[int, int]] = {}
+        self._pending_backfill_stats: dict[tuple[str, str], tuple[int, int]] = {}
+        self._flushed_live_stats: dict[tuple[str, str], tuple[int, int]] = {}
+        self._flushed_backfill_days: set[str] = set()
 
     @property
     def data(self) -> dict[str, Any] | None:
@@ -492,9 +500,12 @@ class ScheduleFetcher:
                 logger.warning("Unexpected JSON schema from %s", self.checkenergy_url)
                 return None, False, False, None
             days = parse_checkenergy_json(payload, now=now_kyiv)
+            outlook = parse_checkenergy_outlook(payload, now=now_kyiv)
+            outlook_changed = outlook != self._outlook
+            self._outlook = outlook
             self._last_checkenergy_bytes = raw_bytes
             self._checkenergy_days_cache = days
-            return days, bool(days), True, None
+            return days, (bool(days) or outlook_changed), True, None
         except (httpx.HTTPError, ValueError) as exc:
             detail = str(exc) or type(exc).__name__
             logger.warning("Failed to fetch %s: %s", self.checkenergy_url, detail)
@@ -521,6 +532,76 @@ class ScheduleFetcher:
             is_update=day.is_update,
             payload_ts=day.payload_ts,
         )
+
+    def _queue_history_from_days(
+        self,
+        days: dict[str, ParsedDaySchedule],
+        now_kyiv: datetime,
+        *,
+        live: bool,
+    ) -> None:
+        today_date = now_kyiv.date()
+        yesterday_date = today_date - timedelta(days=1)
+        min_hist_date = today_date - timedelta(days=14)
+        for parsed in days.values():
+            d = parsed.day_dt.date()
+            if d > today_date or d < min_hist_date:
+                continue
+            day_iso = d.isoformat()
+            no_gpv_int = 1 if parsed.no_gpv else 0
+            if live and d >= yesterday_date:
+                for q in QUEUES:
+                    hrs = parsed.queues.get(q)
+                    if not isinstance(hrs, dict):
+                        continue
+                    val = (calc_day_off_minutes(hrs), no_gpv_int)
+                    if self._flushed_live_stats.get((day_iso, q)) != val:
+                        self._pending_live_stats[(day_iso, q)] = val
+            elif not live and d < yesterday_date:
+                if day_iso in self._flushed_backfill_days:
+                    continue
+                added = False
+                for q in QUEUES:
+                    hrs = parsed.queues.get(q)
+                    if not isinstance(hrs, dict):
+                        continue
+                    self._pending_backfill_stats[(day_iso, q)] = (calc_day_off_minutes(hrs), no_gpv_int)
+                    added = True
+                if added:
+                    self._flushed_backfill_days.add(day_iso)
+
+    def sync_pending_stats(self, storage: Any, now: datetime | None = None) -> int:
+        """Persist queued daily outage stats to storage (zero DB queries when nothing changed)."""
+        if not self._pending_live_stats and not self._pending_backfill_stats:
+            return 0
+        now_kyiv = (now or datetime.now(KYIV_TZ)).astimezone(KYIV_TZ)
+        now_ts = int(now_kyiv.timestamp())
+        min_keep_iso = (now_kyiv.date() - timedelta(days=14)).isoformat()
+
+        backfill_items = list(self._pending_backfill_stats.items())
+        live_items = list(self._pending_live_stats.items())
+        written = 0
+
+        if backfill_items:
+            rows = [(d, q, mins, nogpv, now_ts) for (d, q), (mins, nogpv) in backfill_items]
+            storage.upsert_daily_stats(rows, overwrite=False)
+            for key, _val in backfill_items:
+                self._pending_backfill_stats.pop(key, None)
+            written += len(rows)
+
+        if live_items:
+            rows = [(d, q, mins, nogpv, now_ts) for (d, q), (mins, nogpv) in live_items]
+            storage.upsert_daily_stats(rows, overwrite=True)
+            for key, val in live_items:
+                if self._pending_live_stats.get(key) == val:
+                    self._pending_live_stats.pop(key, None)
+                self._flushed_live_stats[key] = val
+            written += len(rows)
+
+        # Keep in-memory dedup caches bounded to recent days
+        self._flushed_live_stats = {k: v for k, v in self._flushed_live_stats.items() if k[0] >= min_keep_iso}
+        self._flushed_backfill_days = {d for d in self._flushed_backfill_days if d >= min_keep_iso}
+        return written
 
     def merge_candidates(
         self,
@@ -558,12 +639,21 @@ class ScheduleFetcher:
         if not self._day_cache:
             return self._data
 
-        new_payload = build_payload_from_parsed(self._day_cache, now=now_kyiv)
+        self._queue_history_from_days(self._day_cache, now_kyiv, live=True)
+
+        # Drop stale outlook if its target date already passed
+        if isinstance(self._outlook, dict):
+            out_iso = str(self._outlook.get("date_iso") or "")
+            if out_iso and out_iso < now_kyiv.date().isoformat():
+                self._outlook = None
+
+        new_payload = build_payload_from_parsed(self._day_cache, now=now_kyiv, outlook=self._outlook)
         if not new_payload:
             return self._data
 
         new_hash = _content_hash(new_payload)
-        if self._data is None or updated_any or new_hash != self._content_version:
+        outlook_changed = (self._data.get("outlook") if isinstance(self._data, dict) else None) != new_payload.get("outlook")
+        if self._data is None or updated_any or new_hash != self._content_version or outlook_changed:
             self._data = new_payload
             self._content_version = new_hash
             self._save_disk_cache(new_payload)
@@ -656,8 +746,9 @@ class ScheduleFetcher:
                 candidate_maps.append(web_days)
                 any_fresh = True
 
-        if ce_days and ce_fresh:
-            candidate_maps.append(ce_days)
+        if ce_fresh:
+            if ce_days:
+                candidate_maps.append(ce_days)
             any_fresh = True
 
         # If both zoe_web and checkenergy failed on a tick where GitHub wasn't queued, fetch GitHub now
@@ -682,7 +773,9 @@ class ScheduleFetcher:
             if any_fresh or self._data is None or self._last_built_date != now_kyiv.date():
                 gh_payloads.sort(key=lambda p: _parse_last_updated(p) or datetime.min.replace(tzinfo=KYIV_TZ))
                 for payload in gh_payloads:
-                    candidate_maps.append(extract_days_from_json(payload, source="github", now=now_kyiv))
+                    gh_days = extract_days_from_json(payload, source="github", now=now_kyiv)
+                    self._queue_history_from_days(gh_days, now_kyiv, live=False)
+                    candidate_maps.append(gh_days)
 
         if tg_html:
             tg_posts = parse_channel_html("Zaporizhzhyaoblenergo_news", "@Zaporizhzhyaoblenergo_news", tg_html)
@@ -695,7 +788,7 @@ class ScheduleFetcher:
         if not any_fresh and self._data is not None and self._last_built_date == now_kyiv.date():
             return self._data
 
-        if not candidate_maps and self._last_built_date == now_kyiv.date():
+        if not candidate_maps and not any_fresh and self._last_built_date == now_kyiv.date():
             return self._data
 
         return self.merge_candidates(candidate_maps, now=now_kyiv)

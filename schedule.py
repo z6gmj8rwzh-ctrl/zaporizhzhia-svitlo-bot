@@ -6,7 +6,7 @@ import hashlib
 import html
 import json
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from config import KYIV_TZ
@@ -99,6 +99,18 @@ def extract_day_hours(data: dict[str, Any], day_ts: str, queue: str) -> dict[str
         return None
     queue_hours = day_entry.get(queue)
     return queue_hours if isinstance(queue_hours, dict) else None
+
+
+def calc_day_off_minutes(queue_hours: dict[str, Any]) -> int:
+    """Return total planned outage minutes (0..1440) for a single day's 1..24 hours dict."""
+    total = 0
+    for hour_idx in range(1, 25):
+        first_st, second_st = _hour_to_half_states(str(queue_hours.get(str(hour_idx), "yes")))
+        if first_st in ("off", "maybe"):
+            total += 30
+        if second_st in ("off", "maybe"):
+            total += 30
+    return total
 
 
 def _slots_from_hours(queue_hours: dict[str, Any], day_ts: str) -> list[Slot]:
@@ -288,6 +300,65 @@ def compute_hours_diff(
     return "\n".join(lines)
 
 
+def _format_outlook_block(
+    outlook: dict[str, Any] | None,
+    target_iso: str,
+    lang: str,
+) -> str | None:
+    """Format localized historical forecast block when tomorrow's schedule is still unpublished."""
+    if not isinstance(outlook, dict):
+        return None
+    if str(outlook.get("date_iso") or "") != target_iso:
+        return None
+    try:
+        chance = float(outlook["chance"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (0.0 <= chance <= 1.0):
+        return None
+
+    lines: list[str] = []
+    publish = outlook.get("publish")
+    if isinstance(publish, (list, tuple)) and len(publish) == 2 and publish[0] and publish[1]:
+        lines.append(t(lang, "outlook_publish_hint", start=publish[0], end=publish[1]))
+
+    samples = int(outlook.get("samples") or 0)
+    lines.append("")
+    if samples > 0:
+        lines.append(t(lang, "outlook_header_samples", samples=samples))
+    else:
+        lines.append(t(lang, "outlook_header"))
+
+    pct = int(round(chance * 100))
+    if chance >= 0.75:
+        level = t(lang, "outlook_risk_high")
+    elif chance >= 0.40:
+        level = t(lang, "outlook_risk_med")
+    else:
+        level = t(lang, "outlook_risk_low")
+    lines.append(t(lang, "outlook_chance_line", pct=pct, level=level))
+
+    peak = outlook.get("peak")
+    if isinstance(peak, (list, tuple)) and len(peak) == 2:
+        try:
+            ps, pe = int(peak[0]), int(peak[1])
+            if 0 <= ps < pe <= 24:
+                lines.append(t(lang, "outlook_peak_line", start=ps, end=pe))
+        except (TypeError, ValueError):
+            pass
+
+    quiet = outlook.get("quiet_window")
+    if isinstance(quiet, (list, tuple)) and len(quiet) == 2:
+        try:
+            qs, qe = int(quiet[0]), int(quiet[1])
+            if 0 <= qs < qe <= 24:
+                lines.append(t(lang, "outlook_quiet_line", start=qs, end=qe))
+        except (TypeError, ValueError):
+            pass
+
+    return "\n".join(lines)
+
+
 def format_day_schedule(
     data: dict[str, Any],
     day_dt: datetime,
@@ -304,7 +375,11 @@ def format_day_schedule(
 
     availability = data.get("availability", {}).get(day_ts)
     if availability == "unpublished":
-        return t(lang, "sched_unpublished", title=title, date=date_label, q=q_label)
+        base_msg = t(lang, "sched_unpublished", title=title, date=date_label, q=q_label)
+        outlook_block = _format_outlook_block(data.get("outlook"), local_day.strftime("%Y-%m-%d"), lang)
+        if outlook_block:
+            return f"{base_msg}\n{outlook_block}"
+        return base_msg
 
     slots = extract_day_slots(data, day_ts, queue)
     if not slots:
@@ -678,4 +753,150 @@ def format_places_overview(
             lines.append(f"📍 <b>{name_safe}</b> ({q_lbl}){star}")
     lines.append("")
     lines.append(t(lang, "places_hint"))
+    return "\n".join(lines)
+
+
+def _mini_bar(value_min: int, scale_max_min: int, width: int = 8) -> str:
+    if value_min <= 0 or scale_max_min <= 0:
+        return "░" * width
+    ratio = max(0.0, min(1.0, value_min / scale_max_min))
+    filled = max(1, min(width, int(round(ratio * width))))
+    return "█" * filled + "░" * (width - filled)
+
+
+def format_weekly_stats(
+    stats: list[Any],
+    queue: str | None,
+    now: datetime,
+    *,
+    lang: str = DEFAULT_LANG,
+    place_name: str | None = None,
+    places: list[Any] | None = None,
+    view: str = "summary",
+) -> str:
+    """Format 7-day outage statistics for a queue (summary) or all 12 queues (ranking)."""
+    if not stats:
+        return t(lang, "stats_empty")
+
+    local_today = now.astimezone(KYIV_TZ).date()
+    today_iso = local_today.isoformat()
+    min_iso = (local_today - timedelta(days=6)).isoformat()
+
+    by_day_queue: dict[str, dict[str, int]] = {}
+    for row in stats:
+        d_iso = str(row.day_iso)
+        if d_iso < min_iso or d_iso > today_iso:
+            continue
+        by_day_queue.setdefault(d_iso, {})[str(row.queue)] = int(row.off_minutes)
+
+    ordered_days = sorted(by_day_queue.keys())
+    if not ordered_days:
+        return t(lang, "stats_empty")
+
+    num_days = len(ordered_days)
+    start_lbl = date.fromisoformat(ordered_days[0]).strftime("%d.%m")
+    end_lbl = date.fromisoformat(ordered_days[-1]).strftime("%d.%m")
+
+    # Compute total minutes for every queue that has entries across all available days
+    queue_totals: list[tuple[str, int]] = []
+    for q in QUEUES:
+        if all(q in by_day_queue[d] for d in ordered_days):
+            queue_totals.append((q, sum(by_day_queue[d][q] for d in ordered_days)))
+    queue_totals.sort(key=lambda item: (item[1], item[0]))
+
+    labels_by_q: dict[str, list[str]] = {}
+    for p in places or []:
+        labels_by_q.setdefault(p.queue, []).append(html.escape(p.name))
+
+    if view == "ranking" or not queue:
+        if not queue_totals:
+            return t(lang, "stats_empty")
+        scale_max = max(max(tot for _, tot in queue_totals), 360)
+        lines = [
+            t(lang, "stats_ranking_header", days=num_days, start=start_lbl, end=end_lbl),
+            "",
+        ]
+        medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+        for idx, (q, tot_min) in enumerate(queue_totals, start=1):
+            prefix = medals.get(idx, f"{idx:2d}.")
+            q_lbl = format_queue(q)
+            bar = _mini_bar(tot_min, scale_max, width=8)
+            tags: list[str] = []
+            if q in labels_by_q:
+                tags.extend(labels_by_q[q])
+            elif queue == q:
+                tags.append("★")
+            tag_str = f" <i>({', '.join(tags)})</i>" if tags else ""
+            lines.append(
+                f"{prefix} <code>{q_lbl}  {bar}</code>  <b>{format_hours_total(tot_min, lang)}</b>{tag_str}"
+            )
+        lines.append("")
+        lines.append(t(lang, "stats_ranking_footer"))
+        return "\n".join(lines)
+
+    q_days = [(d, by_day_queue[d][queue]) for d in ordered_days if queue in by_day_queue[d]]
+    if not q_days:
+        return t(lang, "stats_empty")
+
+    total_min = sum(m for _, m in q_days)
+    avg_min = int(round(total_min / len(q_days)))
+    clear_days = sum(1 for _, m in q_days if m == 0)
+    weekdays = t(lang, "card_weekdays").split(",")
+    q_lbl = format_queue(queue)
+    place_prefix = f"📍 <b>{html.escape(place_name)}</b>\n" if place_name else ""
+
+    avg_hours_str = format_hours_total(int(round(avg_min / 6.0) * 6), lang)
+    lines = [
+        place_prefix + t(lang, "stats_header", days=len(q_days), start=start_lbl, end=end_lbl, q=q_lbl),
+        "",
+        t(lang, "stats_total_line", total=format_hours_total(total_min, lang), avg=avg_hours_str),
+        t(lang, "stats_clear_days_line", clear=clear_days, days=len(q_days)),
+    ]
+
+    if len(q_days) > 1:
+        min_d, min_m = min(q_days, key=lambda x: (x[1], x[0]))
+        max_d, max_m = max(q_days, key=lambda x: (x[1], x[0]))
+        lines.append(
+            t(
+                lang,
+                "stats_extremes_line",
+                min_day=date.fromisoformat(min_d).strftime("%d.%m"),
+                min_val=format_hours_total(min_m, lang),
+                max_day=date.fromisoformat(max_d).strftime("%d.%m"),
+                max_val=format_hours_total(max_m, lang),
+            )
+        )
+
+    scale_day_max = max(max(m for _, m in q_days), 360)
+    lines.append("")
+    lines.append(t(lang, "stats_days_title"))
+    for d_iso, mins in q_days:
+        dt_obj = date.fromisoformat(d_iso)
+        wd = weekdays[dt_obj.weekday()] if dt_obj.weekday() < len(weekdays) else ""
+        bar = _mini_bar(mins, scale_day_max, width=8)
+        today_tag = t(lang, "stats_today_tag") if d_iso == today_iso else ""
+        lines.append(
+            f"• <code>{wd} {dt_obj.strftime('%d.%m')}  {bar}</code>  <b>{format_hours_total(mins, lang)}</b>{today_tag}"
+        )
+
+    if len(queue_totals) >= 2:
+        least_q, least_min = queue_totals[0]
+        most_q, most_min = queue_totals[-1]
+        your_rank = next((i for i, (q_item, _) in enumerate(queue_totals, start=1) if q_item == queue), None)
+        lines.append("")
+        lines.append(t(lang, "stats_compare_title", days=num_days))
+        lines.append(t(lang, "stats_compare_least", q=format_queue(least_q), total=format_hours_total(least_min, lang)))
+        if your_rank is not None:
+            lines.append(
+                t(
+                    lang,
+                    "stats_compare_yours",
+                    q=q_lbl,
+                    rank=your_rank,
+                    count=len(queue_totals),
+                    total=format_hours_total(total_min, lang),
+                )
+            )
+        lines.append(t(lang, "stats_compare_most", q=format_queue(most_q), total=format_hours_total(most_min, lang)))
+
     return "\n".join(lines)

@@ -35,6 +35,14 @@ class UserPlace:
     queue: str
 
 
+@dataclass(frozen=True)
+class DailyQueueStat:
+    day_iso: str
+    queue: str
+    off_minutes: int
+    no_gpv: bool = False
+
+
 class Storage:
     """Thread-safe SQL storage wrapper supporting both PostgreSQL and SQLite."""
 
@@ -195,11 +203,22 @@ class Storage:
                     created_at TEXT NOT NULL
                 )
                 """,
+                """
+                CREATE TABLE IF NOT EXISTS daily_outage_stats (
+                    day_iso TEXT NOT NULL,
+                    queue TEXT NOT NULL,
+                    off_minutes INTEGER NOT NULL,
+                    no_gpv INTEGER NOT NULL DEFAULT 0,
+                    updated_ts BIGINT NOT NULL,
+                    PRIMARY KEY (day_iso, queue)
+                )
+                """,
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS show_schedule_card INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE schedule_snapshots ADD COLUMN IF NOT EXISTS hours_json TEXT",
                 "CREATE INDEX IF NOT EXISTS idx_user_places_chat ON user_places (chat_id)",
                 "CREATE INDEX IF NOT EXISTS idx_sent_notifications_ts ON sent_notifications (created_ts)",
+                "CREATE INDEX IF NOT EXISTS idx_daily_outage_stats_day ON daily_outage_stats (day_iso)",
             )
 
             def _pg_init(conn: Any) -> None:
@@ -255,6 +274,15 @@ class Storage:
                     queue TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS daily_outage_stats (
+                    day_iso TEXT NOT NULL,
+                    queue TEXT NOT NULL,
+                    off_minutes INTEGER NOT NULL,
+                    no_gpv INTEGER NOT NULL DEFAULT 0,
+                    updated_ts INTEGER NOT NULL,
+                    PRIMARY KEY (day_iso, queue)
+                );
                 """
             )
             cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
@@ -271,6 +299,7 @@ class Storage:
                 conn.execute("ALTER TABLE schedule_snapshots ADD COLUMN hours_json TEXT")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_user_places_chat ON user_places (chat_id)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sent_notifications_ts ON sent_notifications (created_ts)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_daily_outage_stats_day ON daily_outage_stats (day_iso)")
 
         self._run_tx(_sqlite_init)
 
@@ -503,3 +532,61 @@ class Storage:
             "DELETE FROM user_places WHERE id = ? AND chat_id = ?",
             (place_id, chat_id),
         ) > 0
+
+    def upsert_daily_stats(
+        self,
+        rows: list[tuple[str, str, int, int, int]],
+        *,
+        overwrite: bool = True,
+    ) -> None:
+        """Batch-upsert (day_iso, queue, off_minutes, no_gpv_int, updated_ts) rows in one transaction."""
+        if not rows:
+            return
+        if overwrite:
+            sql = self._q(
+                """
+                INSERT INTO daily_outage_stats (day_iso, queue, off_minutes, no_gpv, updated_ts)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(day_iso, queue) DO UPDATE SET
+                    off_minutes = excluded.off_minutes,
+                    no_gpv = excluded.no_gpv,
+                    updated_ts = excluded.updated_ts
+                """
+            )
+        else:
+            sql = self._q(
+                """
+                INSERT INTO daily_outage_stats (day_iso, queue, off_minutes, no_gpv, updated_ts)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(day_iso, queue) DO NOTHING
+                """
+            )
+
+        def _op(conn: Any) -> None:
+            for row in rows:
+                conn.execute(sql, row)
+
+        self._run_tx(_op)
+
+    def get_daily_stats(self, start_iso: str, end_iso: str) -> list[DailyQueueStat]:
+        rows = self._fetchall(
+            """
+            SELECT day_iso, queue, off_minutes, no_gpv
+            FROM daily_outage_stats
+            WHERE day_iso >= ? AND day_iso <= ?
+            ORDER BY day_iso ASC, queue ASC
+            """,
+            (start_iso, end_iso),
+        )
+        return [
+            DailyQueueStat(
+                day_iso=str(r["day_iso"]),
+                queue=str(r["queue"]),
+                off_minutes=int(r["off_minutes"]),
+                no_gpv=bool(r["no_gpv"]),
+            )
+            for r in rows
+        ]
+
+    def cleanup_old_daily_stats(self, older_than_iso: str) -> None:
+        self._execute("DELETE FROM daily_outage_stats WHERE day_iso < ?", (older_than_iso,))

@@ -50,6 +50,7 @@ from schedule import (
     format_now_status,
     format_places_overview,
     format_queue,
+    format_weekly_stats,
     normalize_queue,
     schedule_signature,
 )
@@ -252,6 +253,10 @@ def build_schedule_keyboard(
             label = t(lang, "btn_show_light")
             next_mode = "on"
         rows.append([InlineKeyboardButton(label, callback_data=f"sched:{date_iso}:{next_mode}:{queue}:{pid}:0")])
+    elif data.get("availability", {}).get(day_timestamp_for(day_dt)) == "unpublished":
+        rows.append(
+            [InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data=f"sched:{date_iso}:off:{queue}:{pid}:0")]
+        )
     rows.extend(
         _place_switcher_rows(
             places or [],
@@ -265,10 +270,58 @@ def build_schedule_keyboard(
     return InlineKeyboardMarkup(rows) if rows else None
 
 
-def build_all_keyboard(lang: str = DEFAULT_LANG) -> InlineKeyboardMarkup:
+def build_all_keyboard(lang: str = DEFAULT_LANG, user_queue: str | None = None) -> InlineKeyboardMarkup:
+    stats_cb = f"stats:summary:{user_queue}:0" if user_queue else "stats:ranking:GPV1.1:0"
     return InlineKeyboardMarkup(
-        [[InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data="all:refresh")]]
+        [
+            [
+                InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data="all:refresh"),
+                InlineKeyboardButton(t(lang, "btn_stats"), callback_data=stats_cb),
+            ]
+        ]
     )
+
+
+def build_stats_keyboard(
+    queue: str | None,
+    view: str,
+    lang: str = DEFAULT_LANG,
+    places: list[UserPlace] | None = None,
+    active_place_id: int | None = None,
+    user_queue: str | None = None,
+) -> InlineKeyboardMarkup:
+    pid = active_place_id or 0
+    q_cb = queue or user_queue or "GPV1.1"
+    rows: list[list[InlineKeyboardButton]] = []
+    if view == "ranking":
+        top_row: list[InlineKeyboardButton] = []
+        if queue or user_queue:
+            top_row.append(
+                InlineKeyboardButton(t(lang, "btn_stats_details"), callback_data=f"stats:summary:{q_cb}:{pid}")
+            )
+        top_row.append(
+            InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data=f"stats:ranking:{q_cb}:{pid}")
+        )
+        rows.append(top_row)
+    else:
+        rows.append(
+            [
+                InlineKeyboardButton(t(lang, "btn_stats_ranking"), callback_data=f"stats:ranking:{q_cb}:{pid}"),
+                InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data=f"stats:summary:{q_cb}:{pid}"),
+            ]
+        )
+    if view != "ranking":
+        rows.extend(
+            _place_switcher_rows(
+                places or [],
+                active_place_id,
+                user_queue,
+                lang,
+                lambda p: f"stats:summary:{p.queue}:{p.id}",
+                lambda q: f"stats:summary:{q}:0",
+            )
+        )
+    return InlineKeyboardMarkup(rows)
 
 
 def build_places_keyboard(places: list[UserPlace], lang: str = DEFAULT_LANG) -> InlineKeyboardMarkup:
@@ -512,7 +565,48 @@ async def cmd_all(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         msg,
         parse_mode=ParseMode.HTML,
-        reply_markup=build_all_keyboard(user.lang),
+        reply_markup=build_all_keyboard(user.lang, user_queue=user.queue),
+    )
+
+
+async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.effective_chat or not update.message:
+        return
+    _clear_place_input(context)
+    storage: Storage = context.application.bot_data["storage"]
+    fetcher: ScheduleFetcher = context.application.bot_data["fetcher"]
+    user = await _db(storage.ensure_user, update.effective_chat.id, username=_tg_username(update))
+    await _ensure_data(fetcher)
+    await asyncio.to_thread(fetcher.sync_pending_stats, storage)
+
+    now_dt = datetime.now(KYIV_TZ)
+    start_iso = (now_dt.date() - timedelta(days=6)).isoformat()
+    end_iso = now_dt.date().isoformat()
+    stats = await _db(storage.get_daily_stats, start_iso, end_iso)
+    places = await _db(storage.list_places, user.chat_id)
+    queue = user.queue
+    view = "summary" if queue else "ranking"
+    matched = _find_matching_place(places, queue) if queue else None
+    msg = format_weekly_stats(
+        stats,
+        queue,
+        now_dt,
+        lang=user.lang,
+        place_name=matched.name if matched else None,
+        places=places,
+        view=view,
+    )
+    await update.message.reply_text(
+        msg,
+        parse_mode=ParseMode.HTML,
+        reply_markup=build_stats_keyboard(
+            queue,
+            view,
+            lang=user.lang,
+            places=places,
+            active_place_id=matched.id if matched else None,
+            user_queue=user.queue,
+        ),
     )
 
 
@@ -1061,7 +1155,49 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             places=places,
             lang=user.lang,
         )
-        await _edit_text_safe(query, msg, reply_markup=build_all_keyboard(user.lang))
+        await _edit_text_safe(query, msg, reply_markup=build_all_keyboard(user.lang, user_queue=user.queue))
+        return
+
+    if action == "stats":
+        parts = payload.split(":")
+        if len(parts) < 2:
+            return
+        view, cb_queue = parts[0], parts[1]
+        place_id = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else 0
+        if view not in ("summary", "ranking"):
+            return
+        user = await _db(storage.ensure_user, chat_id, username=username)
+        await _ensure_data(fetcher)
+        await asyncio.to_thread(fetcher.sync_pending_stats, storage)
+        normalized_q = normalize_queue(cb_queue) or user.queue
+        effective_view = view if (view == "ranking" or normalized_q) else "ranking"
+        now_dt = datetime.now(KYIV_TZ)
+        start_iso = (now_dt.date() - timedelta(days=6)).isoformat()
+        end_iso = now_dt.date().isoformat()
+        stats = await _db(storage.get_daily_stats, start_iso, end_iso)
+        places = await _db(storage.list_places, chat_id)
+        matched = _find_matching_place(places, normalized_q, place_id or None) if normalized_q else None
+        msg = format_weekly_stats(
+            stats,
+            normalized_q,
+            now_dt,
+            lang=user.lang,
+            place_name=matched.name if matched else None,
+            places=places,
+            view=effective_view,
+        )
+        await _edit_text_safe(
+            query,
+            msg,
+            reply_markup=build_stats_keyboard(
+                normalized_q,
+                effective_view,
+                lang=user.lang,
+                places=places,
+                active_place_id=matched.id if matched else None,
+                user_queue=user.queue,
+            ),
+        )
         return
 
     if action == "place":
@@ -1228,13 +1364,17 @@ async def _fetch_loop(app: Application, config: Config) -> None:
         try:
             prev_version = fetcher.content_version
             new_data = await fetcher.refresh()
+            await asyncio.to_thread(fetcher.sync_pending_stats, storage)
             if new_data is not None and fetcher.content_version != prev_version:
                 await _run_alert_pass(app)
                 _spawn_bg(app, _prewarm_active_cards(app), name="prewarm_active")
             now_mono = time.monotonic()
             if (now_mono - last_cleanup) >= 3600.0:
-                cutoff = int((datetime.now(KYIV_TZ) - timedelta(days=3)).timestamp())
+                now_kyiv = datetime.now(KYIV_TZ)
+                cutoff = int((now_kyiv - timedelta(days=3)).timestamp())
+                stats_cutoff_iso = (now_kyiv.date() - timedelta(days=35)).isoformat()
                 await asyncio.to_thread(storage.cleanup_old_notifications, cutoff)
+                await asyncio.to_thread(storage.cleanup_old_daily_stats, stats_cutoff_iso)
                 last_cleanup = now_mono
         except asyncio.CancelledError:
             raise
@@ -1320,6 +1460,7 @@ async def _register_bot_commands(app: Application) -> None:
             ("today", "Графік на сьогодні"),
             ("tomorrow", "Графік на завтра"),
             ("all", "Стан усіх 12 черг зараз"),
+            ("stats", "Статистика за 7 днів"),
             ("places", "Мої місця (Дім, Друзі…)"),
             ("queue", "Обрати або змінити чергу"),
             ("settings", "Налаштування сповіщень"),
@@ -1331,6 +1472,7 @@ async def _register_bot_commands(app: Application) -> None:
             ("today", "Графік на сьогодні"),
             ("tomorrow", "Графік на завтра"),
             ("all", "Стан усіх 12 черг зараз"),
+            ("stats", "Статистика за 7 днів"),
             ("places", "Мої місця (Дім, Друзі…)"),
             ("queue", "Обрати або змінити чергу"),
             ("settings", "Налаштування сповіщень"),
@@ -1342,6 +1484,7 @@ async def _register_bot_commands(app: Application) -> None:
             ("today", "График на сегодня"),
             ("tomorrow", "График на завтра"),
             ("all", "Статус всех 12 очередей сейчас"),
+            ("stats", "Статистика за 7 дней"),
             ("places", "Мои места (Дом, Друзья…)"),
             ("queue", "Выбрать или сменить очередь"),
             ("settings", "Настройки уведомлений"),
@@ -1353,6 +1496,7 @@ async def _register_bot_commands(app: Application) -> None:
             ("today", "Today's outage schedule"),
             ("tomorrow", "Tomorrow's outage schedule"),
             ("all", "All 12 queues status now"),
+            ("stats", "7-day outage statistics"),
             ("places", "My places (Home, Friends…)"),
             ("queue", "Choose or change queue"),
             ("settings", "Notification settings"),
@@ -1371,8 +1515,10 @@ async def _register_bot_commands(app: Application) -> None:
 async def post_init(app: Application) -> None:
     config: Config = app.bot_data["config"]
     fetcher: ScheduleFetcher = app.bot_data["fetcher"]
+    storage: Storage = app.bot_data["storage"]
     await _register_bot_commands(app)
     await fetcher.refresh()
+    await asyncio.to_thread(fetcher.sync_pending_stats, storage)
     _spawn_bg(app, _prewarm_active_cards(app), name="prewarm_cards")
     app.bot_data["tasks"] = [
         asyncio.create_task(_fetch_loop(app, config), name="fetch_loop"),
@@ -1433,6 +1579,7 @@ def build_application(config: Config) -> Application:
     app.add_handler(CommandHandler("today", cmd_today))
     app.add_handler(CommandHandler("tomorrow", cmd_tomorrow))
     app.add_handler(CommandHandler("all", cmd_all))
+    app.add_handler(CommandHandler("stats", cmd_stats))
     app.add_handler(CommandHandler("places", cmd_places))
     app.add_handler(CommandHandler("settings", cmd_settings))
     app.add_handler(CallbackQueryHandler(on_callback))

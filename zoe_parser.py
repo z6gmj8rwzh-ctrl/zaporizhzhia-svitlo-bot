@@ -558,9 +558,95 @@ def parse_checkenergy_json(
     return by_day
 
 
+def parse_checkenergy_outlook(
+    payload: Any,
+    now: datetime | None = None,
+) -> dict[str, Any] | None:
+    """Parse structured tomorrow outlook forecast from checkenergy.zp.ua/api/schedule."""
+    if not isinstance(payload, dict):
+        return None
+    raw = payload.get("outlook")
+    if not isinstance(raw, dict):
+        return None
+
+    now_kyiv = (now or datetime.now(KYIV_TZ)).astimezone(KYIV_TZ)
+    ref_date = now_kyiv.date()
+
+    raw_date = str(raw.get("date") or "").strip()
+    if not raw_date:
+        return None
+    target_date: date | None = None
+    try:
+        target_date = date.fromisoformat(raw_date)
+    except ValueError:
+        target_date = _extract_target_date(raw_date, ref_date)
+    if target_date is None:
+        return None
+    if target_date < ref_date or (target_date - ref_date).days > 2:
+        return None
+
+    try:
+        chance = float(raw.get("chance"))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    if not (0.0 <= chance <= 1.0):
+        return None
+
+    try:
+        samples = max(0, int(raw.get("samples") or 0))
+    except (TypeError, ValueError):
+        samples = 0
+
+    peak_val: list[int] | None = None
+    raw_peak = raw.get("peak")
+    if isinstance(raw_peak, (list, tuple)) and len(raw_peak) == 2:
+        try:
+            ps, pe = int(raw_peak[0]), int(raw_peak[1])
+            if 0 <= ps < pe <= 24:
+                peak_val = [ps, pe]
+        except (TypeError, ValueError):
+            peak_val = None
+
+    publish_val: list[str] | None = None
+    raw_pub = raw.get("publish")
+    if isinstance(raw_pub, (list, tuple)) and len(raw_pub) == 2:
+        p0, p1 = str(raw_pub[0] or "").strip(), str(raw_pub[1] or "").strip()
+        if p0 and p1:
+            publish_val = [p0, p1]
+
+    quiet_window: list[int] | None = None
+    raw_hourly = raw.get("hourly")
+    if isinstance(raw_hourly, (list, tuple)) and len(raw_hourly) == 24:
+        try:
+            probs = [float(x) for x in raw_hourly]
+        except (TypeError, ValueError):
+            probs = []
+        if len(probs) == 24 and all(0.0 <= p <= 1.0 for p in probs):
+            best_h = 0
+            best_avg = 2.0
+            for h in range(0, 21):
+                avg = sum(probs[h : h + 4]) / 4.0
+                if avg < best_avg:
+                    best_avg = avg
+                    best_h = h
+            if best_avg < 0.35 and (max(probs) - best_avg) >= 0.08:
+                quiet_window = [best_h, best_h + 4]
+
+    return {
+        "date_iso": target_date.isoformat(),
+        "chance": round(chance, 4),
+        "samples": samples,
+        "today_has_gpv": bool(raw.get("today_has_gpv")),
+        "peak": peak_val,
+        "publish": publish_val,
+        "quiet_window": quiet_window,
+    }
+
+
 def build_payload_from_parsed(
     days: dict[str, ParsedDaySchedule],
     now: datetime | None = None,
+    outlook: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Convert ParsedDaySchedule map into the canonical schedule JSON payload."""
     if not days:
@@ -595,7 +681,7 @@ def build_payload_from_parsed(
 
     fallback_dt = latest_upd or latest_payload_ts or now_kyiv
     last_updated_iso = fallback_dt.isoformat()
-    return {
+    result: dict[str, Any] = {
         "regionId": "Zaporizhzhia",
         "lastUpdated": last_updated_iso,
         "fact": {
@@ -606,3 +692,6 @@ def build_payload_from_parsed(
         "availability": availability,
         "schedule_updates": schedule_updates,
     }
+    if isinstance(outlook, dict):
+        result["outlook"] = outlook
+    return result

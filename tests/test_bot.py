@@ -15,8 +15,10 @@ from bot import (
     _put_bounded,
     _send_alert_safe,
     _telegram_text_len,
+    build_all_keyboard,
     build_now_keyboard,
     build_schedule_keyboard,
+    build_stats_keyboard,
 )
 from card_renderer import render_schedule_card_png
 from channel_monitor import parse_channel_html
@@ -27,16 +29,19 @@ from fetcher import (
     extract_git_ref_sha,
     parse_github_raw_url,
 )
+from i18n import STRINGS
 from notifier import evaluate_user_alerts, seed_user_snapshots
 from telegram.error import BadRequest
 from zoe_parser import (
     _extract_target_date,
     build_payload_from_parsed,
     parse_checkenergy_json,
+    parse_checkenergy_outlook,
     parse_zoe_telegram_posts,
     parse_zoe_website_html,
 )
 from schedule import (
+    calc_day_off_minutes,
     collect_timeline_intervals,
     compute_hours_diff,
     day_has_schedule_toggle,
@@ -44,9 +49,10 @@ from schedule import (
     format_day_schedule,
     format_now_status,
     format_places_overview,
+    format_weekly_stats,
     normalize_queue,
 )
-from storage import Storage
+from storage import DailyQueueStat, Storage
 
 
 def _build_hours(overrides: dict[str, str] | None = None) -> dict[str, str]:
@@ -1153,6 +1159,150 @@ class DirectZoeParserTests(unittest.TestCase):
         msg_21 = format_day_schedule(built, now27, "GPV2.1", "Сьогодні", lang="ru")
         self.assertNotIn("пока нет", msg_21)
         self.assertIn("отключений по графику на этот день нет", msg_21.lower())
+
+    def test_checkenergy_outlook_and_tomorrow_forecast_formatting(self) -> None:
+        now = datetime(2027, 1, 1, 13, 30, tzinfo=KYIV_TZ)
+        tomorrow_dt = datetime(2027, 1, 2, 0, 0, tzinfo=KYIV_TZ)
+        tomorrow_ts = str(int(tomorrow_dt.timestamp()))
+        today_ts = str(int(datetime(2027, 1, 1, 0, 0, tzinfo=KYIV_TZ).timestamp()))
+
+        hourly = [
+            0.20, 0.14, 0.12, 0.13, 0.15, 0.18, 0.22, 0.28,
+            0.31, 0.30, 0.35, 0.32, 0.30, 0.35, 0.34, 0.33,
+            0.37, 0.40, 0.35, 0.41, 0.34, 0.32, 0.31, 0.29,
+        ]
+        ce_payload = {
+            "outlook": {
+                "date": "2 січня",
+                "today_has_gpv": True,
+                "chance": 0.9,
+                "samples": 86,
+                "hourly": hourly,
+                "peak": [10, 24],
+                "publish": ["19:30", "22:00"],
+            }
+        }
+        parsed = parse_checkenergy_outlook(ce_payload, now=now)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed["date_iso"], "2027-01-02")
+        self.assertEqual(parsed["chance"], 0.9)
+        self.assertEqual(parsed["samples"], 86)
+        self.assertEqual(parsed["peak"], [10, 24])
+        self.assertEqual(parsed["publish"], ["19:30", "22:00"])
+        self.assertEqual(parsed["quiet_window"], [1, 5])  # lowest 4h avg at hours 1..4
+
+        data = {
+            "fact": {"today": int(today_ts), "data": {today_ts: {"GPV4.1": _build_hours()}}},
+            "availability": {tomorrow_ts: "unpublished"},
+            "outlook": parsed,
+        }
+        msg_uk = format_day_schedule(data, tomorrow_dt, "GPV4.1", "Завтра", lang="uk")
+        self.assertIn("19:30 – 22:00", msg_uk)
+        self.assertIn("~90%", msg_uk)
+        self.assertIn("10:00 – 24:00", msg_uk)
+        self.assertIn("01:00 – 05:00", msg_uk)
+
+        msg_ru = format_day_schedule(data, tomorrow_dt, "GPV4.1", "Завтра", lang="ru")
+        self.assertIn("Прогноз по истории (86 дн.)", msg_ru)
+        self.assertIn("высокая", msg_ru)
+
+        msg_en = format_day_schedule(data, tomorrow_dt, "GPV4.1", "Tomorrow", lang="en")
+        self.assertIn("Historical outlook (86 days)", msg_en)
+        self.assertIn("high", msg_en)
+
+        # Unpublished tomorrow keyboard includes a Refresh button
+        kb = build_schedule_keyboard(data, tomorrow_dt, "GPV4.1", mode="off", lang="uk")
+        self.assertIsNotNone(kb)
+        assert kb is not None
+        cb_datas = [b.callback_data for row in kb.inline_keyboard for b in row]
+        self.assertIn("sched:2027-01-02:off:GPV4.1:0:0", cb_datas)
+
+        # Stale outlook date MUST NOT leak onto another day
+        data_wrong_date = dict(data, outlook=dict(parsed, date_iso="2027-01-01"))
+        msg_stale = format_day_schedule(data_wrong_date, tomorrow_dt, "GPV4.1", "Завтра", lang="uk")
+        self.assertNotIn("~90%", msg_stale)
+
+        # None outlook returns None
+        self.assertIsNone(parse_checkenergy_outlook({"outlook": None}, now=now))
+
+    def test_daily_outage_stats_storage_backfill_and_weekly_formatting(self) -> None:
+        self.assertEqual(calc_day_off_minutes(_build_hours({"1": "first", "2": "no", "3": "second"})), 120)
+
+        now = datetime(2027, 1, 1, 13, 30, tzinfo=KYIV_TZ)
+        with tempfile.TemporaryDirectory() as tmp:
+            storage = Storage(Path(tmp) / "stats.db")
+            try:
+                # 1) upsert overwrite=False preserves existing values; overwrite=True updates them
+                storage.upsert_daily_stats([("2026-12-26", "GPV4.1", 120, 0, 100)], overwrite=True)
+                storage.upsert_daily_stats([("2026-12-26", "GPV4.1", 999, 0, 200)], overwrite=False)
+                rows = storage.get_daily_stats("2026-12-26", "2026-12-26")
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0].off_minutes, 120)
+
+                storage.upsert_daily_stats([("2026-12-26", "GPV4.1", 180, 0, 300)], overwrite=True)
+                rows2 = storage.get_daily_stats("2026-12-26", "2026-12-26")
+                self.assertEqual(rows2[0].off_minutes, 180)
+
+                # Cleanup removes old rows only
+                storage.upsert_daily_stats([("2026-11-01", "GPV4.1", 60, 0, 50)], overwrite=True)
+                storage.cleanup_old_daily_stats("2026-11-27")
+                self.assertEqual(storage.get_daily_stats("2026-11-01", "2026-11-26"), [])
+                self.assertEqual(len(storage.get_daily_stats("2026-12-26", "2026-12-26")), 1)
+
+                # 2) Fetcher backfills 7-day history from milkmann & avoids redundant writes on repeat tick
+                fetcher = ScheduleFetcher("", "", Path(tmp) / "cache.json", checkenergy_url="")
+                fact_data = {}
+                for d_off, hrs_off in enumerate([0, 0, 2, 4, 6, 5, 3]):  # Dec 26 .. Jan 1
+                    day_dt = datetime(2026, 12, 26, 0, 0, tzinfo=KYIV_TZ) + timedelta(days=d_off)
+                    ts_k = str(int(day_dt.timestamp()))
+                    fact_data[ts_k] = {
+                        "GPV1.1": _build_hours({str(i): "no" for i in range(1, hrs_off + 2)}),
+                        "GPV4.1": _build_hours({str(i): "no" for i in range(1, hrs_off + 1)}),
+                    }
+                gh_payload = {
+                    "lastUpdated": "2027-01-01T11:00:00Z",
+                    "fact": {"today": int(datetime(2027, 1, 1, 0, 0, tzinfo=KYIV_TZ).timestamp()), "data": fact_data},
+                }
+                gh_days = extract_days_from_json(gh_payload, source="github", now=now)
+                fetcher._queue_history_from_days(gh_days, now, live=False)
+                fetcher.merge_candidates([gh_days], now=now)
+
+                written1 = fetcher.sync_pending_stats(storage, now=now)
+                self.assertGreaterEqual(written1, 84)  # 7 days * 12 canonical queues
+                # Re-running with unchanged data writes 0 rows!
+                fetcher._queue_history_from_days(gh_days, now, live=False)
+                fetcher.merge_candidates([gh_days], now=now)
+                self.assertEqual(fetcher.sync_pending_stats(storage, now=now), 0)
+
+                # 3) Format weekly summary & 12-queue ranking
+                week_stats = storage.get_daily_stats("2026-12-26", "2027-01-01")
+                summary_ru = format_weekly_stats(week_stats, "GPV4.1", now, lang="ru", view="summary")
+                self.assertIn("Статистика за 7 дн.", summary_ru)
+                self.assertIn("26.12 – 01.01", summary_ru)
+                self.assertIn("(сегодня)", summary_ru)
+                self.assertIn("Сравнение очередей", summary_ru)
+
+                ranking_uk = format_weekly_stats(week_stats, "GPV4.1", now, lang="uk", view="ranking")
+                self.assertIn("Рейтинг усіх 12 черг", ranking_uk)
+                self.assertIn("🥇", ranking_uk)
+                self.assertIn("4.1", ranking_uk)
+
+                # Empty stats fallback
+                self.assertIn("ще збирається", format_weekly_stats([], "GPV4.1", now, lang="uk"))
+
+                # Keyboards for /all and /stats
+                all_kb = build_all_keyboard("uk", user_queue="GPV4.1")
+                self.assertTrue(any(b.callback_data == "stats:summary:GPV4.1:0" for r in all_kb.inline_keyboard for b in r))
+                stats_kb = build_stats_keyboard("GPV4.1", "summary", lang="uk", user_queue="GPV4.1")
+                self.assertTrue(any(b.callback_data == "stats:ranking:GPV4.1:0" for r in stats_kb.inline_keyboard for b in r))
+            finally:
+                storage.close()
+
+    def test_i18n_key_parity_across_all_languages(self) -> None:
+        uk_keys = set(STRINGS["uk"].keys())
+        self.assertEqual(uk_keys, set(STRINGS["ru"].keys()))
+        self.assertEqual(uk_keys, set(STRINGS["en"].keys()))
 
 
 if __name__ == "__main__":

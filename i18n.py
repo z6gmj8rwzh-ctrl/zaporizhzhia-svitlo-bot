@@ -40,6 +40,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "/today — графік відключень на сьогодні\n"
             "/tomorrow — графік відключень на завтра\n"
             "/all — стан усіх 12 черг Запоріжжя зараз\n"
+            "/stats — статистика відключень за 7 днів та рейтинг черг\n"
             "/places — мої адреси (Дім, Друзі, Дівчина…)\n"
             "/queue — обрати або змінити чергу (1.1 – 6.2)\n"
             "/settings — час попередження, мова та інші опції\n\n"
@@ -169,6 +170,31 @@ STRINGS: dict[str, dict[str, str]] = {
             "За графіком для черги <b>{q}</b> електропостачання має відновитися о <b>{time}</b>.{extra}"
         ),
         "alert_restore_next": "\n⚡ Наступне відключення за графіком: {day_prefix}<b>{time}</b>.",
+        "outlook_publish_hint": "🕒 Зазвичай ЗОЕ публікує його о <b>{start} – {end}</b> — щойно вийде, я одразу надішлю.",
+        "outlook_header_samples": "🔮 <b>Прогноз за історією ({samples} дн.):</b>",
+        "outlook_header": "🔮 <b>Прогноз за історією:</b>",
+        "outlook_chance_line": "• Ймовірність відключень: <b>~{pct}%</b> ({level})",
+        "outlook_risk_high": "🔴 висока",
+        "outlook_risk_med": "🟡 середня",
+        "outlook_risk_low": "🟢 низька",
+        "outlook_peak_line": "• Пікові години ризику: <b>{start:02d}:00 – {end:02d}:00</b>",
+        "outlook_quiet_line": "• Найспокійніше вікно: <b>{start:02d}:00 – {end:02d}:00</b>",
+        "stats_empty": "📊 <b>Статистика за 7 днів</b>\n\n⏳ Історія відключень ще збирається. Спробуйте трохи пізніше.",
+        "stats_header": "📊 <b>Статистика за {days} дн. ({start} – {end}) — черга {q}</b>",
+        "stats_ranking_header": "🏆 <b>Рейтинг усіх 12 черг за {days} дн. ({start} – {end})</b>",
+        "stats_total_line": "⏱ Всього без світла: <b>{total}</b> (в сер. {avg}/день)",
+        "stats_clear_days_line": "🟢 Днів без відключень: <b>{clear} з {days}</b>",
+        "stats_extremes_line": "📉 Найлегший: {min_day} (<b>{min_val}</b>) · 📈 Найважчий: {max_day} (<b>{max_val}</b>)",
+        "stats_days_title": "<b>По днях:</b>",
+        "stats_compare_title": "🏆 <b>Порівняння черг за {days} дн.:</b>",
+        "stats_compare_least": "• Найменше без світла: <b>{q}</b> ({total})",
+        "stats_compare_yours": "• Черга <b>{q}</b>: <b>{rank}-е місце з {count}</b> ({total})",
+        "stats_compare_most": "• Найбільше без світла: <b>{q}</b> ({total})",
+        "stats_ranking_footer": "<i>Від найменшої до найбільшої кількості годин без світла.</i>",
+        "stats_today_tag": " (сьогодні)",
+        "btn_stats": "📊 Статистика (7 дн)",
+        "btn_stats_ranking": "🏆 Рейтинг 12 черг",
+        "btn_stats_details": "📊 Деталі по днях",
     },
     "ru": {
         "btn_now": "⚡ Сейчас",
@@ -198,6 +224,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "/today — график отключений на сегодня\n"
             "/tomorrow — график отключений на завтра\n"
             "/all — статус всех 12 очередей Запорожья сейчас\n"
+            "/stats — статистика отключений за 7 дней и рейтинг очередей\n"
             "/places — мои места (Дом, Друзья, Девушка…)\n"
             "/queue — выбрать или сменить очередь (1.1 – 6.2)\n"
             "/settings — время предупреждения, язык и другие опции\n\n"
@@ -327,6 +354,31 @@ STRINGS: dict[str, dict[str, str]] = {
             "По графику для очереди <b>{q}</b> электроснабжение должно возобновиться в <b>{time}</b>.{extra}"
         ),
         "alert_restore_next": "\n⚡ Следующее отключение по графику: {day_prefix}<b>{time}</b>.",
+        "outlook_publish_hint": "🕒 Обычно ЗОЕ публикует его в <b>{start} – {end}</b> — как только выйдет, я сразу пришлю.",
+        "outlook_header_samples": "🔮 <b>Прогноз по истории ({samples} дн.):</b>",
+        "outlook_header": "🔮 <b>Прогноз по истории:</b>",
+        "outlook_chance_line": "• Вероятность отключений: <b>~{pct}%</b> ({level})",
+        "outlook_risk_high": "🔴 высокая",
+        "outlook_risk_med": "🟡 средняя",
+        "outlook_risk_low": "🟢 низкая",
+        "outlook_peak_line": "• Пиковые часы риска: <b>{start:02d}:00 – {end:02d}:00</b>",
+        "outlook_quiet_line": "• Самое спокойное окно: <b>{start:02d}:00 – {end:02d}:00</b>",
+        "stats_empty": "📊 <b>Статистика за 7 дней</b>\n\n⏳ История отключений ещё собирается. Попробуйте чуть позже.",
+        "stats_header": "📊 <b>Статистика за {days} дн. ({start} – {end}) — очередь {q}</b>",
+        "stats_ranking_header": "🏆 <b>Рейтинг всех 12 очередей за {days} дн. ({start} – {end})</b>",
+        "stats_total_line": "⏱ Всего без света: <b>{total}</b> (в ср. {avg}/день)",
+        "stats_clear_days_line": "🟢 Дней без отключений: <b>{clear} из {days}</b>",
+        "stats_extremes_line": "📉 Самый лёгкий: {min_day} (<b>{min_val}</b>) · 📈 Самый тяжёлый: {max_day} (<b>{max_val}</b>)",
+        "stats_days_title": "<b>По дням:</b>",
+        "stats_compare_title": "🏆 <b>Сравнение очередей за {days} дн.:</b>",
+        "stats_compare_least": "• Меньше всего без света: <b>{q}</b> ({total})",
+        "stats_compare_yours": "• Очередь <b>{q}</b>: <b>{rank}-е место из {count}</b> ({total})",
+        "stats_compare_most": "• Больше всего без света: <b>{q}</b> ({total})",
+        "stats_ranking_footer": "<i>От наименьшего к наибольшему количеству часов без света.</i>",
+        "stats_today_tag": " (сегодня)",
+        "btn_stats": "📊 Статистика (7 дн)",
+        "btn_stats_ranking": "🏆 Рейтинг 12 очередей",
+        "btn_stats_details": "📊 Детали по дням",
     },
     "en": {
         "btn_now": "⚡ Now",
@@ -356,6 +408,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "/today — today's outage schedule\n"
             "/tomorrow — tomorrow's outage schedule\n"
             "/all — all 12 Zaporizhzhia queues status now\n"
+            "/stats — 7-day outage stats & queue ranking\n"
             "/places — saved places (Home, Friends…)\n"
             "/queue — choose or change queue (1.1 – 6.2)\n"
             "/settings — warning lead time, language & options\n\n"
@@ -485,6 +538,31 @@ STRINGS: dict[str, dict[str, str]] = {
             "According to schedule for queue <b>{q}</b>, power should return at <b>{time}</b>.{extra}"
         ),
         "alert_restore_next": "\n⚡ Next scheduled outage: {day_prefix}<b>{time}</b>.",
+        "outlook_publish_hint": "🕒 ZOE usually publishes it around <b>{start} – {end}</b> — I'll notify you as soon as it's out.",
+        "outlook_header_samples": "🔮 <b>Historical outlook ({samples} days):</b>",
+        "outlook_header": "🔮 <b>Historical outlook:</b>",
+        "outlook_chance_line": "• Outage probability: <b>~{pct}%</b> ({level})",
+        "outlook_risk_high": "🔴 high",
+        "outlook_risk_med": "🟡 medium",
+        "outlook_risk_low": "🟢 low",
+        "outlook_peak_line": "• Peak risk hours: <b>{start:02d}:00 – {end:02d}:00</b>",
+        "outlook_quiet_line": "• Quietest window: <b>{start:02d}:00 – {end:02d}:00</b>",
+        "stats_empty": "📊 <b>7-Day Statistics</b>\n\n⏳ Outage history is still being collected. Please check back shortly.",
+        "stats_header": "📊 <b>{days}-Day Stats ({start} – {end}) — queue {q}</b>",
+        "stats_ranking_header": "🏆 <b>All 12 Queues Ranking ({days}d, {start} – {end})</b>",
+        "stats_total_line": "⏱ Total without power: <b>{total}</b> (avg {avg}/day)",
+        "stats_clear_days_line": "🟢 Outage-free days: <b>{clear} of {days}</b>",
+        "stats_extremes_line": "📉 Lightest: {min_day} (<b>{min_val}</b>) · 📈 Hardest: {max_day} (<b>{max_val}</b>)",
+        "stats_days_title": "<b>By day:</b>",
+        "stats_compare_title": "🏆 <b>Queue comparison ({days}d):</b>",
+        "stats_compare_least": "• Least outage time: <b>{q}</b> ({total})",
+        "stats_compare_yours": "• Queue <b>{q}</b>: <b>#{rank} of {count}</b> ({total})",
+        "stats_compare_most": "• Most outage time: <b>{q}</b> ({total})",
+        "stats_ranking_footer": "<i>Sorted from least to most total hours without power.</i>",
+        "stats_today_tag": " (today)",
+        "btn_stats": "📊 7-Day Stats",
+        "btn_stats_ranking": "🏆 12-Queue Ranking",
+        "btn_stats_details": "📊 Daily Details",
     },
 }
 
