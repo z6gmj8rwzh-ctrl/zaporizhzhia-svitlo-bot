@@ -35,7 +35,8 @@
 
   body.in-menu .hud-top,
   body.in-menu .hud-bottom,
-  body.in-menu .env-badge { opacity: 0; pointer-events: none; }
+  body.in-menu .env-badge,
+  body.in-menu .tac-quick { opacity: 0; pointer-events: none; }
 
   .env-badge {
     position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 42px); right: 10px;
@@ -100,6 +101,77 @@
   .icon-btn:hover { border-color: var(--line-hi); background: var(--panel-hi); }
   .icon-btn:active { transform: translateY(1px); }
   .icon-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: square; }
+  .icon-btn.opt-nvg { border-color: #22c55e; color: #4ade80; background: rgba(6, 28, 14, 0.92); box-shadow: 0 0 10px rgba(34, 197, 94, 0.28); }
+  .icon-btn.opt-flir { border-color: #f8fafc; color: #f8fafc; background: rgba(30, 38, 48, 0.95); box-shadow: 0 0 10px rgba(226, 232, 240, 0.3); }
+  .icon-btn .opt-lbl { font-family: var(--mono); font-size: 8.5px; font-weight: 900; letter-spacing: 0.4px; }
+
+  /* Floating Tactical Quick-Action Strip above Bottom Controls (EW Dome + Manual SAM Reload) */
+  .tac-quick {
+    position: fixed; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 56px); right: 10px;
+    display: flex; align-items: center; gap: 6px;
+    pointer-events: none; z-index: 11; transition: opacity 0.2s;
+  }
+  .q-btn {
+    pointer-events: auto; cursor: pointer;
+    border-radius: 2px; padding: 5px 9px;
+    font-family: var(--mono); font-size: 9.5px; font-weight: 900; letter-spacing: 0.65px; text-transform: uppercase;
+    border: 1px solid rgba(148, 163, 184, 0.42); background: rgba(9, 13, 19, 0.9); color: #cbd5e1;
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+    display: inline-flex; align-items: center; gap: 5px;
+    font-variant-numeric: tabular-nums;
+    transition: filter 0.12s, transform 0.08s, border-color 0.15s;
+  }
+  .q-btn.hidden { display: none; }
+  .q-btn:active { transform: translateY(1px); }
+  .q-btn.ew-ready { border-color: #a855f7; color: #e9d5ff; background: rgba(34, 14, 54, 0.92); box-shadow: 0 0 12px rgba(168, 85, 247, 0.35); }
+  .q-btn.ew-active { border-color: #4ade80; color: #bbf7d0; background: rgba(6, 36, 20, 0.94); animation: pulseWarn 0.45s infinite alternate; }
+  .q-btn.rld-btn { border-color: rgba(245, 158, 11, 0.72); color: #fde68a; background: rgba(32, 22, 6, 0.9); }
+  .shop-reload-btn {
+    width: 100%; margin-bottom: 9px; padding: 7px 10px; cursor: pointer;
+    font-family: var(--mono); font-size: 10px; font-weight: 900; letter-spacing: 0.75px; text-transform: uppercase;
+    border: 1px solid rgba(245, 158, 11, 0.75); border-left: 3px solid #f59e0b;
+    background: rgba(36, 24, 6, 0.92); color: #fde68a;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .shop-reload-btn.hidden { display: none; }
+  .shop-reload-btn:hover { filter: brightness(1.12); }
+
+  /* Mode selector (Standard / Hardcore Night Storm x1.5) & Daily Missions / Medals */
+  .mode-row {
+    display: inline-flex; gap: 5px; margin: 0 auto 12px; padding: 3px;
+    background: rgba(6, 10, 16, 0.82); border: 1px solid rgba(148, 163, 184, 0.25);
+  }
+  .mode-pill {
+    border: 1px solid transparent; background: transparent; cursor: pointer; padding: 6px 11px;
+    font-family: var(--mono); font-size: 9.5px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase;
+    color: var(--muted); transition: all 0.14s;
+  }
+  .mode-pill.active { color: #f8fafc; background: rgba(217, 119, 6, 0.2); border-color: rgba(245, 158, 11, 0.65); }
+  .mode-pill.hc.active { color: #ffe4e6; background: rgba(190, 18, 60, 0.34); border-color: rgba(244, 63, 94, 0.85); box-shadow: 0 0 12px rgba(244, 63, 94, 0.25); }
+  .mission-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: rgba(14, 20, 29, 0.78); border: 1px solid rgba(71, 85, 105, 0.45); border-left: 2.5px solid #f59e0b;
+    padding: 6px 8px; margin-bottom: 5px;
+  }
+  .mission-row.done { border-left-color: #22c55e; background: rgba(8, 26, 16, 0.78); }
+  .m-txt { font-size: 10.5px; color: var(--text); font-weight: 600; line-height: 1.25; }
+  .m-meta { font-family: var(--mono); font-size: 9.5px; font-weight: 800; color: #fde68a; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .mission-row.done .m-meta { color: #4ade80; }
+  .medals-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(148, 163, 184, 0.16); }
+  .medal-chip {
+    font-family: var(--mono); font-size: 9px; font-weight: 800; letter-spacing: 0.4px;
+    padding: 3px 6px; border: 1px solid rgba(71, 85, 105, 0.45); background: rgba(10, 15, 24, 0.75); color: #64748b;
+  }
+  .medal-chip.earned { border-color: rgba(251, 191, 36, 0.75); background: rgba(42, 29, 8, 0.88); color: #fde68a; }
+  .mission-toast {
+    position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 68px); left: 50%; transform: translateX(-50%) translateY(-8px);
+    pointer-events: none; z-index: 19; opacity: 0; transition: opacity 0.2s, transform 0.2s;
+    background: rgba(6, 26, 16, 0.94); border: 1px solid #4ade80; border-left: 3px solid #fbbf24;
+    padding: 6px 12px; font-family: var(--mono); font-size: 10px; font-weight: 900; letter-spacing: 0.7px;
+    text-transform: uppercase; color: #fef08a; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  }
+  .mission-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
   /* Bottom tactical controls */
   .hud-bottom {
@@ -409,15 +481,15 @@
     box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
   }
   .tac-tabs {
-    display: grid; grid-template-columns: 1fr 1fr;
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
     border-bottom: 1px solid rgba(148, 163, 184, 0.18);
     background: rgba(4, 7, 11, 0.55);
   }
   .tac-tab {
     border: none; background: transparent; cursor: pointer;
-    padding: 9px 10px;
-    font-family: var(--mono); font-size: 10.5px; font-weight: 800;
-    letter-spacing: 1px; text-transform: uppercase; color: var(--muted);
+    padding: 9px 6px;
+    font-family: var(--mono); font-size: 9.5px; font-weight: 800;
+    letter-spacing: 0.75px; text-transform: uppercase; color: var(--muted);
     border-bottom: 2px solid transparent;
     transition: color 0.12s, background 0.12s, border-color 0.12s;
   }
@@ -575,6 +647,17 @@
   .alert-chip.alert-fab3000 .alert-led {
     background: #fb923c; box-shadow: 0 0 8px rgba(251, 146, 60, 1);
   }
+  .alert-chip.alert-kinzhal {
+    background: rgba(56, 6, 30, 0.94); color: #e0f2fe;
+    border-color: rgba(56, 189, 248, 0.95); border-left: 3px solid #38bdf8;
+    animation: pulseWarn 0.32s infinite alternate;
+  }
+  .alert-chip.alert-kinzhal .alert-led { background: #38bdf8; box-shadow: 0 0 8px #38bdf8; }
+  .alert-chip.alert-scout {
+    background: rgba(24, 20, 6, 0.84); color: #fde68a;
+    border-color: rgba(250, 204, 21, 0.65); border-left: 2.5px solid #eab308;
+  }
+  .alert-chip.alert-scout .alert-led { background: #eab308; box-shadow: 0 0 6px #eab308; }
   .alert-chip.imminent {
     background: rgba(159, 18, 57, 0.9); border-color: #fda4af;
     animation: pulseWarn 0.35s infinite alternate;
@@ -612,6 +695,7 @@
   <div class="hud-group">
     <div class="pill uah" id="pillUah"><span class="lbl" id="lblUah">БЮДЖЕТ</span><span class="val" id="valUah">0 ₴</span></div>
     <div class="pill grid-ok" id="pillGrid"><span class="lbl" id="lblGrid">МЕРЕЖА</span><span class="val" id="valGrid">100%</span></div>
+    <button class="icon-btn" id="btnOptics" aria-label="Optics" title="NVG / FLIR"><span class="opt-lbl" id="lblOptics">VIS</span></button>
     <button class="icon-btn" id="btnSound" aria-label="Sound"></button>
     <button class="icon-btn" id="btnPause" aria-label="Pause">
       <svg viewBox="0 0 24 24"><line x1="8" y1="5" x2="8" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/></svg>
@@ -621,7 +705,14 @@
 
 <!-- Ultra-compact Tactical Launch Alert Ticker -->
 <div class="alert-banner" id="alertBanner" aria-live="polite"></div>
+<div class="mission-toast" id="missionToast"></div>
 <div class="env-badge" id="envBadge"><span class="env-dot" id="envDot"></span><span id="envText">НІЧ · ЯСНО</span></div>
+
+<!-- Floating Tactical Quick-Actions (EW Dome + Manual SAM Reload) -->
+<div class="tac-quick" id="tacQuick">
+  <button class="q-btn hidden" id="btnQuickReload" type="button"></button>
+  <button class="q-btn hidden" id="btnEw" type="button"></button>
+</div>
 
 <!-- Wave banner -->
 <div class="wave-toast" id="waveToast">
@@ -665,6 +756,10 @@
     <h1 class="hero-title" id="tStartTitle">НЕБО ЗАПОРІЖЖЯ</h1>
     <div class="hero-rule"><span class="hero-sub" id="tHeroSub">БОЙОВЕ ЧЕРГУВАННЯ</span></div>
     <p class="hero-brief" id="tStartDesc">Стріляйте на <b>упередження</b> · утримуйте палець для черги · бережіть 3 станції</p>
+    <div class="mode-row">
+      <button class="mode-pill active" id="modeNormal" type="button">СТАНДАРТ</button>
+      <button class="mode-pill hc" id="modeHardcore" type="button">ХАРДКОР · ШТОРМ ×1.5</button>
+    </div>
     <button class="cta-btn" id="btnStart" type="button">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
       <span id="btnStartTxt">ПОЧАТИ ЧЕРГУВАННЯ</span>
@@ -674,13 +769,18 @@
   <div class="tac-dock">
     <div class="tac-tabs">
       <button class="tac-tab active" id="tabLb" type="button"><span id="tLbStartTitle">РЕЙТИНГ</span></button>
-      <button class="tac-tab" id="tabTargets" type="button"><span id="tTabTargets">ДОВІДНИК ЦІЛЕЙ</span></button>
+      <button class="tac-tab" id="tabTargets" type="button"><span id="tTabTargets">ЦІЛІ</span></button>
+      <button class="tac-tab" id="tabMissions" type="button"><span id="tTabMissions">ЗАДАЧІ</span></button>
     </div>
     <div class="tac-pane" id="paneLb">
       <div class="lb-list" id="startLb"></div>
     </div>
     <div class="tac-pane hidden" id="paneTargets">
       <div class="legend-grid" id="legendGrid"></div>
+    </div>
+    <div class="tac-pane hidden" id="paneMissions">
+      <div id="missionsList"></div>
+      <div class="medals-row" id="medalsRow"></div>
     </div>
   </div>
 </div>
@@ -710,6 +810,7 @@
       <button class="shop-tab" id="tabShopAmmo" type="button"><span class="ammo-dot"></span><span id="tShopTabAmmo">БОЄКОМПЛЕКТ</span></button>
     </div>
     <div class="ammo-strip" id="shopAmmoStrip"></div>
+    <button class="shop-reload-btn hidden" id="btnShopReloadAll" type="button"></button>
     <div class="shop-grid" id="shopGrid"></div>
     <button class="cta-btn" id="btnShopClose" type="button">ПОВЕРНУТИСЯ В БІЙ</button>
   </div>
@@ -766,16 +867,45 @@
       reloadShort: "ПЕРЕЗ.", reloadingLbl: "ПЕРЕЗАРЯДКА",
       patriotReloading: "PATRIOT ПЕРЕЗАРЯДЖАЄТЬСЯ", samReloaded: "ПЕРЕЗАРЯДЖЕНО",
       repairBusy: "РЕМОНТ", repairDispatched: "БРИГАДА ВИЇХАЛА ({sec}с)",
+      tabMissions: "ЗАДАЧІ", modeNormal: "СТАНДАРТ", modeHardcore: "ХАРДКОР · ШТОРМ ×1.5",
+      opticsLabels: ["VIS", "ПНВ", "FLIR"],
+      reloadAllSam: "ПЕРЕЗАРЯДИТИ КАСЕТИ ЗРК", quickReload: "↻ ЗРК",
+      ewBtn: "КУПОЛ РЭБ", ewActive: "РЭБ АКТИВНИЙ", ewUsed: "КУПОЛ РЭБ // ПОМЕХИ!",
+      f16Ready: "ВИКЛИКАТИ", f16Cd: "КД {sec}с", f16Incoming: "F-16 У НЕБІ // ПЕРЕХОПЛЕННЯ!",
+      kinzhalAlert: "ЗЛІТ МІГ-31К (САВАСЛЄЙКА) // ПУСК КИНЖАЛУ",
+      kinzhalDown: "КИНЖАЛ ПЕРЕХОПЛЕНО!!",
+      scoutAlert: "РОЗВІДНИК ZALA В НЕБІ (+18% ДО ЦІЛЕЙ)",
+      scoutDown: "РОЗВІДНИК ZALA ЗНИЩЕНО",
+      bossWaveFmt: "МАСОВАНИЙ НАЛІТ // ХВИЛЯ {w}",
+      bossWaveSub: "КОМБІНОВАНА АТАКА // РОЇ · КАБИ · ФАБ-3000 · БАЛІСТИКА · КИНЖАЛ",
+      bossCleared: "МАСОВАНИЙ НАЛІТ ВІДБИТО!",
+      missionDone: "ЗАДАЧУ ВИКОНАНО", medalEarned: "МЕДАЛЬ",
+      missions: [
+        ["kills25", "Збити 25 ворожих цілей за добу", 25, 250],
+        ["heavy3", "Знищити 3 КАБ / Бандероль / ФАБ-3000", 3, 300],
+        ["clean3", "Пережити 3 хвилі без втрати станцій", 3, 350]
+      ],
+      medals: [
+        ["iron", "★ ЗАЛІЗНИЙ ЩИТ"],
+        ["fab", "⚡ МИСЛИВЕЦЬ ФАБ-3000"],
+        ["kinzhal", "▲ АС ППО (КИНЖАЛ)"],
+        ["storm", "◆ ШТОРМОВИЙ СТРАЖ"],
+        ["ace50", "✦ 50+ ЦІЛЕЙ"]
+      ],
       shopItems: {
         cannon: ["35-ММ GEPARD", "Швидкість вогню, охолодження, +15 снарядів та більший БК · Рів.4+ бронебій"],
         fortify: ["УКРІПЛЕННЯ СТАНЦІЙ", "Бетонні габіони та сітки · +1 макс. HP та +1 HP усім 3 станціям"],
         repair: ["БРИГАДА РЕМОНТУ", "Повний ремонт станції до МАКС. HP за 2 800 ₴ · час: 5с / 10с / 15с"],
+        mvg: ["МВГ 12.7-ММ (ПІКАПИ)", "Кулеметні групи + прожектори (+50 патр.) · ріжуть зграї Шахедів і ZALA"],
+        ew: ["КУПОЛ РЭБ (СПУФІНГ)", "Активна кнопка РЭБ: збиває курс дронів і КАБів на 5.5–8.5с (не діє на балістику)"],
+        f16: ["ВИКЛИК F-16", "Разовий проліт 3D F-16 на форсажі · 3 ракети AIM-120/9X по головних цілях (КД 30с)"],
         manpads: ["ПЗРК STINGER", "Підтримка на флангах (+3 ракети) · 1 HP, довга перезарядка, БК платний"],
         irist: ["ЗРК IRIS-T SLM", "Вертикальний пуск (+2 ракети) · підтримка по КАБ/КР, БК докуповується"],
         nasams: ["ЗРК NASAMS", "Пускова AMRAAM (+2 ракети) · підтримка по важких цілях + заряд Patriot"]
       },
       ammoItems: {
         gepard: ["35-ММ СНАРЯДИ GEPARD", "+30 снарядів AHEAD для основних зенітних пушок (витрачаються при кожному пострілі)"],
+        mvg: ["12.7-ММ ПАТРОНИ МВГ", "+60 бронебійно-запалювальних набоїв для кулеметних пікапів МВГ"],
         patriot: ["РАКЕТИ PATRIOT PAC-3", "+4 протибалістичні ракети для ручного залпу Patriot"],
         manpads: ["РАКЕТИ ПЗРК STINGER", "+5 ІЧ-ракет для мобільних груп ПЗРК на флангах"],
         irist: ["РАКЕТИ IRIS-T SLM", "+3 ракети вертикального пуску для батареї IRIS-T"],
@@ -832,6 +962,8 @@
         ["fab3000", "ФАБ-3000 (УМПК)", "4 HP · 1 шт, знищує ВСЮ БАЗУ!"],
         ["missile", "КРИЛАТА РАКЕТА", "Надшвидка · упередження / Patriot"],
         ["ballistic", "ІСКАНДЕР-М", "Залп 2-3 шт · Patriot #1"],
+        ["kinzhal", "Х-47М2 КИНЖАЛ", "Гіперзвук МіГ-31К (-3 HP) · Patriot!"],
+        ["scout", "ZALA РОЗВІДНИК", "2 HP · коригує КАБи/ракети, збийте!"],
         ["decoy", "ХИБНА ЦІЛЬ (?)", "РЕБ · не стріляти, гріє стволи"],
         ["patriot", "PATRIOT PAC-3", "4 ракети · перехоплює балістику"]
       ]
@@ -849,16 +981,45 @@
       reloadShort: "ПЕРЕЗ.", reloadingLbl: "ПЕРЕЗАРЯДКА",
       patriotReloading: "PATRIOT НА ПЕРЕЗАРЯДКЕ", samReloaded: "ПЕРЕЗАРЯЖЕНО",
       repairBusy: "РЕМОНТ", repairDispatched: "БРИГАДА ВЫЕХАЛА ({sec}с)",
+      tabMissions: "ЗАДАЧИ", modeNormal: "СТАНДАРТ", modeHardcore: "ХАРДКОР · ШТОРМ ×1.5",
+      opticsLabels: ["VIS", "ПНВ", "FLIR"],
+      reloadAllSam: "ПЕРЕЗАРЯДИТЬ КАССЕТЫ ЗРК", quickReload: "↻ ЗРК",
+      ewBtn: "КУПОЛ РЭБ", ewActive: "РЭБ АКТИВЕН", ewUsed: "КУПОЛ РЭБ // ПОМЕХИ!",
+      f16Ready: "ВЫЗВАТЬ", f16Cd: "КД {sec}с", f16Incoming: "F-16 В НЕБЕ // ПЕРЕХВАТ!",
+      kinzhalAlert: "ВЗЛЁТ МИГ-31К (САВАСЛЕЙКА) // ПУСК КИНЖАЛА",
+      kinzhalDown: "КИНЖАЛ ПЕРЕХВАЧЕН!!",
+      scoutAlert: "РАЗВЕДЧИК ZALA В НЕБЕ (+18% К ЦЕЛЯМ)",
+      scoutDown: "РАЗВЕДЧИК ZALA СБИТ",
+      bossWaveFmt: "МАССИРОВАННЫЙ НАЛЁТ // ВОЛНА {w}",
+      bossWaveSub: "КОМБИНИРОВАННАЯ АТАКА // РОИ · КАБЫ · ФАБ-3000 · БАЛЛИСТИКА · КИНЖАЛ",
+      bossCleared: "МАССИРОВАННЫЙ НАЛЁТ ОТБИТ!",
+      missionDone: "ЗАДАЧА ВЫПОЛНЕНА", medalEarned: "МЕДАЛЬ",
+      missions: [
+        ["kills25", "Сбить 25 воздушных целей за день", 25, 250],
+        ["heavy3", "Сбить 3 КАБ / Бандероль / ФАБ-3000", 3, 300],
+        ["clean3", "Пережить 3 волны без потерь станций", 3, 350]
+      ],
+      medals: [
+        ["iron", "★ ЖЕЛЕЗНЫЙ ЩИТ"],
+        ["fab", "⚡ ОХОТНИК ФАБ-3000"],
+        ["kinzhal", "▲ АС ПВО (КИНЖАЛ)"],
+        ["storm", "◆ ШТОРМОВОЙ СТРАЖ"],
+        ["ace50", "✦ 50+ ЦЕЛЕЙ"]
+      ],
       shopItems: {
         cannon: ["35-ММ GEPARD", "Темп огня, охлаждение, +15 снарядов и выше лимит БК · Ур.4+ пробитие"],
         fortify: ["УКРЕПЛЕНИЕ СТАНЦИЙ", "Бетонные габионы и сетки · +1 макс. HP и +1 HP всем 3 станциям"],
         repair: ["БРИГАДА РЕМОНТА", "Полный ремонт станции до МАКС. HP за 2 800 ₴ · время: 5с / 10с / 15с"],
+        mvg: ["МВГ 12.7-ММ (ПИКАПЫ)", "Пулемётные группы + прожекторы (+50 патр.) · режут рои Шахедов и ZALA"],
+        ew: ["КУПОЛ РЭБ (СПУФИНГ)", "Активная кнопка РЭБ: сбивает курс дронов и КАБов на 5.5–8.5с (кроме баллистики)"],
+        f16: ["ВЫЗОВ F-16", "Разовый пролёт 3D F-16 на форсаже · 3 ракеты AIM-120/9X по главным целям (КД 30с)"],
         manpads: ["ПЗРК STINGER", "Поддержка на флангах (+3 ракеты) · 1 HP, долгий кд, БК платный"],
         irist: ["ЗРК IRIS-T SLM", "Вертикальный пуск (+2 ракеты) · поддержка по КАБ/КР, БК докупается"],
         nasams: ["ЗРК NASAMS", "Пусковая AMRAAM (+2 ракеты) · поддержка по тяжёлым + заряд Patriot"]
       },
       ammoItems: {
         gepard: ["35-ММ СНАРЯДЫ GEPARD", "+30 снарядов AHEAD для основных пушек (расходуются при каждом выстреле)"],
+        mvg: ["12.7-ММ ПАТРОНЫ МВГ", "+60 бронебойно-зажигательных патронов для пулемётных пикапов МВГ"],
         patriot: ["РАКЕТЫ PATRIOT PAC-3", "+4 противобаллистические ракеты для ручного залпа Patriot"],
         manpads: ["РАКЕТЫ ПЗРК STINGER", "+5 ИК-ракет для мобильных расчётов ПЗРК на флангах"],
         irist: ["РАКЕТЫ IRIS-T SLM", "+3 ракеты вертикального пуска для батареи IRIS-T"],
@@ -915,6 +1076,8 @@
         ["fab3000", "ФАБ-3000 (УМПК)", "4 HP · 1 шт, сносит ВСЮ БАЗУ!"],
         ["missile", "КРЫЛАТАЯ РАКЕТА", "Сверхбыстрая · упреждение / Patriot"],
         ["ballistic", "ИСКАНДЕР-М", "Залп 2-3 шт · Patriot #1"],
+        ["kinzhal", "Х-47М2 КИНЖАЛ", "Гиперзвук МиГ-31К (-3 HP) · Patriot!"],
+        ["scout", "ZALA РАЗВЕДЧИК", "2 HP · корректирует КАБы/ракеты!"],
         ["decoy", "ЛОЖНАЯ ЦЕЛЬ (?)", "РЭБ · не стрелять, сбивает комбо"],
         ["patriot", "PATRIOT PAC-3", "4 ракеты · перехват баллистики"]
       ]
@@ -932,16 +1095,45 @@
       reloadShort: "RLD", reloadingLbl: "RELOADING",
       patriotReloading: "PATRIOT RELOADING", samReloaded: "RELOADED",
       repairBusy: "REPAIRING", repairDispatched: "CREW DISPATCHED ({sec}s)",
+      tabMissions: "MISSIONS", modeNormal: "STANDARD", modeHardcore: "HARDCORE · STORM ×1.5",
+      opticsLabels: ["VIS", "NVG", "FLIR"],
+      reloadAllSam: "RELOAD ALL SAM PODS", quickReload: "↻ SAM",
+      ewBtn: "EW DOME", ewActive: "EW JAMMING", ewUsed: "EW DOME // SPOOFING!",
+      f16Ready: "SCRAMBLE", f16Cd: "CD {sec}s", f16Incoming: "F-16 ON STATION // INTERCEPT!",
+      kinzhalAlert: "MIG-31K TAKEOFF // KINZHAL HYPERSONIC LAUNCH",
+      kinzhalDown: "KINZHAL INTERCEPTED!!",
+      scoutAlert: "ZALA RECON UAV OVERHEAD (+18% ENEMY BOOST)",
+      scoutDown: "ZALA SCOUT DESTROYED",
+      bossWaveFmt: "MASS MISSILE RAID // WAVE {w}",
+      bossWaveSub: "COMBINED ASSAULT // SWARMS · KABS · FAB-3000 · BALLISTIC · KINZHAL",
+      bossCleared: "MASS RAID REPELLED!",
+      missionDone: "MISSION COMPLETE", medalEarned: "MEDAL",
+      missions: [
+        ["kills25", "Down 25 airborne targets today", 25, 250],
+        ["heavy3", "Destroy 3 KAB / Banderol / FAB-3000", 3, 300],
+        ["clean3", "Survive 3 waves with zero plant losses", 3, 350]
+      ],
+      medals: [
+        ["iron", "★ IRON SHIELD"],
+        ["fab", "⚡ FAB-3000 HUNTER"],
+        ["kinzhal", "▲ KINZHAL ACE"],
+        ["storm", "◆ STORM WARDEN"],
+        ["ace50", "✦ 50+ KILLS"]
+      ],
       shopItems: {
         cannon: ["35MM GEPARD", "Faster fire, cooling, +15 shells & higher cap · Lv.4+ tight AP core"],
         fortify: ["FORTIFY STATIONS", "Concrete blast walls & cages · +1 max HP & +1 HP to all 3 plants"],
         repair: ["REPAIR CREW", "Full station restore to MAX HP for 2 800 ₴ · time: 5s / 10s / 15s"],
+        mvg: ["12.7MM HMG TRUCKS", "Mobile pickup teams + spotlights (+50 rds) · shreds Shahed swarms & ZALA"],
+        ew: ["EW SPOOFING DOME", "Active EW toggle: jams drone & KAB guidance for 5.5–8.5s (no ballistic effect)"],
+        f16: ["F-16 INTERCEPT", "Single 3D F-16 supersonic sweep · fires 3 AIM-120/9X missiles (30s CD)"],
         manpads: ["MANPADS STINGER", "Flank support (+3 missiles) · 1 HP, slow reload, paid IR refills"],
         irist: ["IRIS-T SLM SAM", "Vertical-launch (+2 missiles) · support vs KAB/cruise, paid refills"],
         nasams: ["NASAMS AMRAAM", "6-cell launcher (+2 missiles) · heavy support + Patriot boost"]
       },
       ammoItems: {
         gepard: ["35MM GEPARD SHELLS", "+30 AHEAD autocannon shells (consumed on every manual shot)"],
+        mvg: ["12.7MM HMG BELTS", "+60 armor-piercing incendiary rounds for mobile pickup teams"],
         patriot: ["PATRIOT PAC-3 PACK", "+4 anti-ballistic interceptors for manual Patriot salvos"],
         manpads: ["STINGER IR PACK", "+5 shoulder-fired IR missiles for deployed MANPADS teams"],
         irist: ["IRIS-T SLM PACK", "+3 vertical-launch missiles for IRIS-T battery"],
@@ -998,6 +1190,8 @@
         ["fab3000", "FAB-3000 (UMPK)", "4 HP · solo drop, WIPES ENTIRE BASE!"],
         ["missile", "CRUISE MISSILE", "Supersonic · lead or Patriot"],
         ["ballistic", "ISKANDER-M", "2-3 missile salvo · Patriot #1"],
+        ["kinzhal", "KH-47M2 KINZHAL", "MiG-31K hypersonic (-3 HP) · Patriot!"],
+        ["scout", "ZALA RECON UAV", "2 HP · boosts enemy KAB/missiles!"],
         ["decoy", "EW DECOY (?)", "Chaff echo · do not fire"],
         ["patriot", "PATRIOT PAC-3", "4 interceptors · anti-ballistic"]
       ]
@@ -1017,11 +1211,16 @@
     fab3000: `<svg viewBox="0 0 28 28"><polygon points="1.5,12 26.5,12 24.5,16 3.5,16" fill="#cbd5e1"/><path d="M14 2.5 Q19 4.5 19 10 L18 21.5 L10 21.5 L9 10 Q9 4.5 14 2.5 Z" fill="#5b6656" stroke="#fb923c" stroke-width="0.9"/><rect x="9.5" y="21" width="9" height="4" fill="#334155"/><rect x="9.4" y="6.8" width="9.2" height="1.8" fill="#eab308"/><rect x="9.5" y="9.4" width="9" height="1.5" fill="#ef4444"/></svg>`,
     missile: `<svg viewBox="0 0 28 28"><path d="M14 3 Q16.5 6 16.5 9 L16.5 22 L11.5 22 L11.5 9 Q11.5 6 14 3 Z" fill="#e2e8f0"/><polygon points="4,15 14,11 24,15 23,17 14,14 5,17" fill="#94a3b8"/><polygon points="9,23 14,20 19,23 19,24.5 9,24.5" fill="#64748b"/><rect x="11.6" y="9" width="4.8" height="1.6" fill="#dc2626"/></svg>`,
     ballistic: `<svg viewBox="0 0 28 28"><path d="M14 2 L17.5 13 L17.5 23 L10.5 23 L10.5 13 Z" fill="#f1f5f9"/><polygon points="14,2 15.8,8 12.2,8" fill="#1e293b"/><polygon points="7,23 11,19 17,19 21,23 21,25 7,25" fill="#64748b"/><path d="M9 7 Q14 0.5 19 7" fill="none" stroke="#fb7185" stroke-width="1.6"/></svg>`,
+    kinzhal: `<svg viewBox="0 0 28 28"><path d="M14 1.5 L16.8 11 L16.5 22.5 L11.5 22.5 L11.2 11 Z" fill="#e0f2fe"/><polygon points="14,1.5 15.6,7.5 12.4,7.5" fill="#0ea5e9"/><polygon points="8,22 11.5,17.5 16.5,17.5 20,22 20,24.5 8,24.5" fill="#38bdf8"/><path d="M7.5 8 Q14 -0.5 20.5 8" fill="none" stroke="#38bdf8" stroke-width="1.7"/></svg>`,
+    scout: `<svg viewBox="0 0 28 28"><polygon points="2,15 14,9 26,15 24.5,17.5 14,13.5 3.5,17.5" fill="#cbd5e1"/><circle cx="14" cy="13.5" r="2.2" fill="#eab308"/><line x1="14" y1="15.5" x2="10" y2="23" stroke="#eab308" stroke-width="0.9" stroke-dasharray="2 1.5"/><line x1="14" y1="15.5" x2="18" y2="23" stroke="#eab308" stroke-width="0.9" stroke-dasharray="2 1.5"/></svg>`,
     decoy: `<svg viewBox="0 0 28 28"><path d="M14 5 L23 19 L14 16 L5 19 Z" fill="none" stroke="#c4b5fd" stroke-width="1.4" stroke-dasharray="2.5 2"/><text x="14" y="16" text-anchor="middle" fill="#e9d5ff" font-size="9" font-weight="800" font-family="monospace">?</text></svg>`,
     patriot: `<svg viewBox="0 0 28 28"><path d="M14 3 L16 8 L16 21 L12 21 L12 8 Z" fill="#f8fafc"/><polygon points="9,22 12,18 16,18 19,22 19,24 9,24" fill="#94a3b8"/><polygon points="12.2,21 14,27 15.8,21" fill="#38bdf8"/></svg>`,
     cannon: `<svg viewBox="0 0 28 28"><rect x="4" y="19" width="20" height="5" rx="1" fill="#64748b"/><polygon points="7,19 10,12 18,12 21,19" fill="#94a3b8"/><line x1="12" y1="13" x2="18" y2="4" stroke="#f59e0b" stroke-width="2"/><line x1="16" y1="14" x2="22" y2="5" stroke="#f59e0b" stroke-width="2"/></svg>`,
     fortify: `<svg viewBox="0 0 28 28"><path d="M14 3 L23 7 V14 C23 19.5 19 23.5 14 25 C9 23.5 5 19.5 5 14 V7 Z" fill="#1e293b" stroke="#4ade80" stroke-width="1.6"/><path d="M10 14 L13 17 L19 11" fill="none" stroke="#4ade80" stroke-width="2"/></svg>`,
     repair: `<svg viewBox="0 0 28 28"><rect x="11" y="5" width="6" height="18" fill="#4ade80"/><rect x="5" y="11" width="18" height="6" fill="#4ade80"/></svg>`,
+    mvg: `<svg viewBox="0 0 28 28"><rect x="4" y="17" width="19" height="5.5" rx="1" fill="#4b5a4d"/><rect x="15" y="13" width="7" height="4.5" fill="#64748b"/><line x1="10" y1="17" x2="19" y2="7" stroke="#fbbf24" stroke-width="2.1"/><circle cx="8" cy="23" r="2.2" fill="#94a3b8"/><circle cx="19" cy="23" r="2.2" fill="#94a3b8"/></svg>`,
+    ew: `<svg viewBox="0 0 28 28"><path d="M5 21 A9 9 0 0 1 23 21" fill="none" stroke="#a855f7" stroke-width="2"/><path d="M8.5 21 A5.5 5.5 0 0 1 19.5 21" fill="none" stroke="#c084fc" stroke-width="1.6"/><line x1="14" y1="11" x2="14" y2="23" stroke="#e2e8f0" stroke-width="1.8"/><circle cx="14" cy="10" r="2.2" fill="#c084fc"/></svg>`,
+    f16: `<svg viewBox="0 0 28 28"><path d="M14 2 L16.2 9 L25 18 L24 20 L16 17.5 L15.5 23 L19 25 L14 24 L9 25 L12.5 23 L12 17.5 L4 20 L3 18 L11.8 9 Z" fill="#cbd5e1" stroke="#38bdf8" stroke-width="0.8"/><polygon points="12.6,23.5 14,27.5 15.4,23.5" fill="#f97316"/></svg>`,
     manpads: `<svg viewBox="0 0 28 28"><line x1="5" y1="20" x2="22" y2="7" stroke="#a3a893" stroke-width="3.2"/><polygon points="21,6 25,5 23,9" fill="#f59e0b"/><circle cx="11" cy="18" r="2.2" fill="#cbd5e1"/><line x1="11" y1="20" x2="11" y2="25" stroke="#cbd5e1" stroke-width="2"/></svg>`,
     irist: `<svg viewBox="0 0 28 28"><rect x="3" y="20" width="22" height="4" fill="#64748b"/><rect x="6" y="8" width="5" height="12" fill="#94a3b8"/><rect x="13" y="6" width="5" height="14" fill="#cbd5e1"/><polygon points="15.5,2 17.5,6 13.5,6" fill="#38bdf8"/><rect x="20" y="14" width="4" height="6" fill="#475569"/></svg>`,
     nasams: `<svg viewBox="0 0 28 28"><rect x="3" y="20" width="22" height="4" fill="#64748b"/><g transform="rotate(-24 14 16)"><rect x="7" y="9" width="14" height="9" fill="#94a3b8" stroke="#38bdf8" stroke-width="1"/><line x1="9" y1="12" x2="19" y2="12" stroke="#0f172a" stroke-width="1"/><line x1="9" y1="15" x2="19" y2="15" stroke="#0f172a" stroke-width="1"/></g></svg>`
@@ -1047,6 +1246,9 @@
   $("tStartDesc").innerHTML = T.startDesc;
   $("btnStartTxt").textContent = T.startBtn;
   $("tTabTargets").textContent = T.tabTargets;
+  $("tTabMissions").textContent = T.tabMissions;
+  $("modeNormal").textContent = T.modeNormal;
+  $("modeHardcore").textContent = T.modeHardcore;
   $("tPauseKicker").textContent = T.pauseKicker;
   $("tPauseTitle").textContent = T.pauseTitle;
   $("tPauseDesc").textContent = T.pauseDesc;
@@ -1066,16 +1268,100 @@
     `<div class="leg-item"><div class="leg-icon">${SVG_ICONS[key] || ""}</div><div class="leg-meta"><b>${name}</b><span>${spec}</span></div></div>`
   ).join("");
 
-  // Start console tab switcher (Leaderboard / Target ID)
+  // Start console 3-tab switcher (Leaderboard / Target ID / Daily Missions & Medals)
   function switchStartTab(tab) {
-    const isLb = tab === "lb";
-    $("tabLb").classList.toggle("active", isLb);
-    $("tabTargets").classList.toggle("active", !isLb);
-    $("paneLb").classList.toggle("hidden", !isLb);
-    $("paneTargets").classList.toggle("hidden", isLb);
+    $("tabLb").classList.toggle("active", tab === "lb");
+    $("tabTargets").classList.toggle("active", tab === "targets");
+    $("tabMissions").classList.toggle("active", tab === "missions");
+    $("paneLb").classList.toggle("hidden", tab !== "lb");
+    $("paneTargets").classList.toggle("hidden", tab !== "targets");
+    $("paneMissions").classList.toggle("hidden", tab !== "missions");
   }
   $("tabLb").addEventListener("click", () => switchStartTab("lb"));
   $("tabTargets").addEventListener("click", () => switchStartTab("targets"));
+  $("tabMissions").addEventListener("click", () => { renderMissionsUI(); switchStartTab("missions"); });
+
+  // Mode selector (Standard vs Hardcore Night Storm x1.5) & Optics mode (0=Normal, 1=NVG, 2=FLIR)
+  let selectedMode = "normal";
+  let opticsMode = 0;
+  function setSelectedMode(m) {
+    selectedMode = m === "hardcore" ? "hardcore" : "normal";
+    $("modeNormal").classList.toggle("active", selectedMode === "normal");
+    $("modeHardcore").classList.toggle("active", selectedMode === "hardcore");
+  }
+  $("modeNormal").addEventListener("click", () => setSelectedMode("normal"));
+  $("modeHardcore").addEventListener("click", () => setSelectedMode("hardcore"));
+
+  // Persistent Daily Combat Missions & Permanent Medals (localStorage)
+  const PROGRESS_KEY = "zp_ad_progress_v1";
+  function todayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  function loadProgress() {
+    const def = { day: todayKey(), prog: { kills25: 0, heavy3: 0, clean3: 0 }, claimed: {}, medals: {} };
+    try {
+      const raw = JSON.parse(localStorage.getItem(PROGRESS_KEY) || "null");
+      if (!raw || typeof raw !== "object") return def;
+      const medals = raw.medals && typeof raw.medals === "object" ? raw.medals : {};
+      if (raw.day !== def.day) return { ...def, medals };
+      return {
+        day: def.day,
+        prog: { ...def.prog, ...(raw.prog || {}) },
+        claimed: raw.claimed && typeof raw.claimed === "object" ? raw.claimed : {},
+        medals
+      };
+    } catch (_) { return def; }
+  }
+  let userProg = loadProgress();
+  function saveProgress() {
+    try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(userProg)); } catch (_) {}
+  }
+  function showMissionToast(msg) {
+    const el = $("missionToast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(showMissionToast._t);
+    showMissionToast._t = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+  function renderMissionsUI() {
+    $("missionsList").innerHTML = T.missions.map(([id, label, goal, reward]) => {
+      const cur = Math.min(goal, userProg.prog[id] || 0);
+      const done = Boolean(userProg.claimed[id] || cur >= goal);
+      return `<div class="mission-row${done ? " done" : ""}">` +
+        `<div class="m-txt">${label}</div>` +
+        `<div class="m-meta">${done ? "OK" : `${cur}/${goal}`} · +${reward} ₴</div>` +
+        `</div>`;
+    }).join("");
+    $("medalsRow").innerHTML = T.medals.map(([id, title]) =>
+      `<span class="medal-chip${userProg.medals[id] ? " earned" : ""}">${title}</span>`
+    ).join("");
+  }
+  function recordMissionProgress(id, delta = 1) {
+    const spec = T.missions.find((m) => m[0] === id);
+    if (!spec || userProg.claimed[id]) return;
+    const [, label, goal, reward] = spec;
+    userProg.prog[id] = Math.min(goal, (userProg.prog[id] || 0) + delta);
+    if (userProg.prog[id] >= goal) {
+      userProg.claimed[id] = true;
+      if (state.mode === "playing") {
+        state.uah += reward;
+        updateHud();
+      }
+      sfx.buy();
+      showMissionToast(`${T.missionDone}: ${label} (+${reward} ₴)`);
+    }
+    saveProgress();
+  }
+  function unlockMedal(id) {
+    if (userProg.medals[id]) return;
+    const spec = T.medals.find((m) => m[0] === id);
+    if (!spec) return;
+    userProg.medals[id] = true;
+    saveProgress();
+    showMissionToast(`${T.medalEarned}: ${spec[1]}`);
+  }
+  renderMissionsUI();
 
   // =========================================================================
   // REALISTIC STEREO WEB AUDIO DSP ENGINE (Convolver Reverb + Physical SFX)
@@ -1403,9 +1689,9 @@
       if (e.kind === "shahed" || e.kind === "heavy") {
         propCount += 1;
         if (ratio > propMax) { propMax = ratio; propX = e.x; }
-      } else if (e.kind === "jet" || e.kind === "geran5" || e.kind === "banderol" || e.kind === "missile" || e.kind === "ballistic") {
+      } else if (e.kind === "jet" || e.kind === "geran5" || e.kind === "banderol" || e.kind === "missile" || e.kind === "ballistic" || e.kind === "kinzhal") {
         jetCount += 1;
-        const weight = e.kind === "ballistic" ? 1.0
+        const weight = (e.kind === "ballistic" || e.kind === "kinzhal") ? 1.0
           : (e.kind === "missile" ? Math.min(1, ratio * 1.25 + 0.2)
           : (e.kind === "banderol" ? Math.min(1, ratio * 1.15 + 0.14)
           : (e.kind === "geran5" ? Math.min(1, ratio * 1.08 + 0.08) : ratio)));
@@ -1675,6 +1961,48 @@
       playNoise(0.02, 0.09, "bandpass", 2800, 1600, 3.5, cx, { attack: 0.001, reverb: 0.05 });
       playTone(320, 290, 0.09, "sawtooth", 0.055, cx, { lp: 900, reverb: 0.08 });
       playTone(250, 230, 0.11, "sawtooth", 0.055, cx, { delay: 0.11, lp: 850, reverb: 0.08 });
+    },
+    hmgBurst: (x) => {
+      // Authentic 12.7mm DShK / M2 Browning 3-round pickup burst: punchy low crack + rapid bolt rattle
+      for (let i = 0; i < 3; i++) {
+        const d = i * 0.068;
+        const v = 0.94 + Math.random() * 0.12;
+        playTone(155 * v, 48 * v, 0.055, "triangle", 0.11, x, { delay: d, saturate: true, reverb: 0.34 });
+        playNoise(0.022, 0.12, "highpass", 2400 * v, 1100, 0.85, x, { delay: d, attack: 0.001, saturate: true, reverb: 0.36 });
+      }
+    },
+    f16Pass: (x) => {
+      // Supersonic F-16 Fighting Falcon F110 afterburner pass + AIM-120 air-to-air rail launch!
+      playNoise(1.9, 0.22, "bandpass", 820, 240, 0.8, x, { pink: true, attack: 0.25, saturate: true, reverb: 0.88 });
+      playTone(1450, 520, 1.35, "sine", 0.036, x, { delay: 0.08, attack: 0.22, reverb: 0.72 });
+      playNoise(0.55, 0.18, "highpass", 1900, 3900, 0.9, x, { delay: 0.35, attack: 0.03, reverb: 0.65 });
+    },
+    ewPulse: () => {
+      // Electromagnetic EW spoofing dome discharge + resonant radar jamming hum
+      const cx = W * 0.5;
+      playTone(140, 560, 0.55, "sawtooth", 0.085, cx, { lp: 1200, attack: 0.04, saturate: true, reverb: 0.65 });
+      playTone(680, 240, 0.72, "triangle", 0.065, cx, { delay: 0.12, reverb: 0.72 });
+      playNoise(0.62, 0.11, "bandpass", 2200, 620, 2.8, cx, { delay: 0.04, attack: 0.06, reverb: 0.55 });
+    },
+    kinzhalWarn: (x) => {
+      // Extreme-priority MiG-31K / Kh-47M2 Kinzhal hypersonic alarm (sharp dual-tone military klaxon)
+      for (let i = 0; i < 4; i++) {
+        playTone(2350, 1820, 0.075, "sawtooth", 0.06, x, { delay: i * 0.1, lp: 3500, attack: 0.002, reverb: 0.22 });
+      }
+      playTone(310, 540, 0.65, "sawtooth", 0.06, x, { delay: 0.05, lp: 820, attack: 0.12, reverb: 0.88 });
+    },
+    citySiren: (x) => {
+      // Subtle muffled European two-tone emergency fire truck siren echoing across Zaporizhzhia
+      for (let i = 0; i < 2; i++) {
+        const d = i * 0.72;
+        playTone(620, 620, 0.3, "triangle", 0.022, x, { delay: d, lp: 1100, attack: 0.04, reverb: 0.82 });
+        playTone(465, 465, 0.32, "triangle", 0.02, x, { delay: d + 0.34, lp: 980, attack: 0.04, reverb: 0.82 });
+      }
+    },
+    waterSplash: (x) => {
+      // Distant Dnipro River water splash when falling burning debris hits the water
+      playNoise(0.24, 0.065, "bandpass", 1800, 420, 1.4, x, { attack: 0.004, reverb: 0.48 });
+      playTone(260, 110, 0.11, "sine", 0.035, x, { reverb: 0.35 });
     }
   };
 
@@ -1830,19 +2158,28 @@
 
   function updateEnvironment(dt) {
     // Advance full 24h cycle smoothly (~92s per cycle during combat, slow ambient drift on menu)
-    const rate = state.mode === "playing" ? (1 / 92) : 0.0022;
-    env.dayPhase = (env.dayPhase + dt * rate) % 1;
-
-    // Smooth weather transitions during combat
-    if (state.mode === "playing") {
+    // Hardcore Night Storm mode locks deep stormy night!
+    if (state.mode === "playing" && state.hardcore) {
+      env.dayPhase = 0.02 + Math.sin(state.time * 0.04) * 0.03;
       env.weatherTimer -= dt;
       if (env.weatherTimer <= 0) {
-        const pool = state.wave >= 3
-          ? ["clear", "fog", "rain", "storm", "overcast"]
-          : ["clear", "rain", "fog", "overcast"];
-        const choices = pool.filter((m) => m !== env.weather);
-        setWeatherMode(choices[Math.floor(Math.random() * choices.length)]);
-        env.weatherTimer = 18 + Math.random() * 10;
+        const hcPool = ["storm", "rain", "fog"];
+        setWeatherMode(hcPool[Math.floor(Math.random() * hcPool.length)]);
+        env.weatherTimer = 15 + Math.random() * 8;
+      }
+    } else {
+      const rate = state.mode === "playing" ? (1 / 92) : 0.0022;
+      env.dayPhase = (env.dayPhase + dt * rate) % 1;
+      if (state.mode === "playing") {
+        env.weatherTimer -= dt;
+        if (env.weatherTimer <= 0) {
+          const pool = state.wave >= 3
+            ? ["clear", "fog", "rain", "storm", "overcast"]
+            : ["clear", "rain", "fog", "overcast"];
+          const choices = pool.filter((m) => m !== env.weather);
+          setWeatherMode(choices[Math.floor(Math.random() * choices.length)]);
+          env.weatherTimer = 18 + Math.random() * 10;
+        }
       }
     }
 
@@ -2120,27 +2457,31 @@
   // GAME STATE
   // =========================================================================
   const state = {
-    mode: "menu",
+    mode: "menu", hardcore: false,
     score: 0, uah: 0, wave: 1, kills: 0, shots: 0, hits: 0,
+    waveNoLoss: true, cleanWaves: 0,
     combo: 1, bestCombo: 1, missStreak: 0,
     heat: 0, overheated: false, overheatTimer: 0, lastShotAge: 1,
     patriotCharge: 0,
-    upgrades: { cannon: 1, fortify: 0, manpads: 0, irist: 0, nasams: 0 },
-    ammo: { gepard: 45, patriot: 4, manpads: 0, irist: 0, nasams: 0 },
+    ewActive: 0, ewMax: 5.5, ewCooldown: 0, f16Cooldown: 0, f16Count: 0,
+    upgrades: { cannon: 1, fortify: 0, mvg: 0, ew: 0, manpads: 0, irist: 0, nasams: 0 },
+    ammo: { gepard: 45, mvg: 0, patriot: 4, manpads: 0, irist: 0, nasams: 0 },
     clip: { patriot: 4, manpads: 0, irist: 0, nasams: 0 },
     reload: { patriot: 0, manpads: 0, irist: 0, nasams: 0 },
     reloadMax: { patriot: 6.0, manpads: 5.5, irist: 8.5, nasams: 9.0 },
-    adTimers: { manpadsL: 2.8, manpadsR: 4.5, irist: 3.8, nasams: 4.4 },
+    adTimers: { mvgL: 1.5, mvgR: 2.1, manpadsL: 2.8, manpadsR: 4.5, irist: 3.8, nasams: 4.4 },
     adCdMax: { manpadsL: 5.0, manpadsR: 5.0, irist: 5.8, nasams: 6.2 },
-    adFlash: { manpadsL: 0, manpadsR: 0, irist: 0, nasams: 0 },
+    adFlash: { mvgL: 0, mvgR: 0, manpadsL: 0, manpadsR: 0, irist: 0, nasams: 0 },
+    mvgAim: { mvgL: -1.15, mvgR: -2.0 },
     shake: 0, blackoutFlash: 0, skyFlash: 0, lightningFlash: 0, lightningTimer: 4, fogAlpha: 0,
     time: 0,
     waveRemainingToSpawn: 0, spawnTimer: 0, waveCooldown: 0,
     pointerDown: false, pointerX: 0, pointerY: 0, autoFireCd: 0,
     plants: [], turrets: [],
     enemies: [], shells: [], bursts: [], smokePuffs: [], casings: [],
-    patriots: [], adMissiles: [], particles: [], texts: [], warnings: [], reticles: [],
-    su34Sorties: [], distantKabs: [], distantFlares: []
+    patriots: [], adMissiles: [], mvgTracers: [], debris: [], cityUnits: [],
+    particles: [], texts: [], warnings: [], reticles: [],
+    su34Sorties: [], distantKabs: [], distantFlares: [], f16Sorties: [], mig31Sorties: []
   };
   let menuSu34Timer = 0.8;
   let ambientSu34Cooldown = 5.5;
@@ -2148,18 +2489,24 @@
   const UPGRADE_COSTS = {
     cannon: [450, 900, 1600, 2600],
     fortify: [500, 1100, 2100],
+    mvg: [550, 1050, 1800],
+    ew: [950, 1700, 2700],
     manpads: [700, 1400, 2400],
     irist: [1500, 2800, 4500],
     nasams: [1100, 2200, 3600]
   };
   const AMMO_PACKS = {
     gepard: { qty: 30, cost: 140, max: () => 80 + ((state.upgrades.cannon || 1) - 1) * 20, unlocked: () => true },
+    mvg: { qty: 60, cost: 110, max: () => 120 + (state.upgrades.mvg || 0) * 60, unlocked: () => (state.upgrades.mvg || 0) > 0 },
     patriot: { qty: 4, cost: 520, max: () => 16, unlocked: () => true },
     manpads: { qty: 5, cost: 260, max: () => 10 + (state.upgrades.manpads || 0) * 4, unlocked: () => (state.upgrades.manpads || 0) > 0 },
     irist: { qty: 3, cost: 420, max: () => 6 + (state.upgrades.irist || 0) * 3, unlocked: () => (state.upgrades.irist || 0) > 0 },
     nasams: { qty: 3, cost: 380, max: () => 6 + (state.upgrades.nasams || 0) * 3, unlocked: () => (state.upgrades.nasams || 0) > 0 }
   };
   const CLIP_MAX = { patriot: 4, manpads: 2, irist: 3, nasams: 3 };
+  function getF16Cost() {
+    return Math.min(2400, 1400 + (state.f16Count || 0) * 250);
+  }
   function getSamReloadDur(k) {
     if (k === "patriot") return (state.upgrades.nasams || 0) >= 2 ? 5.0 : 6.0;
     const lv = Math.max(1, state.upgrades[k] || 1);
@@ -2174,18 +2521,75 @@
     if (k === "manpads") return W * 0.075;
     return W * 0.5;
   }
-  function startSamReload(k, silent = false) {
+  function startSamReload(k, silent = false, force = false) {
     if (!CLIP_MAX[k]) return false;
     if ((state.reload[k] || 0) > 0) return false;
-    if ((state.clip[k] || 0) > 0) return false;
-    if ((state.ammo[k] || 0) <= 0) return false;
-    const dur = getSamReloadDur(k);
+    const ammo = state.ammo[k] || 0;
+    const clip = state.clip[k] || 0;
+    if (ammo <= 0) return false;
+    if (!force && clip > 0) return false;
+    if (force && (clip >= CLIP_MAX[k] || clip >= ammo)) return false;
+    const dur = +(getSamReloadDur(k) * (force ? 0.85 : 1)).toFixed(2);
+    state.clip[k] = 0;
     state.reload[k] = dur;
     state.reloadMax[k] = dur;
     if (!silent) {
       sfx.samReloadStart(samSiteX(k));
     }
     return true;
+  }
+  function canManualReloadAnySam() {
+    for (const k of ["patriot", "manpads", "irist", "nasams"]) {
+      const deployed = k === "patriot" || (state.upgrades[k] || 0) > 0;
+      if (!deployed || (state.reload[k] || 0) > 0) continue;
+      const ammo = state.ammo[k] || 0;
+      const clip = state.clip[k] || 0;
+      if (clip > 0 && clip < CLIP_MAX[k] && ammo > clip) return true;
+    }
+    return false;
+  }
+  function triggerManualSamReload() {
+    if (state.mode !== "playing" && state.mode !== "shop") return;
+    let started = 0;
+    for (const k of ["patriot", "manpads", "irist", "nasams"]) {
+      const deployed = k === "patriot" || (state.upgrades[k] || 0) > 0;
+      if (!deployed) continue;
+      if (startSamReload(k, started > 0, true)) started += 1;
+    }
+    if (started > 0) {
+      haptic("impact", "light");
+      addFloatText(W * 0.5, groundY - 62, T.reloadAllSam, "#fde68a", 12.5);
+      if (state.mode === "shop") renderShop();
+      updateHud();
+    }
+  }
+  function activateEwDome() {
+    if (state.mode !== "playing") return;
+    const lv = state.upgrades.ew || 0;
+    if (lv <= 0 || state.ewActive > 0 || state.ewCooldown > 0) return;
+    const dur = 5.5 + (lv - 1) * 1.5;
+    const cd = 28 - (lv - 1) * 4;
+    state.ewActive = dur;
+    state.ewMax = dur;
+    state.ewCooldown = dur + cd;
+    sfx.ewPulse();
+    haptic("impact", "medium");
+    state.skyFlash = Math.max(state.skyFlash, 0.16);
+    addFloatText(W * 0.5, H * 0.36, T.ewUsed, "#c084fc", 15);
+    updateHud();
+  }
+  function spawnF16Sortie() {
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    const startX = dir > 0 ? -64 : W + 64;
+    const y = Math.max(92, groundY * (0.23 + Math.random() * 0.08));
+    state.f16Sorties.push({
+      x: startX, y, dir, speed: Math.max(260, W * 0.62),
+      missilesLeft: 3, fireCd: 0.24, flareCd: 0.18, age: 0,
+      trailL: [], trailR: []
+    });
+    sfx.f16Pass(W * 0.5);
+    haptic("impact", "heavy");
+    addFloatText(W * 0.5, H * 0.30, T.f16Incoming, "#7dd3fc", 15);
   }
   let shopTab = "sys";
   let lastEmptyGepardWarn = -10;
@@ -2204,14 +2608,16 @@
   function uahForEnemy(kind) {
     // Tighter tactical UAH earnings (~45-50% leaner so missile logistics & upgrades really matter!)
     const base = kind === "fab3000" ? 380
+      : (kind === "kinzhal" ? 340
       : (kind === "ballistic" ? 300
+      : (kind === "scout" ? 185
       : (kind === "missile" ? 175
       : (kind === "banderol" ? 165
       : (kind === "kab" ? 150
       : (kind === "geran5" ? 140
       : (kind === "heavy" ? 120
-      : (kind === "jet" ? 75 : 40)))))));
-    const mult = 1 + (state.combo - 1) * 0.05;
+      : (kind === "jet" ? 75 : 40)))))))));
+    const mult = (1 + (state.combo - 1) * 0.05) * (state.hardcore ? 1.1 : 1);
     return Math.round((base * mult) / 5) * 5;
   }
   function getItemCost(key) {
@@ -2219,6 +2625,7 @@
       const spec = getRepairSpecForPlant(getNextRepairTarget());
       return spec ? spec.cost : REPAIR_FULL_COST;
     }
+    if (key === "f16") return getF16Cost();
     const arr = UPGRADE_COSTS[key];
     if (!arr) return Infinity;
     const idx = key === "cannon" ? (state.upgrades.cannon - 1) : state.upgrades[key];
@@ -2230,6 +2637,7 @@
   function isBrokeOutOfAmmo() {
     return (state.ammo.gepard || 0) <= 0
       && state.uah < AMMO_PACKS.gepard.cost
+      && (state.ammo.mvg || 0) <= 0
       && (state.ammo.manpads || 0) <= 0
       && (state.ammo.irist || 0) <= 0
       && (state.ammo.nasams || 0) <= 0;
@@ -2237,6 +2645,7 @@
   function hasEmptyDeployedAmmo() {
     if ((state.ammo.gepard || 0) <= 10) return true;
     if ((state.ammo.patriot || 0) <= 0) return true;
+    if ((state.upgrades.mvg || 0) > 0 && (state.ammo.mvg || 0) <= 0) return true;
     for (const k of ["manpads", "irist", "nasams"]) {
       if ((state.upgrades[k] || 0) > 0 && (state.ammo[k] || 0) <= 0) return true;
     }
@@ -2246,11 +2655,12 @@
     if (isBrokeOutOfAmmo()) return true;
     const repSpec = getRepairSpecForPlant(getNextRepairTarget());
     if (repSpec && state.uah >= repSpec.cost) return true;
-    for (const key of ["cannon", "fortify", "manpads", "irist", "nasams"]) {
+    if (state.f16Cooldown <= 0 && state.uah >= getF16Cost()) return true;
+    for (const key of ["cannon", "fortify", "mvg", "ew", "manpads", "irist", "nasams"]) {
       const c = getItemCost(key);
       if (c !== null && state.uah >= c) return true;
     }
-    for (const ak of ["gepard", "patriot", "manpads", "irist", "nasams"]) {
+    for (const ak of ["gepard", "mvg", "patriot", "manpads", "irist", "nasams"]) {
       const pk = AMMO_PACKS[ak];
       if (pk.unlocked() && (state.ammo[ak] || 0) < pk.max() && state.uah >= pk.cost) return true;
     }
@@ -2281,25 +2691,38 @@
 
   function startWave(w) {
     state.wave = w;
-    // Escalating intensity: higher waves bring markedly more drones, KAB packs, FAB-3000 & multi-ballistic salvos!
-    state.waveRemainingToSpawn = 8 + Math.floor(w * 3.8 + Math.max(0, w - 3) * 1.6);
+    const isBoss = w > 0 && w % 5 === 0;
+    state.waveBoss = isBoss;
+    state.waveNoLoss = true;
+    // Escalating intensity: Boss Waves (+25%) & Hardcore (+20%) add extra wave pressure
+    let count = 8 + Math.floor(w * 3.8 + Math.max(0, w - 3) * 1.6);
+    if (isBoss) count = Math.round(count * 1.25);
+    if (state.hardcore) count = Math.round(count * 1.2);
+    state.waveRemainingToSpawn = count;
+    state.waveTotalPlanned = count;
     state.waveSpawnedCount = 0;
     state.waveKabPacks = 0;
     state.waveBallisticSent = 0;
     state.waveFab3000Sent = 0;
     state.waveGeran5Sent = 0;
     state.waveBanderolSent = 0;
+    state.waveKinzhalSent = 0;
+    state.waveScoutSent = 0;
     state.spawnTimer = 0.65;
     sfx.waveStart();
     let sub = T.waveSub1;
-    if (w === 2) sub = T.waveSubJet;
+    if (isBoss) sub = T.bossWaveSub;
+    else if (w === 2) sub = T.waveSubJet;
     else if (w === 3) sub = T.waveSubHeavy;
     else if (w === 4) sub = T.waveSubMissile;
     else if (w === 5) sub = T.waveSubBallistic;
     else if (w > 5 && w % 2 === 1) sub = T.waveSubFog;
     else if (w > 4) sub = T.waveSubHard;
-    // Dynamic per-wave weather mood shifts!
-    if (w === 1) { setWeatherMode("clear"); env.weatherTimer = 7.5; }
+    // Dynamic per-wave weather mood shifts (Hardcore stays in Night Storm/Rain/Fog!)
+    if (state.hardcore) {
+      setWeatherMode(isBoss || w % 2 === 1 ? "storm" : "rain");
+      env.weatherTimer = 18;
+    } else if (w === 1) { setWeatherMode("clear"); env.weatherTimer = 7.5; }
     else if (w === 2) { setWeatherMode(Math.random() < 0.55 ? "rain" : "fog"); env.weatherTimer = 18; }
     else if (w === 3) { setWeatherMode(Math.random() < 0.55 ? "fog" : "overcast"); env.weatherTimer = 18; }
     else if (w === 4) { setWeatherMode(Math.random() < 0.5 ? "clear" : "rain"); env.weatherTimer = 19; }
@@ -2309,7 +2732,8 @@
       setWeatherMode(mPool[Math.floor(Math.random() * mPool.length)]);
       env.weatherTimer = 20;
     }
-    showWaveBanner(T.waveFmt.replace("{w}", w), sub);
+    const title = isBoss ? T.bossWaveFmt.replace("{w}", w) : T.waveFmt.replace("{w}", w);
+    showWaveBanner(title, sub);
     updateHud();
   }
 
@@ -2321,9 +2745,18 @@
       if (lastAlertSig !== "") { el.innerHTML = ""; lastAlertSig = ""; }
       return;
     }
-    // Group active FAB-3000, Ballistic salvos (x2-3), & KAB packs (x4-6) into ultra-compact strips
+    // Group active Kinzhal, FAB-3000, Ballistic salvos (x2-3), KAB packs (x4-6), & ZALA Scout into compact strips
     const rows = [];
-    // 1) Solo FAB-3000 super-heavy drop (highest emergency priority!)
+    // 0) MiG-31K / Hypersonic Kinzhal (top priority!)
+    let soonKinz = null;
+    for (const wn of state.warnings) {
+      if (wn.kind === "kinzhal" && (!soonKinz || wn.timer < soonKinz.timer)) soonKinz = wn;
+    }
+    if (soonKinz) {
+      const sec = Math.max(1, Math.ceil(soonKinz.timer));
+      rows.push({ kind: "kinzhal", msg: soonKinz.alertMsg, sec, imminent: soonKinz.timer <= 2.4 });
+    }
+    // 1) Solo FAB-3000 super-heavy drop
     let soonFab = null;
     for (const wn of state.warnings) {
       if (wn.kind === "fab3000" && (!soonFab || wn.timer < soonFab.timer)) soonFab = wn;
@@ -2376,14 +2809,21 @@
         imminent: soonKab.minT <= 2.0
       });
     }
+    // 4) Active orbiting ZALA recon scout alert (keeps max 3 chips so sky stays uncluttered!)
+    if (rows.length < 3 && state.enemies.some((e) => e.kind === "scout")) {
+      rows.push({ kind: "scout", msg: T.scoutAlert, sec: null, imminent: false });
+    }
     const sig = rows.map((r) => `${r.kind}:${r.msg}:${r.sec}:${r.imminent ? 1 : 0}`).join("|");
     if (sig === lastAlertSig) return;
     lastAlertSig = sig;
     el.innerHTML = rows.map((r) => {
-      const kCls = r.kind === "fab3000" ? " alert-fab3000" : (r.kind === "kab" ? " alert-kab" : "");
+      const kCls = r.kind === "kinzhal" ? " alert-kinzhal"
+        : (r.kind === "fab3000" ? " alert-fab3000"
+        : (r.kind === "scout" ? " alert-scout"
+        : (r.kind === "kab" ? " alert-kab" : "")));
+      const eta = r.sec !== null ? `<span class="alert-eta">${r.sec}${T.secUnit}</span>` : "";
       return `<div class="alert-chip${kCls}${r.imminent ? " imminent" : ""}">` +
-        `<span class="alert-led"></span><span class="alert-txt">${r.msg}</span>` +
-        `<span class="alert-eta">${r.sec}${T.secUnit}</span></div>`;
+        `<span class="alert-led"></span><span class="alert-txt">${r.msg}</span>${eta}</div>`;
     }).join("");
   }
 
@@ -2395,32 +2835,38 @@
   function startGame() {
     ensureAudio();
     hideThreatAlert();
+    const isHc = selectedMode === "hardcore";
     Object.assign(state, {
-      mode: "playing", score: 0, uah: 0, wave: 1, kills: 0, shots: 0, hits: 0,
+      mode: "playing", hardcore: isHc,
+      score: 0, uah: 0, wave: 1, kills: 0, shots: 0, hits: 0,
+      waveNoLoss: true, cleanWaves: 0,
       combo: 1, bestCombo: 1, missStreak: 0,
       heat: 0, overheated: false, overheatTimer: 0, lastShotAge: 1,
-      patriotCharge: 30,
-      upgrades: { cannon: 1, fortify: 0, manpads: 0, irist: 0, nasams: 0 },
-      ammo: { gepard: 45, patriot: 4, manpads: 0, irist: 0, nasams: 0 },
+      patriotCharge: isHc ? 15 : 30,
+      ewActive: 0, ewMax: 5.5, ewCooldown: 0, f16Cooldown: 0, f16Count: 0,
+      upgrades: { cannon: 1, fortify: 0, mvg: 0, ew: 0, manpads: 0, irist: 0, nasams: 0 },
+      ammo: { gepard: isHc ? 35 : 45, mvg: 0, patriot: 4, manpads: 0, irist: 0, nasams: 0 },
       clip: { patriot: 4, manpads: 0, irist: 0, nasams: 0 },
       reload: { patriot: 0, manpads: 0, irist: 0, nasams: 0 },
       reloadMax: { patriot: 6.0, manpads: 5.5, irist: 8.5, nasams: 9.0 },
-      adTimers: { manpadsL: 2.6, manpadsR: 4.2, irist: 3.6, nasams: 4.2 },
+      adTimers: { mvgL: 1.5, mvgR: 2.1, manpadsL: 2.6, manpadsR: 4.2, irist: 3.6, nasams: 4.2 },
       adCdMax: { manpadsL: 5.0, manpadsR: 5.0, irist: 5.8, nasams: 6.2 },
-      adFlash: { manpadsL: 0, manpadsR: 0, irist: 0, nasams: 0 },
+      adFlash: { mvgL: 0, mvgR: 0, manpadsL: 0, manpadsR: 0, irist: 0, nasams: 0 },
+      mvgAim: { mvgL: -1.15, mvgR: -2.0 },
       shake: 0, blackoutFlash: 0, skyFlash: 0, lightningFlash: 0, fogAlpha: 0,
       waveCooldown: 0, pointerDown: false, autoFireCd: 0,
       enemies: [], shells: [], bursts: [], smokePuffs: [], casings: [],
-      patriots: [], adMissiles: [], particles: [], texts: [], warnings: [], reticles: [],
-      su34Sorties: [], distantKabs: [], distantFlares: []
+      patriots: [], adMissiles: [], mvgTracers: [], debris: [], cityUnits: [],
+      particles: [], texts: [], warnings: [], reticles: [],
+      su34Sorties: [], distantKabs: [], distantFlares: [], f16Sorties: [], mig31Sorties: []
     });
     ambientSu34Cooldown = 4.5;
-    // Start each sortie at dramatic Golden Sunset -> Night -> Dawn -> Day cycle!
-    env.dayPhase = 0.72;
+    // Standard starts at dramatic Golden Sunset; Hardcore locks into Night Storm!
+    env.dayPhase = isHc ? 0.02 : 0.72;
     env.bolts = [];
     env.splashes = [];
-    env.fogAmt = 0; env.rainAmt = 0; env.overcastAmt = 0;
-    setWeatherMode("clear");
+    env.fogAmt = isHc ? 0.55 : 0; env.rainAmt = isHc ? 0.9 : 0; env.overcastAmt = isHc ? 0.95 : 0;
+    setWeatherMode(isHc ? "storm" : "clear");
     for (const b of buildings) {
       b.h = b.origH; b.hasAntenna = b.origAntenna;
       b.hit = 0; b.hitFlash = 0; b.burnTimer = 0; b.ruinedRoof = false; b.craters = [];
@@ -2444,9 +2890,10 @@
     $("tabShopAmmo").classList.toggle("active", !isSys);
     $("tabShopAmmo").classList.toggle("alert", hasEmptyDeployedAmmo());
 
-    // Live Stockpile Strip across 35mm Gepard + all 4 missile systems
+    // Live Stockpile Strip across 35mm Gepard, 12.7mm MVG & all 4 missile systems
     const stripMeta = [
       ["gepard", "35ММ"],
+      ["mvg", "12.7"],
       ["patriot", "PATRIOT"],
       ["manpads", "ПЗРК"],
       ["irist", "IRIS-T"],
@@ -2456,15 +2903,20 @@
       const pk = AMMO_PACKS[k];
       const unl = pk.unlocked();
       const cur = state.ammo[k] || 0;
-      const rld = k !== "gepard" ? (state.reload[k] || 0) : 0;
-      const isLow = k === "gepard" ? cur <= 10 : cur <= 0;
+      const rld = (k !== "gepard" && k !== "mvg") ? (state.reload[k] || 0) : 0;
+      const isLow = k === "gepard" ? cur <= 10 : (k === "mvg" ? cur <= 12 : cur <= 0);
       const cls = !unl ? "locked" : (isLow ? "empty" : (rld > 0 ? "reloading" : ""));
       const rldTag = rld > 0 ? ` · ${T.reloadShort} ${Math.ceil(rld)}${T.secUnit}` : "";
       return `<span class="ammo-chip ${cls}">${lbl}: ${unl ? `${cur}/${pk.max()}${rldTag}` : "—"}</span>`;
     }).join("");
 
+    // Show Manual SAM Canister Top-Up button inside Arsenal whenever any SAM clip is partially spent!
+    const canRld = canManualReloadAnySam();
+    $("btnShopReloadAll").classList.toggle("hidden", !canRld);
+    if (canRld) $("btnShopReloadAll").innerHTML = `<span>${T.reloadAllSam}</span><span>[R]</span>`;
+
     if (!isSys) {
-      const ammoKeys = ["gepard", "patriot", "manpads", "irist", "nasams"];
+      const ammoKeys = ["gepard", "mvg", "patriot", "manpads", "irist", "nasams"];
       $("shopGrid").innerHTML = ammoKeys.map((ak) => {
         const pk = AMMO_PACKS[ak];
         const [name, desc] = T.ammoItems[ak];
@@ -2475,7 +2927,7 @@
         const emerg = ak === "gepard" && isBrokeOutOfAmmo();
         const effCost = emerg ? 0 : pk.cost;
         const canBuy = unl && !isFull && (emerg || state.uah >= effCost);
-        const rld = ak !== "gepard" ? (state.reload[ak] || 0) : 0;
+        const rld = (ak !== "gepard" && ak !== "mvg") ? (state.reload[ak] || 0) : 0;
         const rldInfo = unl && rld > 0 ? ` · ${T.reloadShort} ${rld.toFixed(1)}${T.secUnit}` : "";
         const lvlTxt = unl ? `${T.ammoTag}: ${cur}/${cap}${rldInfo}` : T.shopNeedSys;
         const btnCls = isFull ? "maxed" : (canBuy ? "ready" : "");
@@ -2487,10 +2939,10 @@
               ? `<span>${T.emergReserve}</span><span>0 ₴</span>`
               : `<span>+${pk.qty} · ${T.shopBuy}</span><span>${pk.cost.toLocaleString()} ₴</span>`));
         const icoKey = ak === "gepard" ? "cannon" : ak;
-        const lowCol = unl && (ak === "gepard" ? cur <= 10 : cur <= 0)
+        const lowCol = unl && (ak === "gepard" ? cur <= 10 : (ak === "mvg" ? cur <= 12 : cur <= 0))
           ? "color:#fb7185;"
           : (rld > 0 ? "color:#fde68a;" : "");
-        return `<div class="shop-item${ak === "gepard" ? " wide" : ""}${canBuy ? " affordable" : ""}${isFull || !unl ? " maxed" : ""}">
+        return `<div class="shop-item${canBuy ? " affordable" : ""}${isFull || !unl ? " maxed" : ""}">
           <div>
             <div class="si-head">
               <div class="si-ico">${SVG_ICONS[icoKey] || ""}</div>
@@ -2507,8 +2959,8 @@
       return;
     }
 
-    const keys = ["cannon", "fortify", "repair", "manpads", "irist", "nasams"];
-    const maxMap = { cannon: 5, fortify: 3, manpads: 3, irist: 3, nasams: 3 };
+    const keys = ["cannon", "fortify", "repair", "mvg", "ew", "f16", "manpads", "irist", "nasams"];
+    const maxMap = { cannon: 5, fortify: 3, mvg: 3, ew: 3, manpads: 3, irist: 3, nasams: 3 };
     $("shopGrid").innerHTML = keys.map((key) => {
       const [name, desc] = T.shopItems[key];
       const cost = getItemCost(key);
@@ -2538,10 +2990,23 @@
           isMax = true;
           canBuy = false;
         }
+      } else if (key === "f16") {
+        const cd = Math.ceil(state.f16Cooldown || 0);
+        if (cd > 0) {
+          lvlTxt = T.f16Cd.replace("{sec}", String(cd));
+          isMax = true;
+          canBuy = false;
+          customBtnBody = `<span>${lvlTxt}</span>`;
+        } else {
+          lvlTxt = `3× AIM-120/9X`;
+          isMax = false;
+          canBuy = state.uah >= cost;
+          customBtnBody = `<span>${T.f16Ready}</span><span>${cost.toLocaleString()} ₴</span>`;
+        }
       } else {
         const lv = state.upgrades[key];
         const mx = maxMap[key];
-        const extraAmmo = (key === "manpads" || key === "irist" || key === "nasams") && lv > 0
+        const extraAmmo = (key === "mvg" || key === "manpads" || key === "irist" || key === "nasams") && lv > 0
           ? ` · ${T.ammoTag} ${state.ammo[key] || 0}` : "";
         lvlTxt = `${T.shopLvl} ${lv}/${mx}${extraAmmo}`;
         isMax = cost === null;
@@ -2551,7 +3016,7 @@
       const btnBody = customBtnBody || (isMax
         ? `<span>${key === "repair" ? T.shopFull : T.shopMax}</span>`
         : `<span>${T.shopBuy}</span><span>${cost.toLocaleString()} ₴</span>`);
-      return `<div class="shop-item${canBuy ? " affordable" : ""}${isMax ? " maxed" : ""}">
+      return `<div class="shop-item${key === "f16" ? " wide" : ""}${canBuy ? " affordable" : ""}${isMax ? " maxed" : ""}">
         <div>
           <div class="si-head">
             <div class="si-ico">${SVG_ICONS[key] || ""}</div>
@@ -2651,6 +3116,29 @@
       state.heat = 0;
       for (const tr of state.turrets) addParticles(tr.x, tr.y - 12, "#fbbf24", 14, 130, 0.55, true);
       addFloatText(W * 0.5, groundY - 56, `GEPARD ${T.shopLvl} ${state.upgrades.cannon} (+15)`, "#fbbf24", 15);
+    } else if (key === "mvg") {
+      state.uah -= cost;
+      state.upgrades.mvg += 1;
+      const cap = AMMO_PACKS.mvg.max();
+      state.ammo.mvg = Math.min(cap, (state.ammo.mvg || 0) + 50);
+      state.adTimers.mvgL = 0.7; state.adTimers.mvgR = 1.1;
+      addParticles(W * 0.13, groundY - 10, "#fbbf24", 16, 130, 0.55, true);
+      addFloatText(W * 0.18, groundY - 46, `МВГ 12.7 ${T.shopLvl}${state.upgrades.mvg} (+50)`, "#fde68a", 13.5);
+    } else if (key === "ew") {
+      state.uah -= cost;
+      state.upgrades.ew += 1;
+      state.ewCooldown = 0;
+      addParticles(W * 0.5, groundY - 20, "#c084fc", 24, 170, 0.65, true);
+      addFloatText(W * 0.5, groundY - 56, `${T.ewBtn} ${T.shopLvl}${state.upgrades.ew}`, "#e9d5ff", 14);
+    } else if (key === "f16") {
+      if ((state.f16Cooldown || 0) > 0) return;
+      state.uah -= cost;
+      state.f16Count = (state.f16Count || 0) + 1;
+      state.f16Cooldown = 30;
+      closeShop();
+      spawnF16Sortie();
+      updateHud();
+      return;
     } else if (key === "manpads" || key === "irist" || key === "nasams") {
       const wasDeployed = (state.upgrades[key] || 0) > 0;
       state.uah -= cost;
@@ -2753,6 +3241,16 @@
     addParticles(cx, hitY, "#94a3b8", isHeavyHit ? 18 : 12, 145, 0.7, false); // flying concrete chunks
     addSmokePuff(cx, hitY - 8, isHeavyHit ? 22 : 16, "rgba(24,28,36,0.68)", 2.8, -20);
     addFloatText(cx, Math.min(hitY - 22, groundY - b.h - 14), T.buildingHit, "#fb923c", 12.5);
+    // Dispatch emergency city fire-response truck along the embankment with flashing red-blue lights & muffled siren!
+    const bIdx = buildings.indexOf(b);
+    if (bIdx >= 0 && state.cityUnits.length < 4 && !state.cityUnits.some((u) => u.bldIdx === bIdx)) {
+      const fromLeft = cx < W * 0.5;
+      state.cityUnits.push({
+        x: fromLeft ? -22 : W + 22, targetX: cx, dir: fromLeft ? 1 : -1,
+        bldIdx: bIdx, state: "drive", sprayTimer: 0, phase: Math.random() * 6.28
+      });
+      sfx.citySiren(cx);
+    }
   }
 
   function spawnEnemy(forcedKind = null, startX = null) {
@@ -2764,45 +3262,102 @@
     state.waveSpawnedCount = (state.waveSpawnedCount || 0) + 1;
     let kind = forcedKind;
     if (!kind) {
-      // Escalating caps per wave: more ballistic salvos (each 2-3 missiles!), more KAB packs, more FAB-3000s!
+      // Escalating caps per wave: Boss Waves (every 5th) run 3-phase combined missile raids!
       const maxBallistic = w < 5 ? 0 : (w === 5 ? 1 : (w <= 7 ? 2 : 2 + Math.floor((w - 6) / 2)));
       const maxKabPacks = w < 3 ? 0 : (w === 3 ? 1 : (w <= 5 ? 2 : (w <= 7 ? 3 : 3 + Math.floor((w - 6) / 2))));
       const maxFab3000 = w < 4 ? 0 : (w >= 8 ? 2 : 1);
-      // Guaranteed early threat triggers so every wave escalates crisply!
-      if (w >= 5 && state.waveBallisticSent === 0 && state.waveSpawnedCount >= 2) {
+      const maxKinzhal = (w >= 6 || state.waveBoss) ? (w >= 10 ? 2 : 1) : 0;
+      const maxScout = w < 3 ? 0 : (w >= 6 ? 2 : 1);
+      const phaseFrac = state.waveSpawnedCount / Math.max(1, state.waveTotalPlanned || 12);
+
+      if (state.waveBoss && state.waveScoutSent === 0 && state.waveSpawnedCount === 2) {
+        kind = "scout";
+      } else if (state.waveBoss && state.waveFab3000Sent === 0 && phaseFrac >= 0.42) {
+        kind = "fab3000";
+      } else if (state.waveBoss && state.waveKinzhalSent === 0 && phaseFrac >= 0.65) {
+        kind = "kinzhal";
+      } else if (w >= 6 && state.waveKinzhalSent === 0 && state.waveSpawnedCount >= 6) {
+        kind = "kinzhal";
+      } else if (w >= 5 && state.waveBallisticSent === 0 && state.waveSpawnedCount >= (state.waveBoss ? 7 : 2)) {
         kind = "ballistic";
       } else if (w >= 4 && state.waveFab3000Sent === 0 && state.waveSpawnedCount >= 5) {
         kind = "fab3000";
       } else if (w >= 3 && state.waveKabPacks === 0 && state.waveSpawnedCount >= 2) {
         kind = "kab";
+      } else if (w >= 3 && state.waveScoutSent === 0 && state.waveSpawnedCount >= 3) {
+        kind = "scout";
       } else if (w >= 3 && state.waveBanderolSent === 0 && state.waveSpawnedCount >= 4) {
         kind = "banderol";
       } else if (w >= 2 && state.waveGeran5Sent === 0 && state.waveSpawnedCount >= 3) {
         kind = "geran5";
       } else {
         const r = Math.random();
-        const ballP = w >= 5 ? Math.min(0.18, 0.08 + (w - 5) * 0.022) : 0;
+        const kinzP = (w >= 6 || state.waveBoss) && state.waveKinzhalSent < maxKinzhal ? 0.045 : 0;
+        const ballP = kinzP + (w >= 5 ? Math.min(0.18, 0.08 + (w - 5) * 0.022) : 0);
         const fabP = ballP + (w >= 4 && state.waveFab3000Sent < maxFab3000 ? 0.055 : 0);
         const kabP = fabP + (w >= 3 && state.waveKabPacks < maxKabPacks ? Math.min(0.16, 0.085 + (w - 3) * 0.015) : 0);
         const misP = kabP + (w >= 4 ? Math.min(0.14, 0.085 + (w - 4) * 0.012) : 0);
         const bandP = misP + (w >= 3 ? Math.min(0.14, 0.08 + (w - 3) * 0.014) : 0);
         const g5P = bandP + (w >= 2 ? Math.min(0.15, 0.095 + (w - 2) * 0.012) : 0);
-        if (w >= 5 && state.waveBallisticSent < maxBallistic && r < ballP) kind = "ballistic";
+        if (r < kinzP) kind = "kinzhal";
+        else if (w >= 5 && state.waveBallisticSent < maxBallistic && r < ballP) kind = "ballistic";
         else if (w >= 4 && state.waveFab3000Sent < maxFab3000 && r < fabP) kind = "fab3000";
         else if (w >= 3 && state.waveKabPacks < maxKabPacks && r < kabP) kind = "kab";
         else if (w >= 4 && r < misP) kind = "missile";
         else if (w >= 3 && r < bandP) kind = "banderol";
         else if (w >= 2 && r < g5P) kind = "geran5";
-        else if (w >= 3 && r < g5P + 0.10) kind = "heavy";
-        else if (w >= 3 && r < g5P + 0.16) kind = "decoy";
-        else if (w >= 2 && r < g5P + 0.30) kind = "jet";
+        else if (w >= 3 && state.waveScoutSent < maxScout && !state.enemies.some((e) => e.kind === "scout") && r < g5P + 0.06) kind = "scout";
+        else if (w >= 3 && r < g5P + 0.14) kind = "heavy";
+        else if (w >= 3 && r < g5P + 0.21) kind = "decoy";
+        else if (w >= 2 && r < g5P + 0.34) kind = "jet";
         else kind = "shahed";
       }
     }
 
     let sx = startX !== null ? Math.max(24, Math.min(W - 24, startX)) : (24 + Math.random() * (W - 48));
     const sy = -22;
-    const baseSpeed = (H / 10.6) * (1 + (w - 1) * 0.075);
+    const baseSpeed = (H / 10.6) * (1 + (w - 1) * 0.075) * (state.hardcore ? 1.18 : 1.0);
+
+    if (kind === "kinzhal") {
+      // Distant stratospheric MiG-31K carrier streak + hypersonic Kh-47M2 Kinzhal launch warning!
+      state.waveKinzhalSent = (state.waveKinzhalSent || 0) + 1;
+      const delay = 14 + Math.random() * 4;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const kx = Math.max(36, Math.min(W - 36, target.x + (Math.random() - 0.5) * 44));
+      state.mig31Sorties.push({
+        x: side < 0 ? -70 : W + 70, y: Math.max(76, groundY * 0.14),
+        dir: side < 0 ? 1 : -1, speed: Math.max(290, W * 0.68), age: 0, trail: []
+      });
+      sfx.kinzhalWarn(kx);
+      sfx.su34Pass(kx);
+      haptic("notify", "error");
+      state.warnings.push({
+        kind: "kinzhal", isLead: true, alertMsg: T.kinzhalAlert,
+        x: kx, targetId: target.id, targetBldIdx: -1, bldX: 0, bldY: 0,
+        timer: delay, maxTimer: delay, speed: baseSpeed * 3.65, terminalWarned: false
+      });
+      syncAlertTicker();
+      return;
+    }
+
+    if (kind === "scout") {
+      // High-altitude ZALA / Supercam recon drone orbiting horizontally under clouds!
+      state.waveScoutSent = (state.waveScoutSent || 0) + 1;
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      const scX = dir > 0 ? -18 : W + 18;
+      const scY = Math.max(88, groundY * (0.21 + Math.random() * 0.10));
+      const scSpd = Math.max(58, W * 0.14);
+      state.enemies.push({
+        kind: "scout", x: scX, y: scY, baseX: scX,
+        vx: dir * scSpd, vy: 0, speed: scSpd, dir,
+        hp: 2, maxHp: 2, radius: 17, pts: 240, targetId: target.id,
+        targetBldIdx: -1, bldX: 0, bldY: 0,
+        age: 0, phase: Math.random() * Math.PI * 2, weaveAmp: 0, weaveFreq: 0,
+        trail: [], hitFlash: 0
+      });
+      syncAlertTicker();
+      return;
+    }
 
     if (kind === "ballistic") {
       state.waveBallisticSent = (state.waveBallisticSent || 0) + 1;
@@ -3258,13 +3813,14 @@
       .filter((e) => e.kind !== "decoy")
       .sort((a, b) => {
         const prio = (k) => (
-          k === "fab3000" ? 660
+          k === "kinzhal" ? 720
+          : (k === "fab3000" ? 660
           : (k === "ballistic" ? 520
           : (k === "missile" ? 260
           : (k === "banderol" ? 220
           : (k === "kab" ? 180
           : (k === "geran5" ? 155
-          : (k === "heavy" ? 120 : 0))))))
+          : (k === "heavy" ? 120 : (k === "scout" ? 110 : 0))))))))
         );
         return (prio(b.kind) + b.y) - (prio(a.kind) + a.y);
       });
@@ -3279,12 +3835,12 @@
     haptic("impact", "heavy");
     for (let i = 0; i < count; i++) {
       const origin = state.turrets[i % 2];
-      const isAntiBallistic = candidates[i].kind === "ballistic";
+      const isHyper = candidates[i].kind === "ballistic" || candidates[i].kind === "kinzhal";
       addSmokePuff(origin.x, origin.y - 10, 16, "rgba(224,242,254,0.36)", 1.5, -18);
       state.patriots.push({
         x: origin.x, y: origin.y - 12,
-        vx: (i % 2 === 0 ? -1 : 1) * (55 + i * 28), vy: isAntiBallistic ? -420 : -310,
-        target: candidates[i], speed: Math.max(isAntiBallistic ? 860 : 700, H * (isAntiBallistic ? 1.32 : 1.08)),
+        vx: (i % 2 === 0 ? -1 : 1) * (55 + i * 28), vy: isHyper ? -460 : -310,
+        target: candidates[i], speed: Math.max(isHyper ? 960 : 700, H * (isHyper ? 1.48 : 1.08)),
         trail: [], life: 3.5
       });
     }
@@ -3333,9 +3889,29 @@
     updateHud();
   }
 
-  function creditEnemyKill(e, isAutoAD = false, adLabel = "") {
+  function spawnDebris(x, y, kind) {
+    const n = kind === "fab3000" ? 6 : (kind === "heavy" || kind === "ballistic" || kind === "kinzhal" ? 4 : 2);
+    for (let i = 0; i < n; i++) {
+      if (state.debris.length > 36) state.debris.shift();
+      state.debris.push({
+        x, y,
+        vx: (Math.random() - 0.5) * 150,
+        vy: -45 - Math.random() * 85,
+        rot: Math.random() * 6.28,
+        vrot: (Math.random() - 0.5) * 14,
+        w: 4.5 + Math.random() * 5.5,
+        h: 2.2 + Math.random() * 2.5,
+        col: kind === "fab3000" ? "#5b6656" : (kind === "kinzhal" ? "#cbd5e1" : "#475569"),
+        burning: Math.random() < 0.8,
+        life: 2.6 + Math.random() * 0.8
+      });
+    }
+  }
+
+  function creditEnemyKill(e, isAutoAD = false, adLabel = "", byPatriot = false) {
     state.kills += 1;
-    const mult = isAutoAD ? Math.min(2, state.combo) : state.combo;
+    const hcMult = state.hardcore ? 1.5 : 1.0;
+    const mult = (isAutoAD ? Math.min(2, state.combo) : state.combo) * hcMult;
     const gained = Math.round(e.pts * mult);
     state.score += gained;
     const rawUah = uahForEnemy(e.kind);
@@ -3344,11 +3920,19 @@
     const nasamsBoost = 1 + (state.upgrades.nasams || 0) * 0.12;
     const pBonus = (
       e.kind === "fab3000" ? 30
+      : (e.kind === "kinzhal" ? 28
       : (e.kind === "ballistic" ? 24
-      : (e.kind === "kab" || e.kind === "banderol" || e.kind === "geran5" ? 16
-      : (e.kind === "missile" || e.kind === "heavy" ? 14 : 9)))
+      : (e.kind === "kab" || e.kind === "banderol" || e.kind === "geran5" || e.kind === "scout" ? 16
+      : (e.kind === "missile" || e.kind === "heavy" ? 14 : 9))))
     ) * nasamsBoost;
     state.patriotCharge = Math.min(100, state.patriotCharge + pBonus);
+    spawnDebris(e.x, e.y, e.kind);
+    // Track Daily Missions & Permanent Medals
+    recordMissionProgress("kills25", 1);
+    if (e.kind === "kab" || e.kind === "banderol" || e.kind === "fab3000") recordMissionProgress("heavy3", 1);
+    if (e.kind === "fab3000" && !byPatriot) unlockMedal("fab");
+    if (e.kind === "kinzhal") unlockMedal("kinzhal");
+    if (state.kills >= 50) unlockMedal("ace50");
     if (e.kind === "fab3000") {
       // MASSIVE 3-ton mid-air detonation + concentric 3D shockwaves + blast wave splashing nearby enemies!
       sfx.fab3000Boom(e.x);
@@ -3383,6 +3967,19 @@
         }
       }
       addFloatText(e.x, e.y - 38, T.fab3000Down, "#fde047", 17);
+    } else if (e.kind === "kinzhal") {
+      sfx.ballisticBoom(e.x);
+      kickCamZoom(0.032);
+      state.skyFlash = Math.max(state.skyFlash, 0.52);
+      state.shake = Math.max(state.shake, 16);
+      addParticles(e.x, e.y, "#ffffff", 30, 340, 0.85, true);
+      addParticles(e.x, e.y, "#38bdf8", 38, 320, 0.92, true);
+      addSmokePuff(e.x, e.y, 28, "rgba(203,213,225,0.48)", 2.7, -14);
+      addFloatText(e.x, e.y - 32, T.kinzhalDown, "#38bdf8", 16);
+    } else if (e.kind === "scout") {
+      addParticles(e.x, e.y, "#fde047", 24, 210, 0.65, true);
+      addSmokePuff(e.x, e.y, 16, "rgba(30,41,59,0.5)", 2.0, -12);
+      addFloatText(e.x, e.y - 26, T.scoutDown, "#fde047", 13.5);
     } else if (e.kind === "ballistic") {
       sfx.ballisticBoom(e.x);
       kickCamZoom(0.025);
@@ -3453,7 +4050,7 @@
         e.hp -= (isPatriot || apCore) ? 2 : 1;
         if (e.hp <= 0) {
           killsThisBurst += 1;
-          creditEnemyKill(e, false, "");
+          creditEnemyKill(e, false, "", isPatriot);
           state.enemies.splice(i, 1);
         } else {
           e.hitFlash = 0.25;
@@ -3497,6 +4094,7 @@
 
   function damagePlant(plant, dmg) {
     if (!plant || plant.hp <= 0) return;
+    state.waveNoLoss = false;
     plant.hp = Math.max(0, plant.hp - dmg);
     plant.hitFlash = 0.48;
     // If a station is knocked down while an emergency repair crew is working, delay repair up to 15s!
@@ -3595,7 +4193,7 @@
 
   function updateHud() {
     $("valScore").textContent = state.score.toLocaleString();
-    $("valWave").textContent = String(state.wave);
+    $("valWave").textContent = state.hardcore ? `${state.wave} HC` : String(state.wave);
     const activeReal = state.enemies.filter((e) => e.kind !== "decoy").length + state.warnings.length;
     $("valRem").textContent = String(state.waveRemainingToSpawn + activeReal);
     $("valCombo").textContent = `×${state.combo}`;
@@ -3643,6 +4241,36 @@
       : (isReloading
         ? `${T.reloadShort} ${pReload.toFixed(1)}${T.secUnit} · ×${pAmmo}`
         : (ready ? `${T.ready} · ${ammoFmt}` : `${T.patriot} ${pInt}% · ${ammoFmt}`));
+
+    // Sync Optics button (VIS / ПНВ / FLIR)
+    const optBtn = $("btnOptics");
+    $("lblOptics").textContent = T.opticsLabels[opticsMode] || "VIS";
+    optBtn.classList.toggle("opt-nvg", opticsMode === 1);
+    optBtn.classList.toggle("opt-flir", opticsMode === 2);
+
+    // Sync floating Tactical Quick-Actions (EW Spoofing Dome + Manual SAM Reload)
+    const ewLv = state.upgrades.ew || 0;
+    const ewBtn = $("btnEw");
+    if (ewLv <= 0) {
+      ewBtn.classList.add("hidden");
+    } else {
+      ewBtn.classList.remove("hidden");
+      const active = (state.ewActive || 0) > 0;
+      const cd = Math.ceil(state.ewCooldown || 0);
+      ewBtn.classList.toggle("ew-active", active);
+      ewBtn.classList.toggle("ew-ready", !active && cd <= 0);
+      ewBtn.disabled = active || cd > 0;
+      ewBtn.textContent = active
+        ? `${T.ewActive} ${state.ewActive.toFixed(1)}${T.secUnit}`
+        : (cd > 0 ? `${T.ewBtn} ${cd}${T.secUnit}` : `${T.ewBtn} [E]`);
+    }
+    const rldBtn = $("btnQuickReload");
+    const canRld = canManualReloadAnySam();
+    rldBtn.classList.toggle("hidden", !canRld);
+    if (canRld) {
+      rldBtn.classList.add("rld-btn");
+      rldBtn.textContent = T.quickReload;
+    }
   }
 
   // =========================================================================
@@ -3654,6 +4282,122 @@
     if (state.blackoutFlash > 0) state.blackoutFlash = Math.max(0, state.blackoutFlash - dt * 1.45);
     if (state.skyFlash > 0) state.skyFlash = Math.max(0, state.skyFlash - dt * 1.9);
     if (state.lightningFlash > 0) state.lightningFlash = Math.max(0, state.lightningFlash - dt * 2.6);
+    if (state.ewActive > 0) { state.ewActive = Math.max(0, state.ewActive - dt); updateHud(); }
+    if (state.ewCooldown > 0) {
+      const prevS = Math.ceil(state.ewCooldown);
+      state.ewCooldown = Math.max(0, state.ewCooldown - dt);
+      if (Math.ceil(state.ewCooldown) !== prevS) updateHud();
+    }
+    if (state.f16Cooldown > 0) state.f16Cooldown = Math.max(0, state.f16Cooldown - dt);
+
+    // Update distant high-altitude MiG-31K carriers
+    for (let i = state.mig31Sorties.length - 1; i >= 0; i--) {
+      const mj = state.mig31Sorties[i];
+      mj.age += dt;
+      mj.x += mj.dir * mj.speed * dt;
+      mj.trail.push({ x: mj.x - mj.dir * 16, y: mj.y });
+      if (mj.trail.length > 42) mj.trail.shift();
+      if (mj.x < -120 || mj.x > W + 120) state.mig31Sorties.splice(i, 1);
+    }
+
+    // Update friendly 3D F-16 Fighting Falcon intercept sorties
+    for (let i = state.f16Sorties.length - 1; i >= 0; i--) {
+      const f = state.f16Sorties[i];
+      f.age += dt;
+      f.x += f.dir * f.speed * dt;
+      f.trailL.push({ x: f.x - f.dir * 14, y: f.y - 4 });
+      f.trailR.push({ x: f.x - f.dir * 14, y: f.y + 4 });
+      if (f.trailL.length > 26) f.trailL.shift();
+      if (f.trailR.length > 26) f.trailR.shift();
+      f.flareCd -= dt;
+      if (f.flareCd <= 0 && f.x > 16 && f.x < W - 16) {
+        emitSu34Flare({ x: f.x, y: f.y, dir: f.dir, depth: 0.9 }, 1.1);
+        f.flareCd = 0.22;
+      }
+      f.fireCd -= dt;
+      if (f.missilesLeft > 0 && f.fireCd <= 0 && f.x > 20 && f.x < W - 20) {
+        const locked = new Set(state.adMissiles.map((m) => m.target));
+        const pool = state.enemies
+          .filter((e) => e.kind !== "decoy" && e.kind !== "ballistic" && e.kind !== "kinzhal")
+          .sort((a, b) => {
+            const p = (e) => (e.kind === "fab3000" ? 500 : (e.kind === "missile" ? 300 : (e.kind === "banderol" ? 260 : (e.kind === "kab" ? 220 : (e.kind === "geran5" ? 180 : 80))))) + e.y - (locked.has(e) ? 240 : 0);
+            return p(b) - p(a);
+          });
+        if (pool.length) {
+          const tgt = pool[0];
+          const ang = Math.atan2(tgt.y - f.y, tgt.x - f.x);
+          const sp = Math.max(760, H * 1.18);
+          state.adMissiles.push({
+            kind: "f16", x: f.x, y: f.y + 4,
+            vx: Math.cos(ang) * sp * 0.85, vy: Math.sin(ang) * sp * 0.85,
+            speed: sp, dmg: 2, target: tgt, willMiss: false, age: 0, life: 3.4, trail: []
+          });
+          sfx.nasamsLaunch(f.x);
+          f.missilesLeft -= 1;
+          f.fireCd = 0.24;
+        }
+      }
+      if (f.x < -120 || f.x > W + 120) state.f16Sorties.splice(i, 1);
+    }
+
+    // Update emergency city fire trucks extinguishing burning background skyline buildings
+    for (let i = state.cityUnits.length - 1; i >= 0; i--) {
+      const u = state.cityUnits[i];
+      const b = buildings[u.bldIdx];
+      if (!b || b.burnTimer <= 0) {
+        // Fire extinguished -> drive smoothly off embankment
+        u.state = "leave";
+        u.x += u.dir * 52 * dt;
+        if (u.x < -40 || u.x > W + 40) state.cityUnits.splice(i, 1);
+        continue;
+      }
+      if (u.state === "drive") {
+        const dx = u.targetX - u.x;
+        if (Math.abs(dx) <= 14) {
+          u.state = "spray";
+        } else {
+          u.dir = dx >= 0 ? 1 : -1;
+          u.x += u.dir * 58 * dt;
+        }
+      } else {
+        // Actively spraying water onto burning building -> extinguishes fire ~2.2x faster!
+        b.burnTimer = Math.max(0, b.burnTimer - dt * 1.25);
+        u.sprayTimer += dt;
+        if (Math.random() < dt * 7) {
+          state.particles.push({
+            x: b.x + b.w * 0.5 + (Math.random() - 0.5) * 10, y: groundY - b.h * 0.45,
+            vx: (Math.random() - 0.5) * 26, vy: -24 - Math.random() * 20,
+            r: 1.5, color: "#bae6fd", life: 0.35, maxLife: 0.35, glow: false
+          });
+        }
+      }
+    }
+
+    // Update falling burning aircraft debris -> water splash ripples when hitting the Dnipro!
+    for (let i = state.debris.length - 1; i >= 0; i--) {
+      const d = state.debris[i];
+      d.life -= dt;
+      d.vy += 280 * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.rot += d.vrot * dt;
+      if (d.burning && Math.random() < dt * 14) {
+        addSmokePuff(d.x, d.y, 4.2, "rgba(30,36,46,0.42)", 0.65, -8);
+        if (Math.random() < 0.45) {
+          state.particles.push({ x: d.x, y: d.y, vx: (Math.random() - 0.5) * 35, vy: -20, r: 1.5, color: "#fb923c", life: 0.24, maxLife: 0.24, glow: true });
+        }
+      }
+      if (d.y >= groundY + 4) {
+        if (env.splashes.length < 34) {
+          env.splashes.push({ x: d.x, y: groundY + 6 + Math.random() * (riverH - 8), r: 2.5, maxR: 13 + Math.random() * 7, life: 0.55, maxLife: 0.55 });
+        }
+        addParticles(d.x, groundY + 4, "#e0f2fe", 6, 75, 0.35, false);
+        if (Math.random() < 0.45) sfx.waterSplash(d.x);
+        state.debris.splice(i, 1);
+      } else if (d.life <= 0) {
+        state.debris.splice(i, 1);
+      }
+    }
 
     // Drift clouds, update day/night cycle & dynamic weather, update Su-34 sorties
     for (const cl of clouds) {
@@ -3758,13 +4502,24 @@
         updateHud();
       }
     } else if (state.enemies.length === 0 && state.warnings.length === 0) {
-      const waveBonus = 150 * state.wave + livingPlants().length * 75;
-      const uahWaveBonus = 120 + state.wave * 75 + livingPlants().length * 40;
-      state.score += waveBonus;
+      const waveBonus = (150 * state.wave + livingPlants().length * 75) * (state.hardcore ? 1.5 : 1);
+      const bossPts = state.waveBoss ? 500 * Math.max(1, Math.floor(state.wave / 5)) : 0;
+      const bossUah = state.waveBoss ? 450 : 0;
+      const uahWaveBonus = 120 + state.wave * 75 + livingPlants().length * 40 + bossUah;
+      state.score += Math.round(waveBonus + bossPts);
       state.uah += uahWaveBonus;
+      if (state.waveNoLoss) {
+        state.cleanWaves = (state.cleanWaves || 0) + 1;
+        recordMissionProgress("clean3", 1);
+      }
+      if (state.wave >= 5) unlockMedal("iron");
+      if (state.hardcore && state.wave >= 3) unlockMedal("storm");
       sfx.waveClear();
       haptic("notify", "success");
-      addFloatText(W / 2, H * 0.34, `+${waveBonus} · +${uahWaveBonus} ₴`, "#4ade80", 19);
+      if (state.waveBoss) {
+        addFloatText(W / 2, H * 0.28, T.bossCleared, "#fde047", 17);
+      }
+      addFloatText(W / 2, H * 0.34, `+${Math.round(waveBonus + bossPts)} · +${uahWaveBonus} ₴`, "#4ade80", 19);
       state.waveCooldown = 2.2;
       updateHud();
     }
@@ -3775,7 +4530,11 @@
       wn.timer -= dt;
       // Play urgent terminal approach audio right before entry
       if (!wn.terminalWarned) {
-        if (wn.kind === "fab3000" && wn.timer <= 2.3) {
+        if (wn.kind === "kinzhal" && wn.timer <= 2.1) {
+          wn.terminalWarned = true;
+          sfx.kinzhalWarn(wn.x);
+          haptic("notify", "error");
+        } else if (wn.kind === "fab3000" && wn.timer <= 2.3) {
           wn.terminalWarned = true;
           sfx.fab3000Warn(wn.x);
           haptic("notify", "error");
@@ -3801,7 +4560,19 @@
           const dx = aimX - wn.x, dy = aimY - sy;
           const dist = Math.hypot(dx, dy) || 1;
           const bldMeta = { targetBldIdx: bldIdx, bldX: bldIdx >= 0 ? wn.bldX : 0, bldY: bldIdx >= 0 ? wn.bldY : 0 };
-          if (wn.kind === "fab3000") {
+          if (wn.kind === "kinzhal") {
+            sfx.sonicBoom(wn.x);
+            kickCamZoom(0.028);
+            state.skyFlash = Math.max(state.skyFlash, 0.32);
+            state.shake = Math.max(state.shake, 9);
+            state.enemies.push({
+              kind: "kinzhal", x: wn.x, y: sy, baseX: wn.x,
+              vx: (dx / dist) * wn.speed, vy: (dy / dist) * wn.speed, speed: wn.speed,
+              hp: 2, maxHp: 2, radius: 15, pts: 550, targetId: target ? target.id : 0,
+              targetBldIdx: -1, bldX: 0, bldY: 0,
+              age: 0, phase: 0, weaveAmp: 0, weaveFreq: 0, trail: [], hitFlash: 0
+            });
+          } else if (wn.kind === "fab3000") {
             // Solo 3-ton super-heavy glide bomb: fast heavy plunging arc, 4 HP steel casing!
             const totalT = Math.max(2.4, dist / wn.speed);
             const gKab = (dy * 0.62) / (0.5 * totalT * totalT);
@@ -3860,7 +4631,9 @@
     }
     syncAlertTicker();
 
-    // Update enemies
+    // Update enemies (including ZALA scout boost & EW Spoofing Dome jamming!)
+    const scoutActive = state.enemies.some((en) => en.kind === "scout");
+    const ewJam = (state.ewActive || 0) > 0;
     for (let i = state.enemies.length - 1; i >= 0; i--) {
       const e = state.enemies[i];
       if (e._fabShockKill) {
@@ -3871,6 +4644,18 @@
       }
       e.age += dt;
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+
+      if (e.kind === "scout") {
+        // ZALA / Supercam orbits horizontally back-and-forth under clouds scanning the city!
+        e.baseX += e.vx * dt;
+        e.x = e.baseX;
+        e.y += Math.sin(e.age * 1.9 + e.phase) * 9 * dt;
+        if (e.x > W - 26 && e.vx > 0) { e.vx = -Math.abs(e.vx); e.dir = -1; }
+        else if (e.x < 26 && e.vx < 0) { e.vx = Math.abs(e.vx); e.dir = 1; }
+        e.trail.push({ x: e.x, y: e.y });
+        if (e.trail.length > 14) e.trail.shift();
+        continue;
+      }
 
       const bldTarget = typeof e.targetBldIdx === "number" && e.targetBldIdx >= 0 ? buildings[e.targetBldIdx] : null;
       let target = state.plants[e.targetId];
@@ -3885,37 +4670,57 @@
         }
       }
 
+      const scoutSpd = scoutActive && (e.kind === "kab" || e.kind === "fab3000" || e.kind === "ballistic" || e.kind === "kinzhal") ? 1.18 : 1.0;
+      const isEwSusceptible = ewJam && e.kind !== "ballistic" && e.kind !== "kinzhal" && e.kind !== "fab3000" && e.kind !== "decoy";
       if ((e.kind === "kab" || e.kind === "fab3000") && e.gKab) {
-        // Curved aerodynamic glide bomb dive + gentle homing trim onto target (plant or background building)
-        e.vy += e.gKab * dt;
-        const aimX = bldTarget ? e.bldX : (target ? target.x : e.baseX);
-        const aimY = bldTarget ? e.bldY : (target ? target.y - 18 : groundY - 18);
-        if ((bldTarget || target) && e.y < aimY - 24) {
-          const desiredVx = (aimX - e.baseX) / Math.max(0.35, (aimY - e.y) / Math.max(60, e.vy));
-          e.vx += (desiredVx - e.vx) * Math.min(1, dt * 1.9);
+        e.vy += e.gKab * scoutSpd * dt;
+        if (!isEwSusceptible) {
+          const aimX = bldTarget ? e.bldX : (target ? target.x : e.baseX);
+          const aimY = bldTarget ? e.bldY : (target ? target.y - 18 : groundY - 18);
+          if ((bldTarget || target) && e.y < aimY - 24) {
+            const desiredVx = (aimX - e.baseX) / Math.max(0.35, (aimY - e.y) / Math.max(60, e.vy));
+            e.vx += (desiredVx - e.vx) * Math.min(1, dt * 1.9);
+          }
         }
-      } else if (e.kind === "ballistic") {
-        // Terminal reentry acceleration
-        e.vy *= (1 + dt * 0.22);
-        if (Math.random() < dt * 36) {
+      } else if (e.kind === "ballistic" || e.kind === "kinzhal") {
+        // Hypersonic / ballistic terminal reentry acceleration
+        e.vy *= (1 + dt * (e.kind === "kinzhal" ? 0.30 : 0.22));
+        if (Math.random() < dt * 38) {
           state.particles.push({
             x: e.x + (Math.random() - 0.5) * 6, y: e.y - 10,
             vx: (Math.random() - 0.5) * 45, vy: -80 - Math.random() * 60,
-            r: 1.8, color: Math.random() < 0.5 ? "#e0f2fe" : "#fb923c", life: 0.28, maxLife: 0.28, glow: true
+            r: 1.8, color: e.kind === "kinzhal" ? "#38bdf8" : (Math.random() < 0.5 ? "#e0f2fe" : "#fb923c"), life: 0.28, maxLife: 0.28, glow: true
           });
         }
       }
 
-      e.baseX += e.vx * dt;
-      e.y += e.vy * dt;
+      if (isEwSusceptible) {
+        // EW Spoofing Dome corrupts GPS/INS: erratic lateral drift & slower terminal approach!
+        e.vx += Math.sin(state.time * 9.5 + e.phase) * 185 * dt;
+        e.baseX += e.vx * dt;
+        e.y += e.vy * 0.72 * dt;
+        if (Math.random() < dt * 6) {
+          state.particles.push({ x: e.x, y: e.y, vx: (Math.random() - 0.5) * 40, vy: -12, r: 1.3, color: "#c084fc", life: 0.2, maxLife: 0.2, glow: true });
+        }
+      } else {
+        e.baseX += e.vx * scoutSpd * dt;
+        e.y += e.vy * scoutSpd * dt;
+      }
       const weave = e.weaveAmp > 0 ? Math.sin(e.age * e.weaveFreq + e.phase) * e.weaveAmp : 0;
-      e.x = Math.max(14, Math.min(W - 14, e.baseX + weave));
+      e.x = isEwSusceptible ? (e.baseX + weave) : Math.max(14, Math.min(W - 14, e.baseX + weave));
+      // EW-spoofed drone drifting harmlessly off screen edges!
+      if (isEwSusceptible && (e.x < -34 || e.x > W + 34)) {
+        state.enemies.splice(i, 1);
+        updateHud();
+        continue;
+      }
       e.trail.push({ x: e.x, y: e.y });
-      const maxTrail = e.kind === "ballistic" ? 30
+      const maxTrail = e.kind === "kinzhal" ? 34
+        : (e.kind === "ballistic" ? 30
         : (e.kind === "fab3000" ? 26
         : (e.kind === "missile" ? 22
         : (e.kind === "banderol" ? 20
-        : (e.kind === "kab" || e.kind === "geran5" ? 18 : 12))));
+        : (e.kind === "kab" || e.kind === "geran5" ? 18 : 12)))));
       if (e.trail.length > maxTrail) e.trail.shift();
 
       // Wounded armored targets trail dark smoke & burning sparks
@@ -3940,7 +4745,8 @@
           addParticles(e.x, groundY - 10, "#94a3b8", 8, 80, 0.35);
         } else {
           const hitPlant = target && target.hp > 0 ? target : livingPlants()[0];
-          const dmg = (e.kind === "heavy" || e.kind === "missile" || e.kind === "kab" || e.kind === "ballistic" || e.kind === "banderol" || e.kind === "geran5") ? 2 : 1;
+          const dmg = e.kind === "kinzhal" ? 3
+            : ((e.kind === "heavy" || e.kind === "missile" || e.kind === "kab" || e.kind === "ballistic" || e.kind === "banderol" || e.kind === "geran5") ? 2 : 1);
           damagePlant(hitPlant, hitPlant && Math.abs(e.x - hitPlant.x) < 68 ? dmg : 1);
         }
         state.enemies.splice(i, 1);
@@ -3984,9 +4790,78 @@
       if (p.life <= 0 || p.y < -40) state.patriots.splice(i, 1);
     }
 
-    // Autonomous Air-Defense Systems (ПЗРК Stinger, ЗРК IRIS-T SLM, ЗРК NASAMS) + Mechanical Canister Reloads
-    for (const fk of ["manpadsL", "manpadsR", "irist", "nasams"]) {
+    // Autonomous Air-Defense Systems (МВГ 12.7mm, ПЗРК Stinger, ЗРК IRIS-T SLM, ЗРК NASAMS) + Mechanical Canister Reloads
+    for (const fk of ["mvgL", "mvgR", "manpadsL", "manpadsR", "irist", "nasams"]) {
       if (state.adFlash[fk] > 0) state.adFlash[fk] = Math.max(0, state.adFlash[fk] - dt);
+    }
+    // 0. Mobile 12.7mm HMG Pickup Teams (МВГ): shred low-mid Shahed-136/238 swarms & ZALA scouts, weak vs armor!
+    const mvgLv = state.upgrades.mvg || 0;
+    if (mvgLv > 0) {
+      const mvgCd = mvgLv === 1 ? 2.1 : (mvgLv === 2 ? 1.75 : 1.35);
+      const mvgSites = mvgLv >= 2
+        ? [{ k: "mvgL", x: W * 0.125 }, { k: "mvgR", x: W * 0.875 }]
+        : [{ k: "mvgL", x: W * 0.125 }];
+      for (const ms of mvgSites) {
+        state.adTimers[ms.k] = Math.max(0, (state.adTimers[ms.k] || 0) - dt);
+        if (state.adTimers[ms.k] <= 0) {
+          if ((state.ammo.mvg || 0) <= 0) { state.adTimers[ms.k] = 0.5; continue; }
+          const soft = state.enemies
+            .filter((e) => (e.kind === "shahed" || e.kind === "jet" || e.kind === "scout") && e.y > 40)
+            .sort((a, b) => (b.y + (b.kind === "scout" ? 160 : 0)) - (a.y + (a.kind === "scout" ? 160 : 0)));
+          if (soft.length) {
+            const tgt = soft[0];
+            const rounds = Math.min(mvgLv >= 3 ? 4 : 3, state.ammo.mvg);
+            state.ammo.mvg -= rounds;
+            state.adTimers[ms.k] = mvgCd;
+            state.adFlash[ms.k] = 0.24;
+            const leadX = tgt.x + tgt.vx * 0.24;
+            const leadY = tgt.y + tgt.vy * 0.24;
+            const baseAng = Math.atan2(leadY - (groundY - 12), leadX - ms.x);
+            state.mvgAim[ms.k] = baseAng;
+            const sp = Math.max(660, H * 1.05);
+            for (let r = 0; r < rounds; r++) {
+              const spread = (Math.random() - 0.5) * 0.14;
+              const ang = baseAng + spread;
+              state.mvgTracers.push({
+                x: ms.x, y: groundY - 12,
+                vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+                life: 1.35
+              });
+            }
+            sfx.hmgBurst(ms.x);
+            updateHud();
+          } else {
+            state.adTimers[ms.k] = 0.35;
+          }
+        }
+      }
+    }
+    // Update 12.7mm MVG tracer bullets (can only damage soft drones: shahed, jet, scout!)
+    for (let i = state.mvgTracers.length - 1; i >= 0; i--) {
+      const tr = state.mvgTracers[i];
+      tr.x += tr.vx * dt; tr.y += tr.vy * dt; tr.life -= dt;
+      let hit = false;
+      for (let j = state.enemies.length - 1; j >= 0; j--) {
+        const e = state.enemies[j];
+        if (e.kind !== "shahed" && e.kind !== "jet" && e.kind !== "scout") continue;
+        if (Math.hypot(e.x - tr.x, e.y - tr.y) <= e.radius + 7) {
+          hit = true;
+          e.hp -= 1;
+          if (e.hp <= 0) {
+            creditEnemyKill(e, true, "МВГ");
+            sfx.kill(e.x, 1);
+            state.enemies.splice(j, 1);
+          } else {
+            e.hitFlash = 0.2;
+            addParticles(e.x, e.y, "#fde047", 8, 120, 0.3, true);
+          }
+          updateHud();
+          break;
+        }
+      }
+      if (hit || tr.life <= 0 || tr.y < -20 || tr.x < -20 || tr.x > W + 20) {
+        state.mvgTracers.splice(i, 1);
+      }
     }
     const samTagMap = { patriot: "PATRIOT", manpads: "ПЗРК", irist: "IRIS-T", nasams: "NASAMS" };
     for (const sk of ["patriot", "manpads", "irist", "nasams"]) {
@@ -4024,22 +4899,25 @@
     const pickAdTarget = (allowBallistic, preferHeavy) => {
       const lockedSet = new Set(state.adMissiles.map((m) => m.target));
       const pool = state.enemies.filter((e) =>
-        e.kind !== "decoy" && e.y > 18 && (allowBallistic || e.kind !== "ballistic")
+        e.kind !== "decoy" && e.y > 18 && (allowBallistic || (e.kind !== "ballistic" && e.kind !== "kinzhal"))
       );
       if (!pool.length) return null;
       pool.sort((a, b) => {
         const prio = (e) => {
           let s = e.y;
           if (preferHeavy) {
-            if (e.kind === "fab3000") s += 680;
+            if (e.kind === "kinzhal") s += 720;
+            else if (e.kind === "fab3000") s += 680;
             else if (e.kind === "ballistic") s += 620;
             else if (e.kind === "missile") s += 320;
             else if (e.kind === "banderol") s += 285;
             else if (e.kind === "kab") s += 260;
             else if (e.kind === "geran5") s += 210;
             else if (e.kind === "heavy") s += 160;
+            else if (e.kind === "scout") s += 140;
           } else {
             if (e.kind === "fab3000") s += 180;
+            else if (e.kind === "scout") s += 155;
             else if (e.kind === "banderol") s += 135;
             else if (e.kind === "kab") s += 120;
             else if (e.kind === "geran5") s += 105;
@@ -4052,6 +4930,7 @@
       });
       return pool[0];
     };
+    const scoutMissAdd = scoutActive ? 0.08 : 0;
 
     // 1. ПЗРК Stinger Mobile Flank Teams (2-tube clip -> tube-swap reload; 1 HP warhead, realistic night IR miss chance!)
     const mpLv = state.upgrades.manpads || 0;
@@ -4077,7 +4956,7 @@
             state.adFlash[site.k] = 0.22;
             const ang = Math.atan2((tgt.y - 10) - (groundY - 10), tgt.x - site.x);
             const sp = Math.max(480, H * 0.76);
-            const missChance = (tgt.kind === "jet" || tgt.kind === "geran5" || tgt.kind === "banderol" || tgt.kind === "kab" || tgt.kind === "missile") ? 0.24 : 0.12;
+            const missChance = ((tgt.kind === "jet" || tgt.kind === "geran5" || tgt.kind === "banderol" || tgt.kind === "kab" || tgt.kind === "missile") ? 0.24 : 0.12) + scoutMissAdd;
             state.adMissiles.push({
               kind: "stinger", x: site.x, y: groundY - 10,
               vx: Math.cos(ang) * sp * 0.72, vy: Math.sin(ang) * sp * 0.72,
@@ -4121,7 +5000,7 @@
               state.ammo.irist -= 1;
               state.clip.irist = Math.max(0, Math.min(state.ammo.irist, state.clip.irist - 1));
               fired += 1;
-              const missChance = tgt.kind === "ballistic" ? 0.18 : (tgt.kind === "missile" || tgt.kind === "banderol" ? 0.12 : (tgt.kind === "geran5" ? 0.08 : 0.05));
+              const missChance = (tgt.kind === "kinzhal" ? 0.26 : (tgt.kind === "ballistic" ? 0.18 : (tgt.kind === "missile" || tgt.kind === "banderol" ? 0.12 : (tgt.kind === "geran5" ? 0.08 : 0.05)))) + scoutMissAdd;
               state.adMissiles.push({
                 kind: "irist", x: ix + (k - (salvoN - 1) * 0.5) * 4.5, y: groundY - 18,
                 vx: (k - (salvoN - 1) * 0.5) * 26, vy: -300 - k * 30,
@@ -4160,7 +5039,7 @@
             state.adFlash.nasams = 0.32;
             const nx = W * 0.735;
             const naDmg = naLv >= 3 ? 2 : 1;
-            const missChance = (tgt0.kind === "ballistic" || tgt0.kind === "missile") ? 0.20 : (tgt0.kind === "banderol" || tgt0.kind === "geran5" ? 0.12 : 0.08);
+            const missChance = (tgt0.kind === "kinzhal" ? 0.28 : ((tgt0.kind === "ballistic" || tgt0.kind === "missile") ? 0.20 : (tgt0.kind === "banderol" || tgt0.kind === "geran5" ? 0.12 : 0.08))) + scoutMissAdd;
             state.ammo.nasams -= 1;
             state.clip.nasams = Math.max(0, Math.min(state.ammo.nasams, state.clip.nasams - 1));
             const ang = Math.atan2(tgt0.y - (groundY - 14), tgt0.x - nx);
@@ -4228,7 +5107,7 @@
           sfx.burst(tgt.x);
           tgt.hp -= m.dmg;
           if (tgt.hp <= 0) {
-            const tag = m.kind === "irist" ? "IRIS-T" : (m.kind === "nasams" ? "NASAMS" : "ПЗРК");
+            const tag = m.kind === "f16" ? "F-16" : (m.kind === "irist" ? "IRIS-T" : (m.kind === "nasams" ? "NASAMS" : "ПЗРК"));
             creditEnemyKill(tgt, true, tag);
             sfx.kill(tgt.x, Math.min(2, state.combo));
             const idx = state.enemies.indexOf(tgt);
@@ -4957,6 +5836,61 @@
       ctx.fillText(`${name} ${ammoStr}`, 0, 15.5);
     };
 
+    // 0. МВГ 12.7-мм Mobile Heavy Machine-Gun Pickup Teams + Searchlights (Lv.1 left, Lv.2+ both flanks)
+    const mvgLv = state.upgrades.mvg || 0;
+    if (mvgLv > 0) {
+      const mAmmo = state.ammo.mvg || 0;
+      const mvgTeams = mvgLv >= 2
+        ? [{ k: "mvgL", x: W * 0.125, dir: 1 }, { k: "mvgR", x: W * 0.875, dir: -1 }]
+        : [{ k: "mvgL", x: W * 0.125, dir: 1 }];
+      for (const mt of mvgTeams) {
+        const fl = state.adFlash[mt.k] || 0;
+        const aim = state.mvgAim[mt.k] || (mt.dir > 0 ? -1.15 : -2.0);
+        ctx.save();
+        ctx.translate(mt.x, groundY + 1);
+        // Roof-mounted tactical searchlight beam sweeping along aim angle
+        if (mAmmo > 0) {
+          ctx.save();
+          ctx.translate(0, -11);
+          ctx.rotate(aim);
+          const slg = ctx.createLinearGradient(0, 0, 145, 0);
+          slg.addColorStop(0, "rgba(254, 249, 195, 0.22)");
+          slg.addColorStop(1, "rgba(254, 249, 195, 0)");
+          ctx.fillStyle = slg;
+          ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(145, -18); ctx.lineTo(145, 18); ctx.lineTo(0, 2); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+        // Olive technical pickup chassis + bed rollbar
+        ctx.fillStyle = "#313b32";
+        ctx.beginPath(); ctx.roundRect(-13, -6.5, 26, 6.5, 1.4); ctx.fill();
+        ctx.fillStyle = "#415044";
+        ctx.fillRect(mt.dir > 0 ? 2 : -10, -11, 8, 4.8);
+        ctx.fillStyle = "#0e1217";
+        ctx.beginPath(); ctx.arc(-7.5, 0.5, 2.5, 0, Math.PI * 2); ctx.arc(7.5, 0.5, 2.5, 0, Math.PI * 2); ctx.fill();
+        // Pintle-mounted 12.7mm DShK / Browning HMG barrel
+        const gx = mt.dir > 0 ? -4 : 4;
+        ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = mvgLv >= 3 ? 2.4 : 1.8;
+        ctx.beginPath();
+        ctx.moveTo(gx, -10);
+        ctx.lineTo(gx + Math.cos(aim) * 14, -10 + Math.sin(aim) * 14);
+        ctx.stroke();
+        if (fl > 0) {
+          const fa = Math.min(1, fl / 0.24);
+          const mx = gx + Math.cos(aim) * 15, my = -10 + Math.sin(aim) * 15;
+          const mg = ctx.createRadialGradient(mx, my, 0.8, mx, my, 12);
+          mg.addColorStop(0, `rgba(255, 251, 235, ${fa})`);
+          mg.addColorStop(0.5, `rgba(251, 191, 36, ${fa * 0.7})`);
+          mg.addColorStop(1, "rgba(234, 88, 12, 0)");
+          ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(mx, my, 12, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = mAmmo > 0 ? "#fde68a" : "#fb7185";
+        ctx.font = "700 7.5px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(mAmmo > 0 ? `МВГ ×${mAmmo}` : `МВГ · 0`, 0, 12.5);
+        ctx.restore();
+      }
+    }
+
     // 1. ПЗРК Stinger Mobile Flank Teams (Lv.1 left flank, Lv.2+ both flanks)
     const mpLv = state.upgrades.manpads || 0;
     if (mpLv > 0) {
@@ -5205,21 +6139,25 @@
     if (e.trail.length > 1) {
       for (let i = 1; i < e.trail.length; i++) {
         const a = i / e.trail.length;
-        ctx.strokeStyle = e.kind === "ballistic"
+        ctx.strokeStyle = e.kind === "kinzhal"
+          ? (a > 0.65 ? `rgba(224, 242, 254, ${a * 0.95})` : `rgba(56, 189, 248, ${a * 0.78})`)
+          : (e.kind === "ballistic"
           ? (a > 0.72 ? `rgba(255, 251, 235, ${a * 0.92})` : `rgba(251, 146, 60, ${a * 0.72})`)
           : (e.kind === "fab3000" ? `rgba(251, 191, 36, ${a * 0.42})`
           : (e.kind === "missile" ? `rgba(226, 232, 240, ${a * 0.58})`
           : (e.kind === "banderol" ? `rgba(186, 230, 253, ${a * 0.52})`
           : (e.kind === "geran5" ? `rgba(253, 186, 116, ${a * 0.52})`
+          : (e.kind === "scout" ? `rgba(250, 204, 21, ${a * 0.25})`
           : (e.kind === "kab" ? `rgba(203, 213, 225, ${a * 0.26})`
           : (e.kind === "jet" ? `rgba(253, 186, 116, ${a * 0.48})`
-          : (e.kind === "decoy" ? `rgba(196, 181, 253, ${a * 0.25})` : `rgba(148, 163, 184, ${a * 0.24})`)))))));
+          : (e.kind === "decoy" ? `rgba(196, 181, 253, ${a * 0.25})` : `rgba(148, 163, 184, ${a * 0.24})`)))))))));
         ctx.lineWidth = (
-          e.kind === "ballistic" ? 5.4
+          e.kind === "kinzhal" ? 6.0
+          : (e.kind === "ballistic" ? 5.4
           : (e.kind === "fab3000" ? 4.8
           : (e.kind === "missile" ? 4.0
           : (e.kind === "banderol" || e.kind === "geran5" ? 3.1
-          : (e.kind === "jet" ? 2.8 : 1.7))))
+          : (e.kind === "jet" ? 2.8 : 1.7)))))
         ) * a * zScale;
         ctx.beginPath(); ctx.moveTo(e.trail[i - 1].x, e.trail[i - 1].y); ctx.lineTo(e.trail[i].x, e.trail[i].y); ctx.stroke();
       }
@@ -5227,19 +6165,22 @@
 
     // Subtle military HUD target acquisition corners (scales cleanly with 3D target depth!)
     if (e.kind !== "decoy") {
-      const danger = e.y > groundY * 0.7 || e.kind === "ballistic" || e.kind === "fab3000";
+      const danger = e.y > groundY * 0.7 || e.kind === "ballistic" || e.kind === "fab3000" || e.kind === "kinzhal";
       const bRad = e.radius * zScale + (danger ? 7 : 5);
-      const bCol = e.kind === "fab3000"
+      const bCol = e.kind === "kinzhal"
+        ? `rgba(56, 189, 248, ${0.68 + 0.32 * Math.abs(Math.sin(state.time * 28))})`
+        : (e.kind === "fab3000"
         ? `rgba(251, 146, 60, ${0.62 + 0.38 * Math.abs(Math.sin(state.time * 22))})`
+        : (e.kind === "scout" ? "rgba(250, 204, 21, 0.72)"
         : (e.kind === "ballistic"
         ? `rgba(255, 255, 255, ${0.55 + 0.45 * Math.abs(Math.sin(state.time * 24))})`
         : (danger ? `rgba(244, 63, 94, ${0.48 + 0.42 * Math.abs(Math.sin(state.time * 16))})`
         : (e.kind === "banderol" ? "rgba(56, 189, 248, 0.62)"
         : (e.kind === "geran5" ? "rgba(251, 146, 60, 0.56)"
         : (e.kind === "kab" ? "rgba(251, 191, 36, 0.55)"
-        : (e.kind === "missile" ? "rgba(251, 146, 60, 0.55)" : "rgba(248, 113, 113, 0.28)"))))));
+        : (e.kind === "missile" ? "rgba(251, 146, 60, 0.55)" : "rgba(248, 113, 113, 0.28)"))))))));
       ctx.strokeStyle = bCol; ctx.lineWidth = danger ? 1.55 : 1.05;
-      const c = (e.kind === "ballistic" || e.kind === "fab3000" ? 6.5 : 4.5) * Math.max(0.85, zScale);
+      const c = (e.kind === "ballistic" || e.kind === "fab3000" || e.kind === "kinzhal" ? 6.5 : 4.5) * Math.max(0.85, zScale);
       ctx.beginPath();
       ctx.moveTo(e.x - bRad, e.y - bRad + c); ctx.lineTo(e.x - bRad, e.y - bRad); ctx.lineTo(e.x - bRad + c, e.y - bRad);
       ctx.moveTo(e.x + bRad - c, e.y - bRad); ctx.lineTo(e.x + bRad, e.y - bRad); ctx.lineTo(e.x + bRad, e.y - bRad + c);
@@ -5260,6 +6201,17 @@
         ctx.font = "900 8px ui-monospace, monospace";
         ctx.textAlign = "center";
         ctx.fillText("ФАБ-3000", e.x, by - 3);
+      } else if (e.kind === "scout") {
+        // Faint downward optical scanning laser cone from ZALA recon drone!
+        const sw = Math.sin(state.time * 2.4 + e.phase) * 32;
+        const lg = ctx.createLinearGradient(e.x, e.y + 4, e.x + sw, groundY);
+        lg.addColorStop(0, "rgba(250, 204, 21, 0.24)");
+        lg.addColorStop(1, "rgba(250, 204, 21, 0)");
+        ctx.fillStyle = lg;
+        ctx.beginPath(); ctx.moveTo(e.x, e.y + 4); ctx.lineTo(e.x + sw - 26, groundY); ctx.lineTo(e.x + sw + 26, groundY); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#fde047";
+        ctx.font = "800 7.5px ui-monospace, monospace"; ctx.textAlign = "center";
+        ctx.fillText(`ZALA (${e.hp}/${e.maxHp})`, e.x, e.y - bRad - 4);
       }
     }
 
@@ -5291,6 +6243,47 @@
       ctx.fillStyle = `rgba(233, 213, 255, ${flicker})`;
       ctx.font = "800 11px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText("?", 0, 0);
+    } else if (e.kind === "kinzhal") {
+      // True 3D Kh-47M2 Kinzhal Hypersonic Aero-Ballistic Missile (Mach-10 cyan-white ionized plasma sheath!)
+      const pFl = 26 + Math.random() * 12;
+      const wake = ctx.createLinearGradient(0, 12, 0, -30 - pFl);
+      wake.addColorStop(0, "rgba(255, 255, 255, 0.98)");
+      wake.addColorStop(0.32, "rgba(125, 211, 252, 0.92)");
+      wake.addColorStop(0.7, "rgba(14, 165, 233, 0.5)");
+      wake.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = wake;
+      ctx.beginPath(); ctx.moveTo(-6, 4); ctx.lineTo(0, -30 - pFl); ctx.lineTo(6, 4); ctx.closePath(); ctx.fill();
+      const bow = ctx.createRadialGradient(0, 20, 1, 0, 18, 22);
+      bow.addColorStop(0, "rgba(255, 255, 255, 1)");
+      bow.addColorStop(0.36, "rgba(125, 211, 252, 0.92)");
+      bow.addColorStop(0.72, "rgba(56, 189, 248, 0.45)");
+      bow.addColorStop(1, "rgba(14, 165, 233, 0)");
+      ctx.fillStyle = bow; ctx.beginPath(); ctx.arc(0, 18, 22, 0, Math.PI * 2); ctx.fill();
+      // Cropped hypersonic cruciform fins
+      ctx.fillStyle = "#38bdf8";
+      poly3([[-4, -12, 0], [-10, -18, 0], [-10, -21, 0], [-4, -19, 0]]); ctx.fill();
+      poly3([[4, -12, 0], [10, -18, 0], [10, -21, 0], [4, -19, 0]]); ctx.fill();
+      // Sleek sharp titanium hypersonic cone fuselage
+      const kg = ctx.createLinearGradient(-4.6, 0, 4.6, 0);
+      kg.addColorStop(0, "#1e293b"); kg.addColorStop(0.45, "#f8fafc"); kg.addColorStop(1, "#0284c7");
+      ctx.fillStyle = kg;
+      ctx.beginPath(); ctx.moveTo(0, 26); ctx.lineTo(4.6, 5); ctx.lineTo(4.4, -19.5); ctx.lineTo(-4.4, -19.5); ctx.lineTo(-4.6, 5); ctx.closePath(); ctx.fill();
+      // Sharp glowing Mach-10 double cyan shock cone
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.98)"; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(-11, 6); ctx.quadraticCurveTo(0, 27.5, 11, 6); ctx.stroke();
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.72)"; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(-15, 2); ctx.quadraticCurveTo(0, 30, 15, 2); ctx.stroke();
+    } else if (e.kind === "scout") {
+      // True 3D ZALA / Supercam Flying-Wing Recon UAV (high-aspect white-silver wings + amber camera dome)
+      ctx.rotate(-(angle - Math.PI / 2));
+      ctx.scale(e.dir || 1, 1);
+      ctx.fillStyle = "#334155";
+      ctx.beginPath(); ctx.moveTo(14, 1); ctx.lineTo(-8, -11); ctx.lineTo(-12, -10); ctx.lineTo(-4, 1); ctx.lineTo(-12, 12); ctx.lineTo(-8, 13); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : "#e2e8f0";
+      ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -12); ctx.lineTo(-12, -10.5); ctx.lineTo(-4, 0); ctx.lineTo(-12, 10.5); ctx.lineTo(-8, 12); ctx.closePath(); ctx.fill();
+      // Underbelly EO/IR recon gimbal turret glowing amber
+      ctx.fillStyle = "#1e293b"; ctx.beginPath(); ctx.arc(4, 1.5, 3.0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(5, 2.0, 1.4, 0, Math.PI * 2); ctx.fill();
     } else if (e.kind === "ballistic") {
       // True 3D Iskander-M Quasi-Ballistic Reentry Missile: 3D conical metallic body, 3D cruciform steering fins & layered 3D Mach plasma shock shells!
       const pFl = 20 + Math.random() * 10;
@@ -5836,7 +6829,7 @@
   }
 
   function drawSu34Layer(shakeX, shakeY) {
-    if (!state.su34Sorties.length && !state.distantKabs.length && !state.distantFlares.length) return;
+    if (!state.su34Sorties.length && !state.distantKabs.length && !state.distantFlares.length && !state.mig31Sorties.length) return;
     ctx.save();
     // Deep-sky 0.30x 3D parallax so Su-34 flies visibly FAR AWAY behind the clouds & skyline!
     ctx.translate(cam.x * 0.30 + shakeX * 0.28, cam.y * 0.30 + shakeY * 0.28);
@@ -6068,6 +7061,30 @@
       }
     }
 
+    // 4. Distant Stratospheric MiG-31K Carriers (Kinzhal launch aircraft!)
+    for (const mj of state.mig31Sorties) {
+      if (mj.trail.length > 1) {
+        for (let i = 1; i < mj.trail.length; i++) {
+          const ta = (i / mj.trail.length) * 0.45;
+          ctx.strokeStyle = `rgba(224, 242, 254, ${ta})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(mj.trail[i - 1].x, mj.trail[i - 1].y - 2); ctx.lineTo(mj.trail[i].x, mj.trail[i].y - 2); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(mj.trail[i - 1].x, mj.trail[i - 1].y + 2); ctx.lineTo(mj.trail[i].x, mj.trail[i].y + 2); ctx.stroke();
+        }
+      }
+      ctx.save();
+      ctx.translate(mj.x, mj.y);
+      ctx.scale(mj.dir, 1);
+      // Twin blazing supersonic afterburners + long needle-nose MiG-31K fuselage
+      ctx.fillStyle = "rgba(56, 189, 248, 0.85)";
+      ctx.beginPath(); ctx.moveTo(-14, -2.5); ctx.lineTo(-28, 0); ctx.lineTo(-14, 2.5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#64748b";
+      ctx.beginPath(); ctx.moveTo(19, 0); ctx.lineTo(4, -3); ctx.lineTo(-8, -11); ctx.lineTo(-14, -10); ctx.lineTo(-12, -3); ctx.lineTo(-15, -3); ctx.lineTo(-15, 3); ctx.lineTo(-12, 3); ctx.lineTo(-14, 10); ctx.lineTo(-8, 11); ctx.lineTo(4, 3); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = "rgba(125, 211, 252, 0.85)";
+      ctx.font = "800 7.5px ui-monospace, monospace"; ctx.textAlign = "center";
+      ctx.fillText("MiG-31K", mj.x, mj.y - 13);
+    }
     ctx.restore();
   }
 
@@ -6634,25 +7651,135 @@
       ctx.fill();
     }
 
-    // Power plants, deployed autonomous AD batteries (ПЗРК / IRIS-T / NASAMS), Gepard turrets & brass casings
+    // Power plants, emergency city fire trucks, deployed autonomous AD (МВГ / ПЗРК / IRIS-T / NASAMS), Gepard turrets & brass casings
+    for (const u of state.cityUnits) {
+      const b = buildings[u.bldIdx];
+      const flash = Math.floor(state.time * 10 + u.phase) % 2 === 0;
+      ctx.save();
+      ctx.translate(u.x, groundY + 1);
+      // Emergency Fire Engine silhouette along embankment
+      ctx.fillStyle = "#b91c1c";
+      ctx.fillRect(-10, -7, 20, 6);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(-9, -4.5, 18, 1.5);
+      ctx.fillStyle = "#0b1017";
+      ctx.beginPath(); ctx.arc(-6, 0, 2, 0, Math.PI * 2); ctx.arc(6, 0, 2, 0, Math.PI * 2); ctx.fill();
+      // Alternating red-blue flashing emergency lightbar!
+      const lx = u.dir > 0 ? 6 : -6;
+      const lCol = flash ? "rgba(59, 130, 246, 0.95)" : "rgba(239, 68, 68, 0.95)";
+      ctx.fillStyle = lCol;
+      ctx.beginPath(); ctx.arc(lx, -8.2, 1.7, 0, Math.PI * 2); ctx.fill();
+      const lg = ctx.createRadialGradient(lx, -8.2, 0.5, lx, -8.2, 11);
+      lg.addColorStop(0, lCol); lg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, -8.2, 11, 0, Math.PI * 2); ctx.fill();
+      // Arcing high-pressure water stream onto burning background building!
+      if (u.state === "spray" && b && b.burnTimer > 0) {
+        const tx = (b.x + b.w * 0.5) - u.x;
+        const ty = -Math.max(18, b.h * 0.55);
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.65)"; ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.quadraticCurveTo(tx * 0.45, ty - 14, tx, ty);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     for (const p of state.plants) drawPowerPlant(p);
     drawAutonomousAD();
     for (const tr of state.turrets) drawTurret(tr);
+
+    // Active EW Spoofing Dome hemisphere arching over Zaporizhzhia!
+    if ((state.ewActive || 0) > 0) {
+      const ewFrac = Math.min(1, state.ewActive / 0.6);
+      const pulse = 0.5 + 0.5 * Math.sin(state.time * 12);
+      const domeR = Math.max(W * 0.52, 220);
+      const dg = ctx.createRadialGradient(W * 0.5, groundY, domeR * 0.55, W * 0.5, groundY, domeR);
+      dg.addColorStop(0, "rgba(168, 85, 247, 0)");
+      dg.addColorStop(0.84, `rgba(168, 85, 247, ${(0.08 + pulse * 0.06) * ewFrac})`);
+      dg.addColorStop(1, `rgba(74, 222, 128, ${(0.22 + pulse * 0.1) * ewFrac})`);
+      ctx.fillStyle = dg;
+      ctx.beginPath(); ctx.arc(W * 0.5, groundY + 12, domeR, Math.PI, 0); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = `rgba(192, 132, 252, ${(0.45 + pulse * 0.35) * ewFrac})`;
+      ctx.lineWidth = 1.6; ctx.setLineDash([10, 6]);
+      ctx.beginPath(); ctx.arc(W * 0.5, groundY + 12, domeR, Math.PI, 0); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Friendly 3D F-16 Fighting Falcon Air-Superiority Sorties!
+    for (const f of state.f16Sorties) {
+      for (const tr of [f.trailL, f.trailR]) {
+        if (tr.length > 1) {
+          for (let i = 1; i < tr.length; i++) {
+            const ta = (i / tr.length) * 0.52;
+            ctx.strokeStyle = `rgba(224, 242, 254, ${ta})`; ctx.lineWidth = 1.8 * (i / tr.length);
+            ctx.beginPath(); ctx.moveTo(tr[i - 1].x, tr[i - 1].y); ctx.lineTo(tr[i].x, tr[i].y); ctx.stroke();
+          }
+        }
+      }
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.scale(f.dir, 1);
+      // Blazing F110 blue-orange afterburner cone
+      const ab = 16 + Math.random() * 8;
+      const abg = ctx.createLinearGradient(-15, 0, -15 - ab, 0);
+      abg.addColorStop(0, "#ffffff"); abg.addColorStop(0.35, "#38bdf8"); abg.addColorStop(0.75, "#f97316"); abg.addColorStop(1, "rgba(234,88,12,0)");
+      ctx.fillStyle = abg;
+      ctx.beginPath(); ctx.moveTo(-15, -3); ctx.lineTo(-15 - ab, 0); ctx.lineTo(-15, 3); ctx.closePath(); ctx.fill();
+      // 3D F-16 Fighting Falcon silhouette (swept delta wings, single vertical tail, bubble canopy)
+      ctx.fillStyle = "#64748b";
+      ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(6, -3.5); ctx.lineTo(-6, -15); ctx.lineTo(-11, -14); ctx.lineTo(-9, -4); ctx.lineTo(-16, -8); ctx.lineTo(-18, -6); ctx.lineTo(-15, -2.5); ctx.lineTo(-15, 2.5); ctx.lineTo(-18, 6); ctx.lineTo(-16, 8); ctx.lineTo(-9, 4); ctx.lineTo(-11, 14); ctx.lineTo(-6, 15); ctx.lineTo(6, 3.5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#cbd5e1";
+      ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(7, -2.8); ctx.lineTo(-14, -2.2); ctx.lineTo(-14, 2.2); ctx.lineTo(7, 2.8); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#fde047"; // gold-tinted bubble canopy
+      ctx.beginPath(); ctx.ellipse(9, 0, 4.2, 1.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = "#7dd3fc"; ctx.font = "900 8px ui-monospace, monospace"; ctx.textAlign = "center";
+      ctx.fillText("F-16", f.x, f.y - 16);
+    }
+
+    // 12.7mm MVG glowing red-gold tracer bullets & tumbling flaming aircraft debris!
+    for (const tr of state.mvgTracers) {
+      ctx.strokeStyle = "rgba(253, 224, 71, 0.92)"; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(tr.x, tr.y); ctx.lineTo(tr.x - tr.vx * 0.032, tr.y - tr.vy * 0.032); ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(tr.x, tr.y, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+    for (const d of state.debris) {
+      ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.rot);
+      ctx.fillStyle = d.col;
+      ctx.fillRect(-d.w * 0.5, -d.h * 0.5, d.w, d.h);
+      if (d.burning) {
+        ctx.fillStyle = "rgba(251, 146, 60, 0.9)";
+        ctx.beginPath(); ctx.arc(d.w * 0.35, 0, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
     for (const cs of state.casings) {
       ctx.save(); ctx.translate(cs.x, cs.y); ctx.rotate(cs.rot);
       ctx.fillStyle = "#fbbf24"; ctx.fillRect(-2, -1, 4, 2);
       ctx.restore();
     }
 
-    // Incoming FAB-3000 / Ballistic / Cruise / Banderol / KAB radar markers (ONLY final 2.0-2.4s so sky stays uncluttered!)
+    // Incoming Kinzhal / FAB-3000 / Ballistic / Cruise / Banderol / KAB radar markers (ONLY final 2.0-2.4s so sky stays uncluttered!)
     for (const wn of state.warnings) {
-      if ((wn.kind === "fab3000" && wn.timer > 2.4) || (wn.kind === "ballistic" && wn.timer > 2.0) || (wn.kind === "kab" && wn.timer > 1.7)) continue;
-      const pulse = 0.5 + 0.5 * Math.sin(state.time * (wn.kind === "ballistic" || wn.kind === "fab3000" ? 38 : 28));
+      if ((wn.kind === "kinzhal" && wn.timer > 2.4) || (wn.kind === "fab3000" && wn.timer > 2.4) || (wn.kind === "ballistic" && wn.timer > 2.0) || (wn.kind === "kab" && wn.timer > 1.7)) continue;
+      const pulse = 0.5 + 0.5 * Math.sin(state.time * (wn.kind === "kinzhal" || wn.kind === "ballistic" || wn.kind === "fab3000" ? 38 : 28));
       const target = state.plants[wn.targetId];
       const bldTgt = typeof wn.targetBldIdx === "number" && wn.targetBldIdx >= 0 && buildings[wn.targetBldIdx]
         ? { x: wn.bldX, y: wn.bldY + 18 }
         : target;
-      if (wn.kind === "fab3000") {
+      if (wn.kind === "kinzhal") {
+        if (target) {
+          ctx.strokeStyle = `rgba(56, 189, 248, ${0.5 + pulse * 0.5})`;
+          ctx.setLineDash([10, 4]); ctx.lineWidth = 2.6;
+          ctx.beginPath(); ctx.moveTo(wn.x, 78); ctx.lineTo(target.x, target.y - 18); ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        const bx = Math.max(40, Math.min(W - 40, wn.x));
+        ctx.fillStyle = `rgba(2, 132, 199, ${0.88 + pulse * 0.12})`;
+        ctx.beginPath(); ctx.moveTo(bx, 82); ctx.lineTo(bx - 15, 63); ctx.lineTo(bx + 15, 63); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#ffffff"; ctx.font = "900 8px ui-monospace, monospace"; ctx.textAlign = "center";
+        ctx.fillText("M10", bx, 72.5);
+      } else if (wn.kind === "fab3000") {
         if (target) {
           ctx.strokeStyle = `rgba(249, 115, 22, ${0.42 + pulse * 0.52})`;
           ctx.setLineDash([8, 5]); ctx.lineWidth = 2.4;
@@ -6737,9 +7864,11 @@
     for (const m of state.adMissiles) {
       if (m.target && state.enemies.includes(m.target)) {
         const tx = m.target.x, ty = m.target.y, br = m.target.radius + 5;
-        ctx.strokeStyle = m.kind === "irist"
-          ? "rgba(74, 222, 128, 0.82)"
-          : (m.kind === "nasams" ? "rgba(251, 191, 36, 0.82)" : "rgba(203, 213, 225, 0.68)");
+        ctx.strokeStyle = m.kind === "f16"
+          ? "rgba(56, 189, 248, 0.92)"
+          : (m.kind === "irist"
+            ? "rgba(74, 222, 128, 0.82)"
+            : (m.kind === "nasams" ? "rgba(251, 191, 36, 0.82)" : "rgba(203, 213, 225, 0.68)"));
         ctx.lineWidth = 1.25;
         ctx.beginPath();
         ctx.moveTo(tx, ty - br); ctx.lineTo(tx + br, ty);
@@ -6861,7 +7990,7 @@
     const draw3DInterceptor = (mx, my, mvx, mvy, kind, age) => {
       const mAng = Math.atan2(mvy, mvx);
       const mDepth = Math.max(0.68, Math.min(1.18, 0.68 + (my / Math.max(1, groundY)) * 0.5));
-      const isPat = kind === "patriot", isIr = kind === "irist", isSt = kind === "stinger";
+      const isPat = kind === "patriot", isIr = kind === "irist" || kind === "f16", isSt = kind === "stinger";
       const len = isPat ? 13 : (isSt ? 8.5 : 11.2);
       const tailX = isPat ? -10 : (isSt ? -7.2 : -9.0);
       const r = isPat ? 2.15 : (isSt ? 1.45 : 1.85);
@@ -6970,9 +8099,11 @@
       if (m.trail.length > 1) {
         for (let i = 1; i < m.trail.length; i++) {
           const a = i / m.trail.length;
-          ctx.strokeStyle = m.kind === "irist"
-            ? `rgba(186, 230, 253, ${a * 0.72})`
-            : (m.kind === "nasams" ? `rgba(254, 240, 138, ${a * 0.7})` : `rgba(226, 232, 240, ${a * 0.58})`);
+          ctx.strokeStyle = m.kind === "f16"
+            ? `rgba(125, 211, 252, ${a * 0.85})`
+            : (m.kind === "irist"
+              ? `rgba(186, 230, 253, ${a * 0.72})`
+              : (m.kind === "nasams" ? `rgba(254, 240, 138, ${a * 0.7})` : `rgba(226, 232, 240, ${a * 0.58})`));
           ctx.lineWidth = (m.kind === "stinger" ? 1.8 : 2.5) * a + 0.5;
           ctx.beginPath(); ctx.moveTo(m.trail[i - 1].x, m.trail[i - 1].y); ctx.lineTo(m.trail[i].x, m.trail[i].y); ctx.stroke();
         }
@@ -7078,6 +8209,57 @@
     vig.addColorStop(1, "rgba(2, 6, 14, 0.34)");
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, W, H);
+
+    // Military Optics Overlay: NVG (Gen-3 Green Phosphor) or FLIR (White-Hot Thermal Sight cutting through fog/rain!)
+    if (opticsMode === 1 && state.mode !== "menu") {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.fillStyle = "rgba(18, 86, 36, 0.28)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = "color";
+      ctx.fillStyle = "rgba(34, 197, 94, 0.88)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = "rgba(0, 20, 6, 0.14)";
+      for (let sy = 0; sy < H; sy += 4) ctx.fillRect(0, sy, W, 1);
+      const nvVig = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.34, W * 0.5, H * 0.5, Math.max(W, H) * 0.68);
+      nvVig.addColorStop(0, "rgba(0, 0, 0, 0)"); nvVig.addColorStop(1, "rgba(0, 14, 4, 0.62)");
+      ctx.fillStyle = nvVig; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "rgba(134, 239, 172, 0.8)";
+      ctx.font = "800 9px ui-monospace, monospace"; ctx.textAlign = "left";
+      ctx.fillText("NVG // GEN-3", 10, 62);
+      ctx.restore();
+    } else if (opticsMode === 2 && state.mode !== "menu") {
+      ctx.save();
+      ctx.globalCompositeOperation = "saturation";
+      ctx.fillStyle = "#808080";
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = "multiply";
+      ctx.fillStyle = "rgba(148, 163, 184, 0.72)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = "source-over";
+      // Piercing WHITE-HOT thermal signatures of all airborne engines, missiles & burning fires cutting right through fog!
+      ctx.save();
+      ctx.translate(W * 0.5 + shakeX, H * 0.5 + shakeY);
+      ctx.scale(cam.zoom, cam.zoom);
+      ctx.translate(-W * 0.5 + cam.x, -H * 0.5 + cam.y);
+      for (const e of state.enemies) {
+        if (e.kind === "decoy") continue;
+        const hr = e.radius * 1.15;
+        const tg = ctx.createRadialGradient(e.x, e.y, 1, e.x, e.y, hr * 1.5);
+        tg.addColorStop(0, "rgba(255, 255, 255, 0.98)");
+        tg.addColorStop(0.45, "rgba(241, 245, 249, 0.72)");
+        tg.addColorStop(1, "rgba(241, 245, 249, 0)");
+        ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(e.x, e.y, hr * 1.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.85)"; ctx.lineWidth = 1.0;
+        ctx.strokeRect(e.x - hr, e.y - hr, hr * 2, hr * 2);
+      }
+      ctx.restore();
+      ctx.fillStyle = "rgba(241, 245, 249, 0.82)";
+      ctx.font = "800 9px ui-monospace, monospace"; ctx.textAlign = "left";
+      ctx.fillText("FLIR // WHOT", 10, 62);
+      ctx.restore();
+    }
   }
 
     // Input handling (3D camera-compensated tap + drag/hold burst + hover 3D parallax!)
@@ -7108,6 +8290,13 @@
       if (state.mode === "playing") firePatriotSalvo();
     } else if (ev.code === "KeyB") {
       if (state.mode === "playing" || state.mode === "shop") toggleShop();
+    } else if (ev.code === "KeyR") {
+      if (state.mode === "playing" || state.mode === "shop") triggerManualSamReload();
+    } else if (ev.code === "KeyE") {
+      if (state.mode === "playing") activateEwDome();
+    } else if (ev.code === "KeyV") {
+      opticsMode = (opticsMode + 1) % 3;
+      updateHud();
     } else if (ev.code === "Escape") {
       if (state.mode === "shop") closeShop();
       else togglePause();
@@ -7144,6 +8333,15 @@
     if (ammoBtn && !ammoBtn.disabled) buyAmmoPack(ammoBtn.getAttribute("data-ammo-key"));
   });
   $("btnPatriot").addEventListener("click", (ev) => { ev.stopPropagation(); firePatriotSalvo(); });
+  $("btnEw").addEventListener("click", (ev) => { ev.stopPropagation(); activateEwDome(); });
+  $("btnQuickReload").addEventListener("click", (ev) => { ev.stopPropagation(); triggerManualSamReload(); });
+  $("btnShopReloadAll").addEventListener("click", (ev) => { ev.stopPropagation(); triggerManualSamReload(); });
+  $("btnOptics").addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    opticsMode = (opticsMode + 1) % 3;
+    haptic("impact", "light");
+    updateHud();
+  });
   $("btnSound").addEventListener("click", () => {
     soundOn = !soundOn;
     $("btnSound").innerHTML = soundOn ? SVG_ICONS.soundOn : SVG_ICONS.soundOff;

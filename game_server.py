@@ -88,9 +88,9 @@ def _is_plausible_score(score: int, wave: int, kills: int) -> bool:
         return False
     if kills < 0 or kills > 50_000:
         return False
-    # Max per kill: ballistic(450)*combo(6) + multi-kill(120*6) = 3420 -> generous 4200 headroom.
+    # Max per kill: FAB-3000(650)*hardcore(1.5)*combo(6) + multi-kill(120*6) = 6570 -> generous 7200 headroom.
     # Cumulative wave clear bonus grows quadratically: sum(150*w + 225) = 75*w*(w+1) + 225*w.
-    max_possible = kills * 4200 + 150 * wave * (wave + 1) + 500 * wave + 3000
+    max_possible = kills * 7200 + 200 * wave * (wave + 1) + 750 * wave + 5000
     return score <= max_possible
 
 
