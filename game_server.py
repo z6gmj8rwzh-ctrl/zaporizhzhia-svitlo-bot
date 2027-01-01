@@ -174,7 +174,7 @@ class GameWebServer:
                         HTTPStatus.OK,
                         html_bytes,
                         "text/html; charset=utf-8",
-                        cache_ctrl="public, max-age=60",
+                        cache_ctrl="no-cache",
                     )
                     return
 
