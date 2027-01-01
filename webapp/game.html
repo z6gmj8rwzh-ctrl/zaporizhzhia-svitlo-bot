@@ -21,13 +21,21 @@
     --warn: #f59e0b;
     --ok: #22c55e;
     --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --safe-top: max(8px, calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)), env(safe-area-inset-top, 0px));
+    --safe-bottom: max(10px, calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px)), env(safe-area-inset-bottom, 0px));
+    --safe-left: max(10px, calc(var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px)), env(safe-area-inset-left, 0px));
+    --safe-right: max(10px, calc(var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px)), env(safe-area-inset-right, 0px));
+    --hud-max: 860px;
+    --hud-w: min(calc(100vw - var(--safe-left) - var(--safe-right)), var(--hud-max));
+    --hud-edge: max(var(--safe-right), calc((100vw - var(--hud-w)) / 2));
+    --hud-edge-l: max(var(--safe-left), calc((100vw - var(--hud-w)) / 2));
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
   html, body {
-    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden;
     background: var(--bg-deep); color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-    touch-action: none;
+    touch-action: none; overscroll-behavior: none;
   }
   canvas {
     display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair;
@@ -39,7 +47,7 @@
   body.in-menu .tac-quick { opacity: 0; pointer-events: none; }
 
   .env-badge {
-    position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 42px); right: 10px;
+    position: fixed; top: calc(var(--safe-top) + 42px); right: var(--hud-edge);
     pointer-events: none; z-index: 10; transition: opacity 0.22s;
     display: inline-flex; align-items: center; gap: 5px;
     background: rgba(9, 13, 19, 0.74);
@@ -50,12 +58,13 @@
   }
   .env-dot { width: 5px; height: 5px; background: #7dd3fc; flex-shrink: 0; }
   @media (max-width: 480px) {
-    .env-badge { top: calc(max(8px, env(safe-area-inset-top)) + 36px); right: 6px; font-size: 7.5px; padding: 2px 5px; }
+    .env-badge { top: calc(var(--safe-top) + 36px); font-size: 7.5px; padding: 2px 5px; }
   }
 
-  /* Top Tactical HUD */
+  /* Top Tactical HUD (centered cleanly over the active combat sector on wide/fullscreen displays!) */
   .hud-top {
-    position: fixed; top: max(8px, env(safe-area-inset-top)); left: 10px; right: 10px;
+    position: fixed; top: var(--safe-top); left: 50%; transform: translateX(-50%);
+    width: var(--hud-w);
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
     pointer-events: none; z-index: 10; transition: opacity 0.22s;
   }
@@ -83,12 +92,21 @@
   .pill.uah { border-top-color: #22c55e; }
   .pill.uah .val { color: #4ade80; }
   @media (max-width: 480px) {
-    .hud-top { left: 6px; right: 6px; gap: 3px; }
-    .hud-group { gap: 3px; }
-    .pill { padding: 3px 5px; min-width: 38px; }
-    .pill .lbl { font-size: 7px; letter-spacing: 0.4px; }
+    .hud-top { gap: 3px; }
+    .hud-group { gap: 2.5px; }
+    .pill { padding: 3px 4.5px; min-width: 34px; }
+    .pill .lbl { font-size: 6.5px; letter-spacing: 0.35px; }
+    .pill .val { font-size: 11px; }
+    .icon-btn { width: 28px; height: 28px; }
+    .icon-btn svg { width: 14px; height: 14px; }
+    .icon-btn .opt-lbl { font-size: 7.5px; }
+  }
+  @media (max-height: 500px) {
+    .pill { padding: 2.5px 6px; min-width: 42px; }
+    .pill .lbl { font-size: 7px; }
     .pill .val { font-size: 11.5px; }
-    .icon-btn { width: 30px; height: 30px; }
+    .icon-btn { width: 29px; height: 29px; }
+    .env-badge { top: calc(var(--safe-top) + 33px); font-size: 7.5px; }
   }
 
   .icon-btn {
@@ -107,7 +125,7 @@
 
   /* Floating Tactical Quick-Action Strip above Bottom Controls (EW Dome + Manual SAM Reload) */
   .tac-quick {
-    position: fixed; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 56px); right: 10px;
+    position: fixed; bottom: calc(var(--safe-bottom) + 56px); right: var(--hud-edge);
     display: flex; align-items: center; gap: 6px;
     pointer-events: none; z-index: 11; transition: opacity 0.2s;
   }
@@ -164,7 +182,7 @@
   }
   .medal-chip.earned { border-color: rgba(251, 191, 36, 0.75); background: rgba(42, 29, 8, 0.88); color: #fde68a; }
   .mission-toast {
-    position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 68px); left: 50%; transform: translateX(-50%) translateY(-8px);
+    position: fixed; top: calc(var(--safe-top) + 68px); left: 50%; transform: translateX(-50%) translateY(-8px);
     pointer-events: none; z-index: 19; opacity: 0; transition: opacity 0.2s, transform 0.2s;
     background: rgba(6, 26, 16, 0.94); border: 1px solid #4ade80; border-left: 3px solid #fbbf24;
     padding: 6px 12px; font-family: var(--mono); font-size: 10px; font-weight: 900; letter-spacing: 0.7px;
@@ -173,11 +191,30 @@
   }
   .mission-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-  /* Bottom tactical controls */
+  /* Bottom tactical controls (centered over the combat sector on wide/fullscreen displays!) */
   .hud-bottom {
-    position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: 10px; right: 10px;
+    position: fixed; bottom: var(--safe-bottom); left: 50%; transform: translateX(-50%);
+    width: var(--hud-w);
     display: flex; align-items: flex-end; justify-content: space-between; gap: 8px;
     pointer-events: none; z-index: 10; transition: opacity 0.22s;
+  }
+  .kbd-hint {
+    display: none; font-family: var(--mono); font-size: 8px; font-weight: 800;
+    padding: 1px 4px; border: 1px solid rgba(148, 163, 184, 0.35); color: rgba(203, 213, 225, 0.78);
+    background: rgba(5, 8, 13, 0.7); margin-left: 3px; letter-spacing: 0.4px;
+  }
+  @media (hover: hover) and (pointer: fine) and (min-width: 680px) {
+    .kbd-hint { display: inline-block; }
+    .gauge-box { max-width: 230px; }
+    .shop-btn { min-width: 122px; padding: 8px 14px; }
+    .patriot-btn { min-width: 174px; }
+  }
+  @media (max-height: 500px) {
+    .hud-bottom { gap: 6px; }
+    .gauge-box { padding: 4px 7px; }
+    .shop-btn { padding: 5px 10px; min-width: 88px; }
+    .patriot-btn { padding: 5px 11px; min-width: 126px; gap: 3px; }
+    .tac-quick { bottom: calc(var(--safe-bottom) + 46px); }
   }
   .gauge-box {
     flex: 1; max-width: 196px; min-width: 100px;
@@ -223,8 +260,12 @@
   }
   .shop-btn.low-ammo .shop-pip { display: inline-block; background: #f43f5e; box-shadow: 0 0 7px rgba(244, 63, 94, 0.95); }
 
-  /* Tactical Arsenal Modal */
+  /* Tactical Arsenal Modal (3-column zero-scroll command layout on desktop/tablet fullscreen!) */
   .card.shop-card { max-width: 472px; padding: 15px 15px 14px; }
+  @media (min-width: 820px) and (min-height: 560px) {
+    .card.shop-card { max-width: 720px; padding: 16px 18px 15px; }
+    .shop-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  }
   .shop-head {
     display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
     border-bottom: 1px solid rgba(148, 163, 184, 0.2); padding-bottom: 9px; margin-bottom: 9px;
@@ -389,20 +430,44 @@
       radial-gradient(ellipse at 50% 42%, rgba(5, 8, 13, 0.14) 0%, rgba(5, 8, 13, 0.52) 68%, rgba(4, 6, 10, 0.84) 100%),
       linear-gradient(180deg, rgba(4, 6, 10, 0.72) 0%, rgba(4, 6, 10, 0.14) 30%, rgba(4, 6, 10, 0.28) 72%, rgba(4, 6, 10, 0.08) 100%);
     display: flex; flex-direction: column; justify-content: space-between; align-items: center;
-    padding: max(12px, env(safe-area-inset-top)) 16px clamp(94px, 14vh, 132px);
+    padding: calc(var(--safe-top) + 4px) max(16px, var(--safe-right)) calc(var(--safe-bottom) + clamp(76px, 11vh, 118px)) max(16px, var(--safe-left));
     overflow-y: auto;
   }
   .start-screen.hidden { display: none; }
+  .start-main {
+    width: 100%; max-width: 880px; margin: auto 0;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  @media (min-width: 860px) and (min-height: 520px), (orientation: landscape) and (max-height: 560px) and (min-width: 640px) {
+    .start-screen { padding-bottom: calc(var(--safe-bottom) + clamp(54px, 9vh, 96px)); }
+    .telemetry-bar { max-width: 880px; }
+    .start-main {
+      display: grid; grid-template-columns: minmax(270px, 1fr) minmax(320px, 430px);
+      align-items: center; gap: 22px;
+    }
+    .hero-block { text-align: left; margin: 0; padding: 6px 0; max-width: none; }
+    .hero-rule { justify-content: flex-start; margin: 9px 0 8px; max-width: 300px; }
+    .hero-brief { margin: 0 0 14px; max-width: 400px; }
+    .mode-row { margin: 0 0 12px; }
+    .tac-dock { max-width: 430px; justify-self: end; }
+    .tac-pane { max-height: min(260px, 48vh); }
+  }
+  @media (max-height: 460px) {
+    .hero-title { font-size: clamp(22px, 4.4vw, 30px); }
+    .hero-brief { font-size: 9.5px; margin-bottom: 10px; }
+    .cta-btn { padding: 10px 16px; font-size: 12.5px; }
+    .tac-pane { max-height: 40vh; }
+  }
 
   /* Hairline military corner framing ticks */
   .frame-corner {
     position: fixed; width: 16px; height: 16px; pointer-events: none; z-index: 21;
     border-color: rgba(203, 213, 225, 0.28); border-style: solid; border-width: 0;
   }
-  .fc-tl { top: max(8px, env(safe-area-inset-top)); left: 8px; border-top-width: 1.5px; border-left-width: 1.5px; }
-  .fc-tr { top: max(8px, env(safe-area-inset-top)); right: 8px; border-top-width: 1.5px; border-right-width: 1.5px; }
-  .fc-bl { bottom: max(8px, env(safe-area-inset-bottom)); left: 8px; border-bottom-width: 1.5px; border-left-width: 1.5px; }
-  .fc-br { bottom: max(8px, env(safe-area-inset-bottom)); right: 8px; border-bottom-width: 1.5px; border-right-width: 1.5px; }
+  .fc-tl { top: var(--safe-top); left: var(--safe-left); border-top-width: 1.5px; border-left-width: 1.5px; }
+  .fc-tr { top: var(--safe-top); right: var(--safe-right); border-top-width: 1.5px; border-right-width: 1.5px; }
+  .fc-bl { bottom: var(--safe-bottom); left: var(--safe-left); border-bottom-width: 1.5px; border-left-width: 1.5px; }
+  .fc-br { bottom: var(--safe-bottom); right: var(--safe-right); border-bottom-width: 1.5px; border-right-width: 1.5px; }
 
   .telemetry-bar {
     width: 100%; max-width: 480px;
@@ -530,11 +595,12 @@
   .overlay {
     position: fixed; inset: 0; z-index: 25;
     background: rgba(4, 7, 12, 0.8);
-    display: flex; align-items: center; justify-content: center; padding: 16px;
+    display: flex; align-items: center; justify-content: center;
+    padding: calc(var(--safe-top) + 6px) max(14px, var(--safe-right)) calc(var(--safe-bottom) + 6px) max(14px, var(--safe-left));
   }
   .overlay.hidden { display: none; }
   .card {
-    width: 100%; max-width: 410px; max-height: 90vh; overflow-y: auto;
+    width: 100%; max-width: 410px; max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 16px); overflow-y: auto;
     background: rgba(9, 13, 19, 0.96);
     border: 1px solid rgba(148, 163, 184, 0.28);
     border-top: 3px solid var(--amber);
@@ -620,11 +686,11 @@
 
   /* Ultra-compact single-line tactical launch alert ticker (~21px tall, never blocks aim) */
   .alert-banner {
-    position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 39px); left: 50%;
+    position: fixed; top: calc(var(--safe-top) + 39px); left: 50%;
     transform: translateX(-50%);
     pointer-events: none; z-index: 16;
     display: flex; flex-direction: column; align-items: center; gap: 3px;
-    max-width: 94vw;
+    max-width: min(94vw, var(--hud-w));
   }
   .alert-chip {
     display: inline-flex; align-items: center; gap: 6px;
@@ -695,7 +761,8 @@
   <div class="hud-group">
     <div class="pill uah" id="pillUah"><span class="lbl" id="lblUah">БЮДЖЕТ</span><span class="val" id="valUah">0 ₴</span></div>
     <div class="pill grid-ok" id="pillGrid"><span class="lbl" id="lblGrid">МЕРЕЖА</span><span class="val" id="valGrid">100%</span></div>
-    <button class="icon-btn" id="btnOptics" aria-label="Optics" title="NVG / FLIR"><span class="opt-lbl" id="lblOptics">VIS</span></button>
+    <button class="icon-btn" id="btnOptics" aria-label="Optics" title="NVG / FLIR [V]"><span class="opt-lbl" id="lblOptics">VIS</span></button>
+    <button class="icon-btn" id="btnFullscreen" aria-label="Fullscreen" title="Fullscreen [F]"></button>
     <button class="icon-btn" id="btnSound" aria-label="Sound"></button>
     <button class="icon-btn" id="btnPause" aria-label="Pause">
       <svg viewBox="0 0 24 24"><line x1="8" y1="5" x2="8" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/></svg>
@@ -730,11 +797,11 @@
     <div class="gauge-track"><div class="gauge-fill" id="heatFill"></div></div>
   </div>
   <button class="shop-btn" id="btnShop" type="button">
-    <span class="s-top"><span class="shop-pip"></span><svg viewBox="0 0 24 24"><path d="M12 2L4 6v6c0 5.5 3.8 10.7 8 12 4.2-1.3 8-6.5 8-12V6l-8-4z"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg><span id="lblShopBtn">АРСЕНАЛ</span></span>
+    <span class="s-top"><span class="shop-pip"></span><svg viewBox="0 0 24 24"><path d="M12 2L4 6v6c0 5.5 3.8 10.7 8 12 4.2-1.3 8-6.5 8-12V6l-8-4z"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg><span id="lblShopBtn">АРСЕНАЛ</span><span class="kbd-hint">B</span></span>
     <span class="s-bal" id="valShopBtn">0 ₴</span>
   </button>
   <button class="patriot-btn" id="btnPatriot" type="button">
-    <span class="p-title" id="lblPatriot">PATRIOT 0%</span>
+    <span class="p-title"><span id="lblPatriot">PATRIOT 0%</span><span class="kbd-hint">SPC</span></span>
     <div class="p-bar"><div class="p-fill" id="patriotFill"></div></div>
   </button>
 </div>
@@ -751,6 +818,7 @@
     <span>47°50'N · 35°08'E</span>
   </div>
 
+  <div class="start-main">
   <div class="hero-block">
     <div class="hero-kicker" id="tHeroKicker">ППО ЕНЕРГОСИСТЕМИ // ГЕС · ПС-330 · ТЕС</div>
     <h1 class="hero-title" id="tStartTitle">НЕБО ЗАПОРІЖЖЯ</h1>
@@ -782,6 +850,7 @@
       <div id="missionsList"></div>
       <div class="medals-row" id="medalsRow"></div>
     </div>
+  </div>
   </div>
 </div>
 
@@ -844,8 +913,10 @@
     try {
       tg.ready();
       tg.expand();
+      if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
       if (tg.setHeaderColor) tg.setHeaderColor("#040812");
       if (tg.setBackgroundColor) tg.setBackgroundColor("#040812");
+      if (tg.setBottomBarColor) tg.setBottomBarColor("#05080d");
     } catch (_) {}
   }
 
@@ -1202,6 +1273,8 @@
   const SVG_ICONS = {
     soundOn: `<svg viewBox="0 0 24 24"><polygon points="4 9 9 9 14 5 14 19 9 15 4 15" fill="currentColor" stroke="none"/><path d="M17.5 8.5a5 5 0 0 1 0 7"/><path d="M20 6a8.5 8.5 0 0 1 0 12"/></svg>`,
     soundOff: `<svg viewBox="0 0 24 24"><polygon points="4 9 9 9 14 5 14 19 9 15 4 15" fill="currentColor" stroke="none"/><line x1="17" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="17" y2="15"/></svg>`,
+    fsEnter: `<svg viewBox="0 0 24 24"><polyline points="4 9 4 4 9 4"/><polyline points="15 4 20 4 20 9"/><polyline points="20 15 20 20 15 20"/><polyline points="9 20 4 20 4 15"/></svg>`,
+    fsExit: `<svg viewBox="0 0 24 24"><polyline points="9 4 9 9 4 9"/><polyline points="15 4 15 9 20 9"/><polyline points="20 15 15 15 15 20"/><polyline points="4 15 9 15 9 20"/></svg>`,
     shahed: `<svg viewBox="0 0 28 28"><path d="M14 4 L16 9 L25 21 L24 24 L21 22 L16 20 L12 20 L7 22 L4 24 L3 21 L12 9 Z" fill="#94a3b8"/><line x1="14" y1="2" x2="14" y2="5" stroke="#e2e8f0" stroke-width="1.3"/><line x1="10" y1="23" x2="18" y2="23" stroke="#f59e0b" stroke-width="1.5"/></svg>`,
     jet: `<svg viewBox="0 0 28 28"><path d="M14 4 L25 21 L23 23 L16 20 L12 20 L5 23 L3 21 Z" fill="#cbd5e1" stroke="#fb923c" stroke-width="0.9"/><polygon points="12,20 14,27 16,20" fill="#f59e0b"/></svg>`,
     geran5: `<svg viewBox="0 0 28 28"><polygon points="3,16 12,11 16,11 25,16 24,18.5 16,15 12,15 4,18.5" fill="#64748b"/><path d="M14 3 Q16.2 6 16.2 10 L15.8 22 L12.2 22 L11.8 10 Q11.8 6 14 3 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.7"/><rect x="12.6" y="13" width="2.8" height="8" fill="#1e293b"/><polygon points="9,21.5 14,19.5 19,21.5 19,23 9,23" fill="#94a3b8"/><polygon points="12.6,22 14,27 15.4,22" fill="#f97316"/></svg>`,
@@ -2020,8 +2093,74 @@
   const canvas = $("gameCanvas");
   const ctx = canvas.getContext("2d");
   let W = 400, H = 700, DPR = 1, groundY = 586, riverH = 26;
+  let playL = 0, playR = 400, playW = 400, entityScale = 1;
+  let safeTop = 8, safeBottom = 10, safeLeft = 10, safeRight = 10;
+  const playX = (f) => playL + playW * f;
   let stars = [], farBuildings = [], buildings = [], clouds = [], raindrops = [];
   let concretePat = null, cloudSprite = null, dayCloudSprite = null, sunsetCloudSprite = null, fogBankSprite = null, moonSprite = null;
+
+  function syncSafeAreas() {
+    const root = document.documentElement;
+    const cs = getComputedStyle(root);
+    const pxNum = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+    const tgSafe = (tg && tg.safeAreaInset) || {};
+    const tgContent = (tg && tg.contentSafeAreaInset) || {};
+    const cssTgTop = pxNum(cs.getPropertyValue("--tg-safe-area-inset-top")) + pxNum(cs.getPropertyValue("--tg-content-safe-area-inset-top"));
+    const cssTgBot = pxNum(cs.getPropertyValue("--tg-safe-area-inset-bottom")) + pxNum(cs.getPropertyValue("--tg-content-safe-area-inset-bottom"));
+    const cssTgL = pxNum(cs.getPropertyValue("--tg-safe-area-inset-left")) + pxNum(cs.getPropertyValue("--tg-content-safe-area-inset-left"));
+    const cssTgR = pxNum(cs.getPropertyValue("--tg-safe-area-inset-right")) + pxNum(cs.getPropertyValue("--tg-content-safe-area-inset-right"));
+    const jsTop = (Number(tgSafe.top) || 0) + (Number(tgContent.top) || 0);
+    const jsBot = (Number(tgSafe.bottom) || 0) + (Number(tgContent.bottom) || 0);
+    const jsL = (Number(tgSafe.left) || 0) + (Number(tgContent.left) || 0);
+    const jsR = (Number(tgSafe.right) || 0) + (Number(tgContent.right) || 0);
+    const isTgFs = !!(tg && tg.isFullscreen);
+    const rawTop = Math.max(jsTop, cssTgTop);
+    const rawBot = Math.max(jsBot, cssTgBot);
+    const rawL = Math.max(jsL, cssTgL);
+    const rawR = Math.max(jsR, cssTgR);
+    safeTop = Math.max(8, rawTop > 0 ? rawTop + 4 : (isTgFs ? 48 : 8));
+    safeBottom = Math.max(10, rawBot > 0 ? rawBot + 4 : 10);
+    safeLeft = Math.max(W <= 480 ? 6 : 10, rawL + (W <= 480 ? 6 : 10));
+    safeRight = Math.max(W <= 480 ? 6 : 10, rawR + (W <= 480 ? 6 : 10));
+    root.style.setProperty("--safe-top", `${Math.round(safeTop)}px`);
+    root.style.setProperty("--safe-bottom", `${Math.round(safeBottom)}px`);
+    root.style.setProperty("--safe-left", `${Math.round(safeLeft)}px`);
+    root.style.setProperty("--safe-right", `${Math.round(safeRight)}px`);
+  }
+
+  function isFullscreenActive() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement || (tg && tg.isFullscreen));
+  }
+  function syncFullscreenIcon() {
+    const btn = $("btnFullscreen");
+    if (!btn) return;
+    const canFs = !!(
+      (tg && (tg.requestFullscreen || tg.exitFullscreen))
+      || document.documentElement.requestFullscreen
+      || document.documentElement.webkitRequestFullscreen
+    );
+    btn.style.display = canFs ? "" : "none";
+    btn.innerHTML = isFullscreenActive() ? SVG_ICONS.fsExit : SVG_ICONS.fsEnter;
+  }
+  function toggleFullscreen() {
+    try {
+      if (tg && (tg.requestFullscreen || tg.exitFullscreen)) {
+        if (tg.isFullscreen && tg.exitFullscreen) tg.exitFullscreen();
+        else if (tg.requestFullscreen) tg.requestFullscreen();
+        setTimeout(() => { syncFullscreenIcon(); resize(); }, 180);
+        return;
+      }
+      const doc = document;
+      const el = doc.documentElement;
+      if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+        if (doc.exitFullscreen) doc.exitFullscreen();
+        else if (doc.webkitExitFullscreen) doc.webkitExitFullscreen();
+      } else {
+        if (el.requestFullscreen) el.requestFullscreen();
+        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      }
+    } catch (_) {}
+  }
 
   // Dynamic Day/Night Cycle & Multi-Layer Weather Engine (clear / overcast / fog / rain / storm)
   const env = {
@@ -2435,22 +2574,91 @@
   }
 
   function resize() {
+    const prevW = W, prevH = H, prevPlayL = playL, prevPlayW = playW, prevGroundY = groundY;
+    const hadScene = buildings.length > 0;
+    const vv = window.visualViewport;
     DPR = Math.min(window.devicePixelRatio || 1, 2);
-    W = window.innerWidth;
-    H = window.innerHeight;
+    W = Math.max(300, Math.round(vv ? vv.width : window.innerWidth));
+    H = Math.max(320, Math.round(vv ? vv.height : window.innerHeight));
+    syncSafeAreas();
+
+    // Ergonomic centered combat sector on wide/desktop/landscape fullscreen while keeping 100% full-bleed sky & city!
+    const availW = Math.max(300, W - Math.max(0, safeLeft - 10) - Math.max(0, safeRight - 10));
+    playW = Math.min(availW, Math.max(540, Math.min(820, H * 1.12)));
+    playL = (W - playW) * 0.5;
+    playR = playL + playW;
+    entityScale = Math.max(0.88, Math.min(1.18, Math.min(playW, H) / 460));
+    document.documentElement.style.setProperty("--hud-max", `${Math.round(playW)}px`);
+
     canvas.width = Math.floor(W * DPR);
     canvas.height = Math.floor(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    groundY = H - 82;
-    riverH = 22;
-    buildProceduralTextures();
-    initScenery();
-    if (state.plants.length === 3) {
-      const xs = [W * 0.18, W * 0.50, W * 0.82];
-      state.plants.forEach((p, i) => { p.x = xs[i]; p.y = groundY; });
-      state.turrets[0].x = W * 0.34; state.turrets[0].y = groundY + 3;
-      state.turrets[1].x = W * 0.66; state.turrets[1].y = groundY + 3;
+    const hudReserve = (H < 500 ? 64 : 82) + Math.max(0, safeBottom - 10);
+    groundY = H - hudReserve;
+    riverH = H < 500 ? 18 : 22;
+
+    if (!concretePat) buildProceduralTextures();
+    // Preserve burning/damaged city blocks if user toggles fullscreen mid-combat!
+    if (hadScene && state.mode !== "menu" && prevW > 0 && Math.abs(W - prevW) < 420) {
+      const dxShift = (W - prevW) * 0.5;
+      for (const b of buildings) b.x += dxShift;
+      for (const fb of farBuildings) fb.x += dxShift;
+      // Fill any newly uncovered outer flanks on wide transition cleanly
+      let minBx = buildings.length ? buildings[0].x : 0;
+      let maxBx = buildings.length ? buildings[buildings.length - 1].x + buildings[buildings.length - 1].w : 0;
+      while (minBx > -36) {
+        const bw = 18 + Math.random() * 24, bh = 24 + Math.random() * 54;
+        minBx -= bw + 2.5;
+        buildings.unshift({
+          x: minBx, w: bw, h: bh, origH: bh, zone: 0, hasAntenna: false, origAntenna: false, depth: 0.75,
+          wins: [], hit: 0, hitFlash: 0, burnTimer: 0, ruinedRoof: false, craters: [],
+          jagged: [0, 0.25, 0.5, 0.75, 1].map((t) => ({ t, dy: (Math.random() - 0.15) * 6 }))
+        });
+      }
+      while (maxBx < W + 48) {
+        const bw = 18 + Math.random() * 24, bh = 24 + Math.random() * 54;
+        buildings.push({
+          x: maxBx + 2.5, w: bw, h: bh, origH: bh, zone: 2, hasAntenna: false, origAntenna: false, depth: 0.75,
+          wins: [], hit: 0, hitFlash: 0, burnTimer: 0, ruinedRoof: false, craters: [],
+          jagged: [0, 0.25, 0.5, 0.75, 1].map((t) => ({ t, dy: (Math.random() - 0.15) * 6 }))
+        });
+        maxBx += bw + 2.5;
+      }
+    } else {
+      initScenery();
     }
+
+    // Smoothly remap active combat entities into the new play-zone if resized mid-battle!
+    if (hadScene && state.mode !== "menu" && prevPlayW > 0 && prevGroundY > 0 && (prevPlayW !== playW || prevPlayL !== playL || prevGroundY !== groundY)) {
+      const mapX = (x) => playL + ((x - prevPlayL) / prevPlayW) * playW;
+      const mapY = (y) => (y / prevGroundY) * groundY;
+      for (const e of state.enemies) {
+        e.x = mapX(e.x); e.baseX = mapX(e.baseX || e.x); e.y = mapY(e.y);
+        if (e.bldX) e.bldX = mapX(e.bldX);
+        if (e.bldY) e.bldY = mapY(e.bldY);
+        e.trail = [];
+      }
+      for (const wn of state.warnings) {
+        wn.x = mapX(wn.x);
+        if (wn.bldX) wn.bldX = mapX(wn.bldX);
+        if (wn.bldY) wn.bldY = mapY(wn.bldY);
+      }
+      for (const s of state.shells) { s.x = mapX(s.x); s.y = mapY(s.y); s.sx = mapX(s.sx); s.sy = mapY(s.sy); s.tx = mapX(s.tx); s.ty = mapY(s.ty); }
+      for (const p of state.patriots) { p.x = mapX(p.x); p.y = mapY(p.y); p.trail = []; }
+      for (const m of state.adMissiles) { m.x = mapX(m.x); m.y = mapY(m.y); m.trail = []; }
+      for (const tr of state.mvgTracers) { tr.x = mapX(tr.x); tr.y = mapY(tr.y); tr.px = mapX(tr.px); tr.py = mapY(tr.py); }
+      for (const u of state.cityUnits) { u.x = mapX(u.x); u.targetX = mapX(u.targetX); }
+      for (const d of state.debris) { d.x = mapX(d.x); d.y = mapY(d.y); }
+      for (const rt of state.reticles) { rt.x = mapX(rt.x); rt.y = mapY(rt.y); }
+    }
+
+    if (state.plants.length === 3) {
+      const xs = [playX(0.18), playX(0.50), playX(0.82)];
+      state.plants.forEach((p, i) => { p.x = xs[i]; p.y = groundY; });
+      state.turrets[0].x = playX(0.34); state.turrets[0].y = groundY + 3;
+      state.turrets[1].x = playX(0.66); state.turrets[1].y = groundY + 3;
+    }
+    syncFullscreenIcon();
   }
 
   // =========================================================================
@@ -2516,10 +2724,13 @@
     return 6.0;
   }
   function samSiteX(k) {
-    if (k === "irist") return W * 0.265;
-    if (k === "nasams") return W * 0.735;
-    if (k === "manpads") return W * 0.075;
-    return W * 0.5;
+    if (k === "irist") return playX(0.265);
+    if (k === "nasams") return playX(0.735);
+    if (k === "manpads") return playX(0.075);
+    if (k === "manpadsR") return playX(0.925);
+    if (k === "mvgL") return playX(0.125);
+    if (k === "mvgR") return playX(0.875);
+    return playX(0.5);
   }
   function startSamReload(k, silent = false, force = false) {
     if (!CLIP_MAX[k]) return false;
@@ -2668,15 +2879,15 @@
   }
 
   function makePlantsAndTurrets() {
-    const xs = [W * 0.18, W * 0.50, W * 0.82];
+    const xs = [playX(0.18), playX(0.50), playX(0.82)];
     const kinds = ["substation", "ges", "thermal"];
     state.plants = xs.map((x, idx) => ({
       id: idx, name: T.plants[idx], kind: kinds[idx],
       x, y: groundY, hp: 2, maxHp: 2, hitFlash: 0, repairTimer: 0, repairMax: 0
     }));
     state.turrets = [
-      { x: W * 0.34, y: groundY + 3, angle: -Math.PI / 2, recoil: 0, flash: 0, barrelAlt: 0, radarAng: 0 },
-      { x: W * 0.66, y: groundY + 3, angle: -Math.PI / 2, recoil: 0, flash: 0, barrelAlt: 0, radarAng: 1.8 }
+      { x: playX(0.34), y: groundY + 3, angle: -Math.PI / 2, recoil: 0, flash: 0, barrelAlt: 0, radarAng: 0 },
+      { x: playX(0.66), y: groundY + 3, angle: -Math.PI / 2, recoil: 0, flash: 0, barrelAlt: 0, radarAng: 1.8 }
     ];
   }
 
@@ -3047,9 +3258,9 @@
     if (CLIP_MAX[ak] && (state.clip[ak] || 0) <= 0 && (state.reload[ak] || 0) <= 0) {
       startSamReload(ak, true);
     }
-    const sx = ak === "irist" ? W * 0.265 : (ak === "nasams" ? W * 0.735 : (ak === "manpads" ? W * 0.08 : W * 0.5));
+    const sx = ak === "irist" ? playX(0.265) : (ak === "nasams" ? playX(0.735) : (ak === "manpads" ? playX(0.08) : (ak === "mvg" ? playX(0.125) : playX(0.5))));
     addParticles(sx, groundY - 14, "#4ade80", 16, 130, 0.55, true);
-    addFloatText(sx, groundY - 46, `+${addQty} ${ak === "gepard" ? "35ММ" : ak.toUpperCase()}`, "#4ade80", 14);
+    addFloatText(sx, groundY - 46, `+${addQty} ${ak === "gepard" ? "35ММ" : (ak === "mvg" ? "12.7" : ak.toUpperCase())}`, "#4ade80", 14);
     sfx.buy();
     haptic("notify", "success");
     renderShop();
@@ -3122,8 +3333,8 @@
       const cap = AMMO_PACKS.mvg.max();
       state.ammo.mvg = Math.min(cap, (state.ammo.mvg || 0) + 50);
       state.adTimers.mvgL = 0.7; state.adTimers.mvgR = 1.1;
-      addParticles(W * 0.13, groundY - 10, "#fbbf24", 16, 130, 0.55, true);
-      addFloatText(W * 0.18, groundY - 46, `МВГ 12.7 ${T.shopLvl}${state.upgrades.mvg} (+50)`, "#fde68a", 13.5);
+      addParticles(playX(0.125), groundY - 10, "#fbbf24", 16, 130, 0.55, true);
+      addFloatText(playX(0.18), groundY - 46, `МВГ 12.7 ${T.shopLvl}${state.upgrades.mvg} (+50)`, "#fde68a", 13.5);
     } else if (key === "ew") {
       state.uah -= cost;
       state.upgrades.ew += 1;
@@ -3157,7 +3368,7 @@
       if (key === "manpads") { state.adTimers.manpadsL = 1.4; state.adTimers.manpadsR = 2.4; }
       else if (key === "irist") { state.adTimers.irist = 1.6; }
       else if (key === "nasams") { state.adTimers.nasams = 1.6; }
-      const sx = key === "irist" ? W * 0.265 : (key === "nasams" ? W * 0.735 : W * 0.08);
+      const sx = key === "irist" ? playX(0.265) : (key === "nasams" ? playX(0.735) : playX(0.08));
       addParticles(sx, groundY - 12, "#38bdf8", 22, 160, 0.65, true);
       addFloatText(sx, groundY - 48, `${T.shopItems[key][0]} ${T.shopLvl}${state.upgrades[key]} (+${starter})`, "#7dd3fc", 14);
     }
@@ -3175,7 +3386,7 @@
     for (let i = 0; i < buildings.length; i++) {
       const b = buildings[i];
       const cx = b.x + b.w * 0.5;
-      if (cx >= 26 && cx <= W - 26 && b.h >= 24) cands.push(i);
+      if (cx >= playL + 26 && cx <= playR - 26 && b.h >= 24) cands.push(i);
     }
     if (!cands.length) return -1;
     // Prefer taller, less-damaged visible skyline blocks so impacts look super clear behind the stations
@@ -3189,7 +3400,7 @@
     if (!b) return null;
     const cx = b.x + b.w * (0.28 + Math.random() * 0.44);
     const iy = groundY - Math.max(14, b.h * (0.45 + Math.random() * 0.42));
-    return { x: Math.max(22, Math.min(W - 22, cx)), y: iy };
+    return { x: Math.max(playL + 22, Math.min(playR - 22, cx)), y: iy };
   }
 
   function damageBuilding(b, e) {
@@ -3314,18 +3525,18 @@
       }
     }
 
-    let sx = startX !== null ? Math.max(24, Math.min(W - 24, startX)) : (24 + Math.random() * (W - 48));
+    let sx = startX !== null ? Math.max(playL + 24, Math.min(playR - 24, startX)) : (playL + 24 + Math.random() * (playW - 48));
     const sy = -22;
-    const baseSpeed = (H / 10.6) * (1 + (w - 1) * 0.075) * (state.hardcore ? 1.18 : 1.0);
+    const baseSpeed = Math.max(36, H / 10.6) * (1 + (w - 1) * 0.075) * (state.hardcore ? 1.18 : 1.0);
 
     if (kind === "kinzhal") {
       // Distant stratospheric MiG-31K carrier streak + hypersonic Kh-47M2 Kinzhal launch warning!
       state.waveKinzhalSent = (state.waveKinzhalSent || 0) + 1;
       const delay = 14 + Math.random() * 4;
       const side = Math.random() < 0.5 ? -1 : 1;
-      const kx = Math.max(36, Math.min(W - 36, target.x + (Math.random() - 0.5) * 44));
+      const kx = Math.max(playL + 36, Math.min(playR - 36, target.x + (Math.random() - 0.5) * 44));
       state.mig31Sorties.push({
-        x: side < 0 ? -70 : W + 70, y: Math.max(76, groundY * 0.14),
+        x: side < 0 ? -70 : W + 70, y: Math.max(safeTop + 64, groundY * 0.16),
         dir: side < 0 ? 1 : -1, speed: Math.max(290, W * 0.68), age: 0, trail: []
       });
       sfx.kinzhalWarn(kx);
@@ -3344,9 +3555,9 @@
       // High-altitude ZALA / Supercam recon drone orbiting horizontally under clouds!
       state.waveScoutSent = (state.waveScoutSent || 0) + 1;
       const dir = Math.random() < 0.5 ? 1 : -1;
-      const scX = dir > 0 ? -18 : W + 18;
-      const scY = Math.max(88, groundY * (0.21 + Math.random() * 0.10));
-      const scSpd = Math.max(58, W * 0.14);
+      const scX = dir > 0 ? playL - 18 : playR + 18;
+      const scY = Math.max(safeTop + 76, groundY * (0.22 + Math.random() * 0.09));
+      const scSpd = Math.max(58, playW * 0.14);
       state.enemies.push({
         kind: "scout", x: scX, y: scY, baseX: scX,
         vx: dir * scSpd, vy: 0, speed: scSpd, dir,
@@ -3376,7 +3587,7 @@
         const bPt = bldIdx >= 0 ? buildingImpactPoint(bldIdx) : null;
         const bTarget = alive[(startPlantIdx + k) % alive.length];
         const aimX = bPt ? bPt.x : bTarget.x;
-        const bx = Math.max(28, Math.min(W - 28, aimX + (Math.random() - 0.5) * 68));
+        const bx = Math.max(playL + 28, Math.min(playR - 28, aimX + (Math.random() - 0.5) * 68));
         const bDelay = delay + k * (0.48 + Math.random() * 0.25);
         state.warnings.push({
           kind: "ballistic", salvoId, isLead: k === 0, origin: originTag, alertMsg: alertMsgTpl,
@@ -3394,7 +3605,7 @@
       const [originTag, alertMsg] = T.fab3000Alerts[Math.random() < 0.5 ? 0 : 1];
       const delay = 10 + Math.random() * 4;
       const side = Math.random() < 0.5 ? -1 : 1;
-      const dropX = Math.max(54, Math.min(W - 54, W * (0.34 + Math.random() * 0.32)));
+      const dropX = Math.max(playL + 54, Math.min(playR - 54, playX(0.34 + Math.random() * 0.32)));
       sfx.fab3000Warn(dropX);
       sfx.su34Pass(dropX);
       haptic("notify", "error");
@@ -3415,7 +3626,7 @@
       const delay = 10 + Math.random() * 10; // Realistic 10-20s glide approach after aircraft launch!
       const salvoId = nextSalvoId++;
       const side = Math.random() < 0.5 ? -1 : 1;
-      const baseAnchorX = side < 0 ? (28 + Math.random() * W * 0.2) : (W - 28 - Math.random() * W * 0.2);
+      const baseAnchorX = side < 0 ? (playL + 28 + Math.random() * playW * 0.2) : (playR - 28 - Math.random() * playW * 0.2);
       const startPlantIdx = Math.floor(Math.random() * alive.length);
       sfx.waveStart();
       sfx.su34Pass(baseAnchorX);
@@ -3427,7 +3638,7 @@
         const bldIdx = hitBld ? pickTargetBuilding() : -1;
         const bPt = bldIdx >= 0 ? buildingImpactPoint(bldIdx) : null;
         const bombTarget = alive[(startPlantIdx + k) % alive.length];
-        const bx = Math.max(24, Math.min(W - 24, baseAnchorX + (k - (packCount - 1) * 0.5) * 26));
+        const bx = Math.max(playL + 24, Math.min(playR - 24, baseAnchorX + (k - (packCount - 1) * 0.5) * 26));
         const bDelay = delay + k * 0.55; // tight staggered echelon salvo
         state.warnings.push({
           kind: "kab", salvoId, isLead: k === 0, origin: originTag, alertMsg: alertMsgTpl,
@@ -3495,12 +3706,12 @@
     const swarmChance = Math.min(0.68, 0.18 + w * 0.075);
     if (state.waveRemainingToSpawn >= 2 && Math.random() < swarmChance) {
       const clusterN = Math.min(state.waveRemainingToSpawn, 2 + (maxCluster > 2 && Math.random() < 0.45 ? 1 : 0) + (maxCluster > 3 && Math.random() < 0.35 ? 1 : 0));
-      const leadX = 48 + Math.random() * (W - 96);
+      const leadX = playL + 48 + Math.random() * (playW - 96);
       const isPincer = Math.random() < 0.45;
       for (let i = 0; i < clusterN; i++) {
         const px = isPincer
-          ? (i % 2 === 0 ? 28 + i * 16 : W - 28 - i * 16)
-          : Math.max(26, Math.min(W - 26, leadX + (i - (clusterN - 1) * 0.5) * 34));
+          ? (i % 2 === 0 ? playL + 28 + i * 16 : playR - 28 - i * 16)
+          : Math.max(playL + 26, Math.min(playR - 26, leadX + (i - (clusterN - 1) * 0.5) * 34));
         let k = "shahed";
         const r = Math.random();
         if (w >= 2 && r < 0.22) k = "geran5";
@@ -3757,7 +3968,7 @@
     const muzzleY = (turret.y - 9) + Math.sin(angle) * 25 + perpY;
 
     const cannonLv = state.upgrades.cannon || 1;
-    const shellSpeed = Math.max(670, H * 1.06) * (1 + (cannonLv - 1) * 0.08);
+    const shellSpeed = Math.max(700, Math.hypot(playW * 0.65, groundY) * 1.15) * (1 + (cannonLv - 1) * 0.08);
     const flightTime = dist / shellSpeed;
     state.shells.push({
       x: muzzleX, y: muzzleY, sx: muzzleX, sy: muzzleY,
@@ -4014,9 +4225,9 @@
 
   function detonateFlak(x, y, isPatriot = false) {
     const cannonLv = state.upgrades.cannon || 1;
-    const baseR = Math.max(46, Math.min(62, Math.min(W, H) * 0.128));
+    const baseR = Math.max(46, Math.min(72, Math.min(playW, H) * 0.128 * entityScale));
     const blastMult = isPatriot ? 1.25 : (1 + (cannonLv - 1) * 0.07);
-    const maxR = isPatriot ? baseR * 1.25 : Math.max(40, (baseR - Math.min(10, (state.wave - 1) * 0.9)) * blastMult);
+    const maxR = isPatriot ? baseR * 1.25 : Math.max(42, (baseR - Math.min(10, (state.wave - 1) * 0.9)) * blastMult);
     // Multi-lobe explosion burst + lingering dark flak smoke
     const lobes = [];
     for (let k = 0; k < 5; k++) {
@@ -4034,7 +4245,7 @@
     for (let i = state.enemies.length - 1; i >= 0; i--) {
       const e = state.enemies[i];
       const dToBurst = Math.hypot(e.x - x, e.y - y);
-      if (dToBurst <= maxR + e.radius) {
+      if (dToBurst <= maxR + e.radius * entityScale) {
         if (e.kind === "decoy") {
           if (!isPatriot) {
             hitDecoy = true;
@@ -4650,8 +4861,8 @@
         e.baseX += e.vx * dt;
         e.x = e.baseX;
         e.y += Math.sin(e.age * 1.9 + e.phase) * 9 * dt;
-        if (e.x > W - 26 && e.vx > 0) { e.vx = -Math.abs(e.vx); e.dir = -1; }
-        else if (e.x < 26 && e.vx < 0) { e.vx = Math.abs(e.vx); e.dir = 1; }
+        if (e.x > playR - 24 && e.vx > 0) { e.vx = -Math.abs(e.vx); e.dir = -1; }
+        else if (e.x < playL + 24 && e.vx < 0) { e.vx = Math.abs(e.vx); e.dir = 1; }
         e.trail.push({ x: e.x, y: e.y });
         if (e.trail.length > 14) e.trail.shift();
         continue;
@@ -4707,9 +4918,9 @@
         e.y += e.vy * scoutSpd * dt;
       }
       const weave = e.weaveAmp > 0 ? Math.sin(e.age * e.weaveFreq + e.phase) * e.weaveAmp : 0;
-      e.x = isEwSusceptible ? (e.baseX + weave) : Math.max(14, Math.min(W - 14, e.baseX + weave));
-      // EW-spoofed drone drifting harmlessly off screen edges!
-      if (isEwSusceptible && (e.x < -34 || e.x > W + 34)) {
+      e.x = isEwSusceptible ? (e.baseX + weave) : Math.max(playL + 14, Math.min(playR - 14, e.baseX + weave));
+      // EW-spoofed drone drifting harmlessly outside combat sector!
+      if (isEwSusceptible && (e.x < playL - 44 || e.x > playR + 44)) {
         state.enemies.splice(i, 1);
         updateHud();
         continue;
@@ -4799,8 +5010,8 @@
     if (mvgLv > 0) {
       const mvgCd = mvgLv === 1 ? 2.1 : (mvgLv === 2 ? 1.75 : 1.35);
       const mvgSites = mvgLv >= 2
-        ? [{ k: "mvgL", x: W * 0.125 }, { k: "mvgR", x: W * 0.875 }]
-        : [{ k: "mvgL", x: W * 0.125 }];
+        ? [{ k: "mvgL", x: playX(0.125) }, { k: "mvgR", x: playX(0.875) }]
+        : [{ k: "mvgL", x: playX(0.125) }];
       for (const ms of mvgSites) {
         state.adTimers[ms.k] = Math.max(0, (state.adTimers[ms.k] || 0) - dt);
         if (state.adTimers[ms.k] <= 0) {
@@ -4938,8 +5149,8 @@
       const mpCd = mpLv === 1 ? 5.0 : (mpLv === 2 ? 4.2 : 3.5);
       const mpDmg = 1;
       const sites = mpLv >= 2
-        ? [{ k: "manpadsL", x: W * 0.075 }, { k: "manpadsR", x: W * 0.925 }]
-        : [{ k: "manpadsL", x: W * 0.075 }];
+        ? [{ k: "manpadsL", x: playX(0.075) }, { k: "manpadsR", x: playX(0.925) }]
+        : [{ k: "manpadsL", x: playX(0.075) }];
       for (const site of sites) {
         state.adTimers[site.k] = Math.max(0, state.adTimers[site.k] - dt);
         if (state.adTimers[site.k] <= 0) {
@@ -4990,7 +5201,7 @@
             state.adTimers.irist = irCd;
             state.adCdMax.irist = irCd;
             state.adFlash.irist = 0.34;
-            const ix = W * 0.265;
+            const ix = playX(0.265);
             const salvoN = Math.min(irLv >= 3 ? 2 : 1, state.clip.irist, state.ammo.irist);
             const irDmg = irLv >= 2 ? 2 : 1;
             let fired = 0;
@@ -5037,7 +5248,7 @@
             state.adTimers.nasams = naCd;
             state.adCdMax.nasams = naCd;
             state.adFlash.nasams = 0.32;
-            const nx = W * 0.735;
+            const nx = playX(0.735);
             const naDmg = naLv >= 3 ? 2 : 1;
             const missChance = (tgt0.kind === "kinzhal" ? 0.28 : ((tgt0.kind === "ballistic" || tgt0.kind === "missile") ? 0.20 : (tgt0.kind === "banderol" || tgt0.kind === "geran5" ? 0.12 : 0.08))) + scoutMissAdd;
             state.ammo.nasams -= 1;
@@ -5841,8 +6052,8 @@
     if (mvgLv > 0) {
       const mAmmo = state.ammo.mvg || 0;
       const mvgTeams = mvgLv >= 2
-        ? [{ k: "mvgL", x: W * 0.125, dir: 1 }, { k: "mvgR", x: W * 0.875, dir: -1 }]
-        : [{ k: "mvgL", x: W * 0.125, dir: 1 }];
+        ? [{ k: "mvgL", x: playX(0.125), dir: 1 }, { k: "mvgR", x: playX(0.875), dir: -1 }]
+        : [{ k: "mvgL", x: playX(0.125), dir: 1 }];
       for (const mt of mvgTeams) {
         const fl = state.adFlash[mt.k] || 0;
         const aim = state.mvgAim[mt.k] || (mt.dir > 0 ? -1.15 : -2.0);
@@ -5900,8 +6111,8 @@
       const mpTilt = reloadTilt("manpads");
       const blinkOn = Math.floor(state.time * 6) % 2 === 0;
       const teams = mpLv >= 2
-        ? [{ k: "manpadsL", x: W * 0.075, dir: 1 }, { k: "manpadsR", x: W * 0.925, dir: -1 }]
-        : [{ k: "manpadsL", x: W * 0.075, dir: 1 }];
+        ? [{ k: "manpadsL", x: playX(0.075), dir: 1 }, { k: "manpadsR", x: playX(0.925), dir: -1 }]
+        : [{ k: "manpadsL", x: playX(0.075), dir: 1 }];
       for (const tm of teams) {
         const fl = state.adFlash[tm.k] || 0;
         ctx.save();
@@ -5951,7 +6162,7 @@
     // 2. ЗРК IRIS-T SLM Vertical-Launch 8x8 Battery (W * 0.265)
     const irLv = state.upgrades.irist || 0;
     if (irLv > 0) {
-      const ix = W * 0.265;
+      const ix = playX(0.265);
       const sx = Math.max(-5, Math.min(5, (vpX - ix) * 0.03));
       const fl = state.adFlash.irist || 0;
       const irAmmo = state.ammo.irist || 0;
@@ -6043,7 +6254,7 @@
     // 3. ЗРК NASAMS 6-Tube AMRAAM Launcher (W * 0.735)
     const naLv = state.upgrades.nasams || 0;
     if (naLv > 0) {
-      const nx = W * 0.735;
+      const nx = playX(0.735);
       const sx = Math.max(-5, Math.min(5, (vpX - nx) * 0.03));
       const fl = state.adFlash.nasams || 0;
       const naAmmo = state.ammo.nasams || 0;
@@ -6113,7 +6324,7 @@
     ctx.save();
     // 3D Approach Depth Scale (starts distant 0.68x high in sky, scales smoothly up to 1.24x near plants!)
     const depthFrac = Math.max(0, Math.min(1, (e.y + 22) / Math.max(1, groundY)));
-    const zScale = 0.68 + 0.56 * Math.pow(depthFrac, 0.85);
+    const zScale = (0.68 + 0.56 * Math.pow(depthFrac, 0.85)) * entityScale;
     const latV = e.vx + (e.weaveAmp > 0 ? Math.cos(e.age * e.weaveFreq + e.phase) * e.weaveAmp * e.weaveFreq : 0);
     const rollBase = Math.max(-0.92, Math.min(0.92, latV / Math.max(85, e.speed * 1.05)));
     const vpShift = Math.max(-1, Math.min(1, ((W * 0.5 - cam.x * 2.4) - e.x) / Math.max(180, W * 0.45)));
@@ -7347,7 +7558,7 @@
       ctx.globalAlpha = beamVis;
       ctx.translate(cam.x * 0.68 + shakeX * 0.65, cam.y * 0.68 + shakeY * 0.65);
       for (let i = 0; i < 2; i++) {
-        const sx = i === 0 ? W * 0.24 : W * 0.76;
+        const sx = i === 0 ? playX(0.24) : playX(0.76);
         let sweep = -Math.PI / 2 + Math.sin(state.time * (0.68 + i * 0.21) + i * 2.1) * 0.62;
         if (state.enemies.length > i) {
           const targetE = state.enemies[i];
@@ -7759,7 +7970,26 @@
       ctx.restore();
     }
 
-    // Incoming Kinzhal / FAB-3000 / Ballistic / Cruise / Banderol / KAB radar markers (ONLY final 2.0-2.4s so sky stays uncluttered!)
+    // Subtle radar sector corridor guides on wide/desktop fullscreen so active combat bounds feel crisp!
+    if (W > playW + 64 && state.mode !== "menu") {
+      ctx.save();
+      const sTop = safeTop + 56;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+      ctx.setLineDash([4, 8]); ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(playL, sTop); ctx.lineTo(playL, groundY - 6);
+      ctx.moveTo(playR, sTop); ctx.lineTo(playR, groundY - 6);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(148, 163, 184, 0.36)";
+      ctx.font = "700 8px ui-monospace, monospace";
+      ctx.textAlign = "left"; ctx.fillText("SEC-W", playL + 5, sTop + 10);
+      ctx.textAlign = "right"; ctx.fillText("SEC-E", playR - 5, sTop + 10);
+      ctx.restore();
+    }
+
+    // Incoming Kinzhal / FAB-3000 / Ballistic / Cruise / Banderol / KAB radar markers (safely below Telegram fullscreen header!)
+    const wTop = Math.max(63, safeTop + 56);
     for (const wn of state.warnings) {
       if ((wn.kind === "kinzhal" && wn.timer > 2.4) || (wn.kind === "fab3000" && wn.timer > 2.4) || (wn.kind === "ballistic" && wn.timer > 2.0) || (wn.kind === "kab" && wn.timer > 1.7)) continue;
       const pulse = 0.5 + 0.5 * Math.sin(state.time * (wn.kind === "kinzhal" || wn.kind === "ballistic" || wn.kind === "fab3000" ? 38 : 28));
@@ -7771,79 +8001,79 @@
         if (target) {
           ctx.strokeStyle = `rgba(56, 189, 248, ${0.5 + pulse * 0.5})`;
           ctx.setLineDash([10, 4]); ctx.lineWidth = 2.6;
-          ctx.beginPath(); ctx.moveTo(wn.x, 78); ctx.lineTo(target.x, target.y - 18); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(wn.x, wTop + 15); ctx.lineTo(target.x, target.y - 18); ctx.stroke();
           ctx.setLineDash([]);
         }
-        const bx = Math.max(40, Math.min(W - 40, wn.x));
+        const bx = Math.max(playL + 40, Math.min(playR - 40, wn.x));
         ctx.fillStyle = `rgba(2, 132, 199, ${0.88 + pulse * 0.12})`;
-        ctx.beginPath(); ctx.moveTo(bx, 82); ctx.lineTo(bx - 15, 63); ctx.lineTo(bx + 15, 63); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(bx, wTop + 19); ctx.lineTo(bx - 15, wTop); ctx.lineTo(bx + 15, wTop); ctx.closePath(); ctx.fill();
         ctx.fillStyle = "#ffffff"; ctx.font = "900 8px ui-monospace, monospace"; ctx.textAlign = "center";
-        ctx.fillText("M10", bx, 72.5);
+        ctx.fillText("M10", bx, wTop + 9.5);
       } else if (wn.kind === "fab3000") {
         if (target) {
           ctx.strokeStyle = `rgba(249, 115, 22, ${0.42 + pulse * 0.52})`;
           ctx.setLineDash([8, 5]); ctx.lineWidth = 2.4;
           ctx.beginPath();
-          ctx.moveTo(wn.x, 78);
+          ctx.moveTo(wn.x, wTop + 15);
           ctx.quadraticCurveTo((wn.x + target.x) * 0.5, groundY * 0.28, target.x, target.y - 18);
           ctx.stroke();
           ctx.setLineDash([]);
         }
-        const bx = Math.max(42, Math.min(W - 42, wn.x));
+        const bx = Math.max(playL + 42, Math.min(playR - 42, wn.x));
         ctx.fillStyle = `rgba(234, 88, 12, ${0.86 + pulse * 0.14})`;
-        ctx.beginPath(); ctx.moveTo(bx, 82); ctx.lineTo(bx - 16, 63); ctx.lineTo(bx + 16, 63); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(bx, wTop + 19); ctx.lineTo(bx - 16, wTop); ctx.lineTo(bx + 16, wTop); ctx.closePath(); ctx.fill();
         ctx.fillStyle = "#fffbeb"; ctx.font = "900 7.5px ui-monospace, monospace"; ctx.textAlign = "center";
-        ctx.fillText("3000", bx, 72.5);
+        ctx.fillText("3000", bx, wTop + 9.5);
       } else if (wn.kind === "ballistic") {
         if (bldTgt) {
           ctx.strokeStyle = `rgba(244, 63, 94, ${0.38 + pulse * 0.5})`;
           ctx.setLineDash([8, 6]); ctx.lineWidth = 2.0;
-          ctx.beginPath(); ctx.moveTo(wn.x, 78); ctx.lineTo(bldTgt.x, bldTgt.y - 18); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(wn.x, wTop + 15); ctx.lineTo(bldTgt.x, bldTgt.y - 18); ctx.stroke();
           ctx.setLineDash([]);
           const cr = 18 + pulse * 6;
           ctx.strokeStyle = `rgba(254, 205, 211, ${0.5 + pulse * 0.45})`; ctx.lineWidth = 1.4;
           ctx.beginPath(); ctx.ellipse(bldTgt.x, bldTgt.y - 6, cr * 1.15, cr * 0.35, 0, 0, Math.PI * 2); ctx.stroke();
         }
-        const bx = Math.max(36, Math.min(W - 36, wn.x));
+        const bx = Math.max(playL + 36, Math.min(playR - 36, wn.x));
         ctx.fillStyle = `rgba(225, 29, 72, ${0.82 + pulse * 0.18})`;
-        ctx.beginPath(); ctx.moveTo(bx, 79); ctx.lineTo(bx - 10, 64); ctx.lineTo(bx + 10, 64); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(bx, wTop + 16); ctx.lineTo(bx - 10, wTop + 1); ctx.lineTo(bx + 10, wTop + 1); ctx.closePath(); ctx.fill();
         ctx.fillStyle = "#fff"; ctx.font = "900 9.5px ui-monospace, monospace"; ctx.textAlign = "center";
-        ctx.fillText("!", bx, 74);
+        ctx.fillText("!", bx, wTop + 11);
       } else if (wn.kind === "kab") {
         if (bldTgt) {
           ctx.strokeStyle = `rgba(251, 191, 36, ${0.22 + pulse * 0.32})`;
           ctx.setLineDash([5, 6]); ctx.lineWidth = 1.2;
           ctx.beginPath();
-          ctx.moveTo(wn.x, 72);
+          ctx.moveTo(wn.x, wTop + 9);
           ctx.quadraticCurveTo((wn.x + bldTgt.x) * 0.5, groundY * 0.28, bldTgt.x, bldTgt.y - 18);
           ctx.stroke();
           ctx.setLineDash([]);
         }
-        const bx = Math.max(24, Math.min(W - 24, wn.x));
+        const bx = Math.max(playL + 24, Math.min(playR - 24, wn.x));
         ctx.fillStyle = `rgba(217, 119, 6, ${0.78 + pulse * 0.22})`;
-        ctx.beginPath(); ctx.moveTo(bx, 74); ctx.lineTo(bx - 7, 63); ctx.lineTo(bx + 7, 63); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(bx, wTop + 11); ctx.lineTo(bx - 7, wTop); ctx.lineTo(bx + 7, wTop); ctx.closePath(); ctx.fill();
       } else if (wn.kind === "banderol") {
         ctx.strokeStyle = `rgba(56, 189, 248, ${0.32 + pulse * 0.45})`;
         ctx.setLineDash([6, 4]); ctx.lineWidth = 1.6;
         if (bldTgt) {
-          ctx.beginPath(); ctx.moveTo(wn.x, 56); ctx.lineTo(bldTgt.x, bldTgt.y - 16); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(wn.x, wTop - 4); ctx.lineTo(bldTgt.x, bldTgt.y - 16); ctx.stroke();
         }
         ctx.setLineDash([]);
         ctx.fillStyle = `rgba(14, 165, 233, ${0.78 + pulse * 0.22})`;
-        ctx.beginPath(); ctx.moveTo(wn.x, 70); ctx.lineTo(wn.x - 10, 52); ctx.lineTo(wn.x + 10, 52); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(wn.x, wTop + 8); ctx.lineTo(wn.x - 10, wTop - 10); ctx.lineTo(wn.x + 10, wTop - 10); ctx.closePath(); ctx.fill();
         ctx.fillStyle = "#fff"; ctx.font = "900 8px ui-monospace, monospace"; ctx.textAlign = "center";
-        ctx.fillText("S8", wn.x, 62);
+        ctx.fillText("S8", wn.x, wTop);
       } else {
         ctx.strokeStyle = `rgba(244, 63, 94, ${0.28 + pulse * 0.5})`;
         ctx.setLineDash([7, 5]); ctx.lineWidth = 1.8;
         if (bldTgt) {
-          ctx.beginPath(); ctx.moveTo(wn.x, 56); ctx.lineTo(bldTgt.x, bldTgt.y - 16); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(wn.x, wTop - 4); ctx.lineTo(bldTgt.x, bldTgt.y - 16); ctx.stroke();
         }
         ctx.setLineDash([]);
         ctx.fillStyle = `rgba(244, 63, 94, ${0.65 + pulse * 0.35})`;
-        ctx.beginPath(); ctx.moveTo(wn.x, 70); ctx.lineTo(wn.x - 11, 50); ctx.lineTo(wn.x + 11, 50); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(wn.x, wTop + 8); ctx.lineTo(wn.x - 11, wTop - 12); ctx.lineTo(wn.x + 11, wTop - 12); ctx.closePath(); ctx.fill();
         ctx.fillStyle = "#fff"; ctx.font = "900 11px sans-serif"; ctx.textAlign = "center";
-        ctx.fillText("!", wn.x, 63);
+        ctx.fillText("!", wn.x, wTop + 1);
       }
     }
 
@@ -8225,9 +8455,11 @@
       const nvVig = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.34, W * 0.5, H * 0.5, Math.max(W, H) * 0.68);
       nvVig.addColorStop(0, "rgba(0, 0, 0, 0)"); nvVig.addColorStop(1, "rgba(0, 14, 4, 0.62)");
       ctx.fillStyle = nvVig; ctx.fillRect(0, 0, W, H);
+      const optX = Math.max(safeLeft, playL);
+      const optY = safeTop + (W <= 480 ? 48 : 54);
       ctx.fillStyle = "rgba(134, 239, 172, 0.8)";
       ctx.font = "800 9px ui-monospace, monospace"; ctx.textAlign = "left";
-      ctx.fillText("NVG // GEN-3", 10, 62);
+      ctx.fillText("NVG // GEN-3", optX, optY);
       ctx.restore();
     } else if (opticsMode === 2 && state.mode !== "menu") {
       ctx.save();
@@ -8255,15 +8487,22 @@
         ctx.strokeRect(e.x - hr, e.y - hr, hr * 2, hr * 2);
       }
       ctx.restore();
+      const optX = Math.max(safeLeft, playL);
+      const optY = safeTop + (W <= 480 ? 48 : 54);
       ctx.fillStyle = "rgba(241, 245, 249, 0.82)";
       ctx.font = "800 9px ui-monospace, monospace"; ctx.textAlign = "left";
-      ctx.fillText("FLIR // WHOT", 10, 62);
+      ctx.fillText("FLIR // WHOT", optX, optY);
       ctx.restore();
     }
   }
 
-    // Input handling (3D camera-compensated tap + drag/hold burst + hover 3D parallax!)
+    // Input handling (3D camera-compensated tap + drag/hold burst + right-click Patriot on desktop!)
+  canvas.addEventListener("contextmenu", (ev) => {
+    ev.preventDefault();
+    if (state.mode === "playing") firePatriotSalvo();
+  });
   canvas.addEventListener("pointerdown", (ev) => {
+    if (ev.button === 2) return;
     ev.preventDefault();
     const rect = canvas.getBoundingClientRect();
     const sx = ev.clientX - rect.left, sy = ev.clientY - rect.top;
@@ -8297,6 +8536,8 @@
     } else if (ev.code === "KeyV") {
       opticsMode = (opticsMode + 1) % 3;
       updateHud();
+    } else if (ev.code === "KeyF") {
+      toggleFullscreen();
     } else if (ev.code === "Escape") {
       if (state.mode === "shop") closeShop();
       else togglePause();
@@ -8342,6 +8583,10 @@
     haptic("impact", "light");
     updateHud();
   });
+  $("btnFullscreen").addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    toggleFullscreen();
+  });
   $("btnSound").addEventListener("click", () => {
     soundOn = !soundOn;
     $("btnSound").innerHTML = soundOn ? SVG_ICONS.soundOn : SVG_ICONS.soundOff;
@@ -8349,6 +8594,17 @@
   });
 
   window.addEventListener("resize", resize);
+  document.addEventListener("fullscreenchange", () => { syncFullscreenIcon(); resize(); });
+  document.addEventListener("webkitfullscreenchange", () => { syncFullscreenIcon(); resize(); });
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
+  if (tg && tg.onEvent) {
+    try {
+      tg.onEvent("safeAreaChanged", resize);
+      tg.onEvent("contentSafeAreaChanged", resize);
+      tg.onEvent("fullscreenChanged", () => { syncFullscreenIcon(); resize(); });
+      tg.onEvent("viewportChanged", resize);
+    } catch (_) {}
+  }
   resize();
   makePlantsAndTurrets();
   loadLeaderboard();
