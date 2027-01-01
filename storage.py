@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from i18n import DEFAULT_LANG, normalize_lang
+from i18n import DEFAULT_LANG, DEFAULT_TONE, normalize_lang, normalize_tone
 
 
 @dataclass(frozen=True)
@@ -25,6 +25,7 @@ class UserConfig:
     lang: str = DEFAULT_LANG
     show_schedule_card: bool = False
     username: str | None = None
+    tone: str = DEFAULT_TONE
 
 
 @dataclass(frozen=True)
@@ -176,6 +177,7 @@ class Storage:
                     paused INTEGER NOT NULL DEFAULT 0,
                     lang TEXT NOT NULL DEFAULT 'uk',
                     show_schedule_card INTEGER NOT NULL DEFAULT 0,
+                    tone TEXT NOT NULL DEFAULT 'standard',
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 )
@@ -236,6 +238,7 @@ class Storage:
                 """,
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS show_schedule_card INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS tone TEXT NOT NULL DEFAULT 'standard'",
                 "ALTER TABLE schedule_snapshots ADD COLUMN IF NOT EXISTS hours_json TEXT",
                 "CREATE INDEX IF NOT EXISTS idx_user_places_chat ON user_places (chat_id)",
                 "CREATE INDEX IF NOT EXISTS idx_sent_notifications_ts ON sent_notifications (created_ts)",
@@ -264,6 +267,7 @@ class Storage:
                     paused INTEGER NOT NULL DEFAULT 0,
                     lang TEXT NOT NULL DEFAULT 'uk',
                     show_schedule_card INTEGER NOT NULL DEFAULT 0,
+                    tone TEXT NOT NULL DEFAULT 'standard',
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -326,6 +330,8 @@ class Storage:
                 conn.execute("ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT 'uk'")
             if "show_schedule_card" not in cols:
                 conn.execute("ALTER TABLE users ADD COLUMN show_schedule_card INTEGER NOT NULL DEFAULT 0")
+            if "tone" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN tone TEXT NOT NULL DEFAULT 'standard'")
             snap_cols = {r["name"] for r in conn.execute("PRAGMA table_info(schedule_snapshots)").fetchall()}
             if "hours_json" not in snap_cols:
                 conn.execute("ALTER TABLE schedule_snapshots ADD COLUMN hours_json TEXT")
@@ -346,6 +352,7 @@ class Storage:
         lang_val = row["lang"] if "lang" in keys else DEFAULT_LANG
         card_val = bool(row["show_schedule_card"]) if "show_schedule_card" in keys else False
         username_val = row["username"] if "username" in keys else None
+        tone_val = row["tone"] if "tone" in keys else DEFAULT_TONE
         return UserConfig(
             chat_id=int(row["chat_id"]),
             queue=row["queue"],
@@ -357,6 +364,7 @@ class Storage:
             lang=normalize_lang(lang_val),
             show_schedule_card=card_val,
             username=username_val,
+            tone=normalize_tone(tone_val),
         )
 
     def ensure_user(self, chat_id: int, username: str | None = None) -> UserConfig:
@@ -429,6 +437,17 @@ class Storage:
         self.ensure_user(chat_id)
         self._execute(
             "UPDATE users SET lang = ?, updated_at = ? WHERE chat_id = ?",
+            (normalized, self._now_iso(), chat_id),
+        )
+        user = self.get_user(chat_id)
+        assert user is not None
+        return user
+
+    def set_tone(self, chat_id: int, tone: str) -> UserConfig:
+        normalized = normalize_tone(tone)
+        self.ensure_user(chat_id)
+        self._execute(
+            "UPDATE users SET tone = ?, updated_at = ? WHERE chat_id = ?",
             (normalized, self._now_iso(), chat_id),
         )
         user = self.get_user(chat_id)

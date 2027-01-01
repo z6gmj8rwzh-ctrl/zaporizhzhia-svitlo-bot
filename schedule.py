@@ -12,9 +12,11 @@ from typing import Any
 from config import KYIV_TZ
 from i18n import (
     DEFAULT_LANG,
+    DEFAULT_TONE,
     format_duration_localized,
     format_hours_total_localized,
     t,
+    t_tone,
 )
 
 QUEUES: tuple[str, ...] = (
@@ -491,6 +493,7 @@ def format_now_status(
     queue: str,
     lang: str = DEFAULT_LANG,
     place_name: str | None = None,
+    tone: str = DEFAULT_TONE,
 ) -> str:
     """Format current power status, progress, next window, and rest-of-day summary."""
     place_prefix = f"📍 <b>{html.escape(place_name)}</b>\n" if place_name else ""
@@ -527,7 +530,7 @@ def format_now_status(
             restore_dt = nxt.end
         if not found_restore:
             end_label = restore_dt.strftime("%d.%m %H:%M")
-            return place_prefix + t(lang, "now_off_unknown_end", q=q_label, end=end_label) + f"\n{checked_line}"
+            return place_prefix + t_tone(lang, tone, "now_off_unknown_end", q=q_label, end=end_label) + f"\n{checked_line}"
 
         remaining_sec = restore_dt.timestamp() - local_now.timestamp()
         remaining_min = max(1, int((remaining_sec + 59) // 60))
@@ -543,8 +546,9 @@ def format_now_status(
             restore_dt.timestamp() - off_start.timestamp(),
         )
         lines = [
-            t(
+            t_tone(
                 lang,
+                tone,
                 "now_off_detail",
                 span=span,
                 q=q_label,
@@ -584,7 +588,7 @@ def format_now_status(
 
     next_outage = next((iv for iv in intervals[current_idx + 1 :] if iv.state in ("off", "maybe")), None)
     if not next_outage:
-        return place_prefix + t(lang, "now_on_clear", q=q_label) + f"\n{checked_line}"
+        return place_prefix + t_tone(lang, tone, "now_on_clear", q=q_label) + f"\n{checked_line}"
 
     until_sec = next_outage.start.timestamp() - local_now.timestamp()
     until_min = max(1, int((until_sec + 59) // 60))
@@ -604,8 +608,9 @@ def format_now_status(
     kind = t(lang, "now_on_kind_off") if next_outage.state == "off" else t(lang, "now_on_kind_maybe")
 
     lines = [
-        t(
+        t_tone(
             lang,
+            tone,
             "now_on_detail",
             q=q_label,
             kind=kind,

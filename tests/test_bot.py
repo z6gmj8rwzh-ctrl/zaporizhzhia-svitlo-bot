@@ -1559,6 +1559,51 @@ class DirectZoeParserTests(unittest.TestCase):
                 srv.stop()
                 storage.close()
 
+    def test_bot_tone_standard_and_lively_persistence_and_messages(self) -> None:
+        from bot import build_settings_keyboard, format_settings_text
+
+        with tempfile.TemporaryDirectory() as tmp:
+            storage = Storage(Path(tmp) / "tone.db")
+            try:
+                user = storage.set_queue(505, "GPV1.1")
+                user = storage.set_lang(505, "ru")
+                self.assertEqual(user.tone, "standard")
+                self.assertIn("Стандартный", format_settings_text(user))
+
+                # Switch to lively tone and verify persistence + keyboard checkmark
+                user = storage.set_tone(505, "lively")
+                self.assertEqual(user.tone, "lively")
+                reloaded = storage.get_user(505)
+                assert reloaded is not None
+                self.assertEqual(reloaded.tone, "lively")
+                self.assertIn("Живой", format_settings_text(reloaded))
+                kb = build_settings_keyboard(reloaded)
+                flat_buttons = [btn.text for row in kb.inline_keyboard for btn in row]
+                self.assertTrue(any("✅" in b and "Живой" in b for b in flat_buttons))
+
+                # Lively /now and pre-outage/restore alerts use lively copy
+                day_dt = datetime(2026, 12, 22, 0, 0, tzinfo=KYIV_TZ)
+                day_ts = str(int(day_dt.timestamp()))
+                data = {
+                    "lastUpdated": "2026-12-22T08:00:00Z",
+                    "fact": {
+                        "today": int(day_ts),
+                        "update": "22.12.2026 08:00",
+                        "data": {day_ts: {"GPV1.1": _build_hours({"11": "no", "12": "no"})}},
+                    },
+                }
+                now_on = format_now_status(data, datetime(2026, 12, 22, 9, 30, tzinfo=KYIV_TZ), "GPV1.1", lang="ru", tone="lively")
+                self.assertIn("лови момент", now_on)
+                now_off = format_now_status(data, datetime(2026, 12, 22, 10, 30, tzinfo=KYIV_TZ), "GPV1.1", lang="ru", tone="lively")
+                self.assertIn("Сидим в темноте", now_off)
+
+                alerts_pre = evaluate_user_alerts(reloaded, data, datetime(2026, 12, 22, 9, 50, tzinfo=KYIV_TZ), storage)
+                self.assertTrue(any("рубят свет" in a.text for a in alerts_pre))
+                alerts_res = evaluate_user_alerts(reloaded, data, datetime(2026, 12, 22, 12, 1, tzinfo=KYIV_TZ), storage)
+                self.assertTrue(any("павербанка" in a.text for a in alerts_res))
+            finally:
+                storage.close()
+
 
 if __name__ == "__main__":
     unittest.main()

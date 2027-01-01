@@ -42,9 +42,11 @@ from fetcher import ScheduleFetcher
 from game_server import GameWebServer
 from i18n import (
     DEFAULT_LANG,
+    DEFAULT_TONE,
     LANG_BUTTONS,
     LANG_DISPLAY_NAMES,
     SUPPORTED_LANGS,
+    SUPPORTED_TONES,
     t,
 )
 from notifier import PendingAlert, evaluate_user_alerts, seed_user_snapshots
@@ -401,12 +403,20 @@ def build_settings_keyboard(user: UserConfig) -> InlineKeyboardMarkup:
         )
         for code, label in LANG_BUTTONS
     ]
+    tone_row = [
+        InlineKeyboardButton(
+            f"{'✅ ' if user.tone == code else ''}{t(lang, f'btn_tone_{code}')}",
+            callback_data=f"tone:{code}",
+        )
+        for code in SUPPORTED_TONES
+    ]
     card_label = t(lang, "toggle_card_on" if user.show_schedule_card else "toggle_card_off")
 
     return InlineKeyboardMarkup(
         [
             lead_row,
             lang_row,
+            tone_row,
             [InlineKeyboardButton(card_label, callback_data="toggle:show_schedule_card")],
             [InlineKeyboardButton(t(lang, "btn_places"), callback_data="place:list")],
             [InlineKeyboardButton(t(lang, "btn_change_queue"), callback_data="action:choose_queue")],
@@ -427,6 +437,7 @@ def format_settings_text(user: UserConfig) -> str:
         restore=t(lang, "yes" if user.notify_on_restore else "no"),
         change=t(lang, "yes" if user.notify_on_change else "no"),
         lang_name=LANG_DISPLAY_NAMES.get(lang, lang),
+        tone_name=t(lang, f"tone_{user.tone}"),
     )
 
 
@@ -558,6 +569,7 @@ async def cmd_now(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         queue,
         lang=user.lang,
         place_name=matched.name if matched else None,
+        tone=user.tone,
     )
     await update.message.reply_text(
         msg,
@@ -1122,9 +1134,12 @@ async def cmd_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     )
 
 
-async def _answer_query_safe(query: Any) -> None:
+async def _answer_query_safe(query: Any, text: str | None = None) -> None:
     try:
-        await query.answer()
+        if text:
+            await query.answer(text)
+        else:
+            await query.answer()
     except TelegramError:
         pass
 
@@ -1323,7 +1338,14 @@ async def on_inline_query(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             if p_name
             else t(lang, "inl_now_title", q=q_lbl)
         )
-        now_msg = format_now_status(data, now_dt, target_queue, lang=lang, place_name=p_name)
+        now_msg = format_now_status(
+            data,
+            now_dt,
+            target_queue,
+            lang=lang,
+            place_name=p_name,
+            tone=user.tone if user else DEFAULT_TONE,
+        )
         _add_article(
             f"now:{target_queue}:{lang}",
             now_title,
@@ -1365,7 +1387,14 @@ async def on_inline_query(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         for p in places[:5]:
             if target_place and p.id == target_place.id:
                 continue
-            p_msg = format_now_status(data, now_dt, p.queue, lang=lang, place_name=p.name)
+            p_msg = format_now_status(
+                data,
+                now_dt,
+                p.queue,
+                lang=lang,
+                place_name=p.name,
+                tone=user.tone if user else DEFAULT_TONE,
+            )
             _add_article(
                 f"place:{p.id}:{p.queue}:{lang}",
                 t(lang, "inl_place_now_title", name=p.name, q=format_queue(p.queue)),
@@ -1486,6 +1515,27 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         )
         return
 
+    if action == "tone":
+        if payload not in SUPPORTED_TONES:
+            _spawn_bg(context.application, _answer_query_safe(query), name="answer_cb")
+            return
+        prev = await _db(storage.ensure_user, chat_id, username=username)
+        if prev.tone == payload:
+            _spawn_bg(context.application, _answer_query_safe(query), name="answer_cb")
+            return
+        user = await _db(storage.set_tone, chat_id, payload)
+        _spawn_bg(
+            context.application,
+            _answer_query_safe(query, t(user.lang, f"tone_updated_{user.tone}")),
+            name="answer_tone_cb",
+        )
+        await _edit_text_safe(
+            query,
+            format_settings_text(user),
+            reply_markup=build_settings_keyboard(user),
+        )
+        return
+
     # Acknowledge callback concurrently so message edits are not delayed by an extra round-trip.
     _spawn_bg(context.application, _answer_query_safe(query), name="answer_cb")
 
@@ -1500,7 +1550,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             _spawn_bg(context.application, _prewarm_cards_for_user(context.application, user), name="prewarm_user")
         extra = ""
         if data:
-            extra = "\n\n" + format_now_status(data, datetime.now(KYIV_TZ), normalized, lang=user.lang)
+            extra = "\n\n" + format_now_status(
+                data, datetime.now(KYIV_TZ), normalized, lang=user.lang, tone=user.tone
+            )
         await _edit_text_safe(
             query,
             t(user.lang, "queue_selected", q=format_queue(normalized), mins=user.lead_minutes) + extra,
@@ -1684,6 +1736,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 normalized_q,
                 lang=user.lang,
                 place_name=matched.name if matched else None,
+                tone=user.tone,
             )
             await _edit_text_safe(
                 query,
@@ -1900,6 +1953,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                     place.queue,
                     lang=user.lang,
                     place_name=place.name,
+                    tone=user.tone,
                 )
                 await _edit_text_safe(
                     query,

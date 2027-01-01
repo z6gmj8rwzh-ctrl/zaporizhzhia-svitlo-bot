@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from config import KYIV_TZ
-from i18n import t
+from i18n import t, t_tone
 from schedule import (
     _slots_from_hours,
     collect_timeline_intervals,
@@ -75,6 +75,7 @@ def evaluate_user_alerts(
     now_ts = int(local_now.timestamp())
     queue = user.queue
     lang = user.lang
+    tone = user.tone
     q_label = format_queue(queue)
     alerts: list[PendingAlert] = []
 
@@ -116,7 +117,7 @@ def evaluate_user_alerts(
                 alerts.append(
                     PendingAlert(
                         chat_id=user.chat_id,
-                        text=t(lang, "alert_tomorrow_published", body=body),
+                        text=t_tone(lang, tone, "alert_tomorrow_published", body=body),
                         card_day_dt=day_dt,
                         card_queue=queue,
                         card_title=label,
@@ -140,7 +141,7 @@ def evaluate_user_alerts(
                 alerts.append(
                     PendingAlert(
                         chat_id=user.chat_id,
-                        text=t(lang, "alert_schedule_changed", body=body),
+                        text=t_tone(lang, tone, "alert_schedule_changed", body=body),
                         card_day_dt=day_dt,
                         card_queue=queue,
                         card_title=label,
@@ -166,8 +167,9 @@ def evaluate_user_alerts(
                     alerts.append(
                         PendingAlert(
                             chat_id=user.chat_id,
-                            text=t(
+                            text=t_tone(
                                 lang,
+                                tone,
                                 "alert_pre_off",
                                 q=q_label,
                                 start=iv.start.strftime("%H:%M"),
@@ -188,11 +190,11 @@ def evaluate_user_alerts(
                     extra = ""
                     if next_off:
                         day_prefix = "" if next_off.start.date() == local_now.date() else f"{next_off.start.strftime('%d.%m')} {at_word} "
-                        extra = t(lang, "alert_restore_next", day_prefix=day_prefix, time=next_off.start.strftime("%H:%M"))
+                        extra = t_tone(lang, tone, "alert_restore_next", day_prefix=day_prefix, time=next_off.start.strftime("%H:%M"))
                     alerts.append(
                         PendingAlert(
                             chat_id=user.chat_id,
-                            text=t(lang, "alert_restore", q=q_label, time=iv.start.strftime("%H:%M"), extra=extra),
+                            text=t_tone(lang, tone, "alert_restore", q=q_label, time=iv.start.strftime("%H:%M"), extra=extra),
                         )
                     )
                     storage.mark_notified(user.chat_id, event_key, now_ts)
