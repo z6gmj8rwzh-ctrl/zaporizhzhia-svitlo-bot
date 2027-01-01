@@ -352,67 +352,64 @@
   .lb-row .lb-wave { color: var(--muted); font-size: 10.5px; font-weight: 700; margin-left: 6px; }
 
   .wave-toast {
-    position: fixed; top: 22%; left: 50%; transform: translateX(-50%);
+    position: fixed; top: 15%; left: 50%; transform: translateX(-50%);
     pointer-events: none; z-index: 15; text-align: center;
-    opacity: 0; transition: opacity 0.25s, transform 0.25s;
+    opacity: 0; transition: opacity 0.2s, transform 0.2s;
   }
-  .wave-toast.show { opacity: 1; transform: translate(-50%, -6px); }
+  .wave-toast.show { opacity: 1; transform: translate(-50%, -4px); }
   .wave-toast .wt-main {
-    font-family: var(--mono); font-size: 26px; font-weight: 900; letter-spacing: 2.5px;
+    font-family: var(--mono); font-size: 19px; font-weight: 900; letter-spacing: 2px;
     text-transform: uppercase; color: #f4f5f0;
-    text-shadow: 0 3px 16px rgba(0, 0, 0, 0.95);
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95);
   }
   .wave-toast .wt-sub {
-    font-family: var(--mono); font-size: 11.5px; font-weight: 700; letter-spacing: 0.7px;
-    text-transform: uppercase; color: #fbbf24; margin-top: 4px;
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.98);
+    font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.6px;
+    text-transform: uppercase; color: #fbbf24; margin-top: 2px;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.98);
   }
 
-  /* Tactical Air-Defense Threat Dispatch Banner (Ballistic / KAB launch alerts) */
+  /* Ultra-compact single-line tactical launch alert ticker (~21px tall, never blocks aim) */
   .alert-banner {
-    position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 44px); left: 50%;
-    transform: translate(-50%, -10px);
-    width: min(92vw, 440px); pointer-events: none; z-index: 16;
-    opacity: 0; transition: opacity 0.18s ease, transform 0.18s ease;
-    background: rgba(24, 7, 12, 0.94);
-    border: 1px solid rgba(244, 63, 94, 0.75);
-    border-left: 3px solid #f43f5e;
-    border-radius: 2px; padding: 7px 11px 8px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.72);
+    position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 39px); left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none; z-index: 16;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    max-width: 94vw;
   }
-  .alert-banner.show { opacity: 1; transform: translate(-50%, 0); }
-  .alert-banner.alert-kab {
-    background: rgba(26, 17, 6, 0.93);
-    border-color: rgba(245, 158, 11, 0.78);
-    border-left-color: #f59e0b;
+  .alert-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 8px; border-radius: 2px; max-width: 94vw;
+    font-family: var(--mono); font-size: 9.5px; font-weight: 800; letter-spacing: 0.5px;
+    text-transform: uppercase; white-space: nowrap;
+    background: rgba(24, 6, 11, 0.8); color: #ffe4e6;
+    border: 1px solid rgba(244, 63, 94, 0.65); border-left: 2.5px solid #f43f5e;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
   }
-  .alert-top {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    font-family: var(--mono); font-size: 9px; font-weight: 800; letter-spacing: 1.2px;
-    text-transform: uppercase; color: #fda4af; margin-bottom: 3px;
+  .alert-chip.alert-kab {
+    background: rgba(26, 16, 5, 0.78); color: #fef3c7;
+    border-color: rgba(245, 158, 11, 0.62); border-left-color: #f59e0b;
   }
-  .alert-banner.alert-kab .alert-top { color: #fcd34d; }
-  .alert-tag-wrap { display: flex; align-items: center; gap: 6px; }
+  .alert-chip.imminent {
+    background: rgba(159, 18, 57, 0.9); border-color: #fda4af;
+    animation: pulseWarn 0.35s infinite alternate;
+  }
+  .alert-chip.alert-kab.imminent {
+    background: rgba(146, 64, 14, 0.9); border-color: #fde68a;
+  }
   .alert-led {
-    width: 6px; height: 6px; background: #f43f5e;
-    box-shadow: 0 0 8px rgba(244, 63, 94, 0.95);
-    animation: ledBlink 0.45s steps(2, start) infinite;
+    width: 5px; height: 5px; flex-shrink: 0; background: #f43f5e;
+    box-shadow: 0 0 6px rgba(244, 63, 94, 0.95);
+    animation: ledBlink 0.55s steps(2, start) infinite;
   }
-  .alert-banner.alert-kab .alert-led {
-    background: #f59e0b; box-shadow: 0 0 8px rgba(245, 158, 11, 0.95);
+  .alert-chip.alert-kab .alert-led {
+    background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.95);
   }
-  .alert-msg {
-    font-family: var(--mono); font-size: 12px; font-weight: 900; letter-spacing: 0.7px;
-    text-transform: uppercase; color: #fff1f2; line-height: 1.25;
+  .alert-txt { overflow: hidden; text-overflow: ellipsis; }
+  .alert-eta {
+    color: #fff; font-weight: 900; padding-left: 5px; margin-left: 2px;
+    border-left: 1px solid rgba(255, 255, 255, 0.22); flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
   }
-  .alert-banner.alert-kab .alert-msg { color: #fffbeb; }
-  .alert-bar {
-    margin-top: 5px; height: 2px; width: 100%; background: rgba(255, 255, 255, 0.12); overflow: hidden;
-  }
-  .alert-bar-fill {
-    height: 100%; width: 100%; background: #f43f5e; transform-origin: left center;
-  }
-  .alert-banner.alert-kab .alert-bar-fill { background: #f59e0b; }
 </style>
 </head>
 <body class="in-menu">
@@ -435,15 +432,8 @@
   </div>
 </div>
 
-<!-- Tactical Launch Alert Dispatch Banner -->
-<div class="alert-banner" id="alertBanner" aria-live="polite">
-  <div class="alert-top">
-    <span class="alert-tag-wrap"><span class="alert-led"></span><span id="alertTag">ППО // ТРИВОГА</span></span>
-    <span id="alertCode">061-RADAR</span>
-  </div>
-  <div class="alert-msg" id="alertMsg"></div>
-  <div class="alert-bar"><div class="alert-bar-fill" id="alertBarFill"></div></div>
-</div>
+<!-- Ultra-compact Tactical Launch Alert Ticker -->
+<div class="alert-banner" id="alertBanner" aria-live="polite"></div>
 
 <!-- Wave banner -->
 <div class="wave-toast" id="waveToast">
@@ -580,9 +570,10 @@
         ["ВОРОНЕЖ", "ЗАГРОЗА БАЛІСТИКИ З ВОРОНЕЖА"]
       ],
       kabAlerts: [
-        ["ПРИШИБ", "ПУСК КАБ З-ПІД ПРИШИБА"],
-        ["БУРЧАК", "ПУСК КАБ З-ПІД БУРЧАКА"]
+        ["ПРИШИБ", "ПУСК КАБ (×{n}) З-ПІД ПРИШИБА"],
+        ["БУРЧАК", "ПУСК КАБ (×{n}) З-ПІД БУРЧАКА"]
       ],
+      secUnit: "с",
       doubleKill: "DOUBLE KILL", tripleKill: "TRIPLE KILL", megaKill: "MEGA AIRBURST",
       plants: ["ПС-330", "ДніпроГЕС", "ТЕС"],
       legend: [
@@ -625,9 +616,10 @@
         ["ВОРОНЕЖ", "УГРОЗА БАЛЛИСТИКИ ИЗ ВОРОНЕЖА"]
       ],
       kabAlerts: [
-        ["ПРИШИБ", "ПУСК КАБ ИЗ-ПОД ПРИШИБА"],
-        ["БУРЧАК", "ПУСК КАБ ИЗ-ПОД БУРЧАКА"]
+        ["ПРИШИБ", "ПУСК КАБ (×{n}) ИЗ-ПОД ПРИШИБА"],
+        ["БУРЧАК", "ПУСК КАБ (×{n}) ИЗ-ПОД БУРЧАКА"]
       ],
+      secUnit: "с",
       doubleKill: "DOUBLE KILL", tripleKill: "TRIPLE KILL", megaKill: "MEGA AIRBURST",
       plants: ["ПС-330", "ДнепроГЭС", "ТЭС"],
       legend: [
@@ -670,9 +662,10 @@
         ["VORONEZH", "BALLISTIC THREAT FROM VORONEZH"]
       ],
       kabAlerts: [
-        ["PRYSHYB", "KAB LAUNCH NEAR PRYSHYB"],
-        ["BURCHAK", "KAB LAUNCH NEAR BURCHAK"]
+        ["PRYSHYB", "KAB SALVO (×{n}) NEAR PRYSHYB"],
+        ["BURCHAK", "KAB SALVO (×{n}) NEAR BURCHAK"]
       ],
+      secUnit: "s",
       doubleKill: "DOUBLE KILL", tripleKill: "TRIPLE KILL", megaKill: "MEGA AIRBURST",
       plants: ["Sub-330", "DniproGES", "Thermal"],
       legend: [
@@ -1356,13 +1349,14 @@
     const el = $("waveToast");
     el.classList.add("show");
     clearTimeout(showWaveBanner._t);
-    showWaveBanner._t = setTimeout(() => el.classList.remove("show"), 2400);
+    showWaveBanner._t = setTimeout(() => el.classList.remove("show"), 1650);
   }
 
   function startWave(w) {
     state.wave = w;
     state.waveRemainingToSpawn = 7 + Math.floor(w * 2.8);
-    state.waveKabSent = 0;
+    state.waveSpawnedCount = 0;
+    state.waveKabPacks = 0;
     state.waveBallisticSent = 0;
     state.spawnTimer = 0.65;
     sfx.waveStart();
@@ -1377,33 +1371,60 @@
     updateHud();
   }
 
-  let activeAlertKind = null;
-  function showThreatAlert(kind, tag, msg, durMs = 2200) {
-    // Ballistic threat always has top priority over KAB alert
-    if (kind === "kab" && activeAlertKind === "ballistic") return;
-    activeAlertKind = kind;
+  let nextSalvoId = 1;
+  let lastAlertSig = "";
+  function syncAlertTicker() {
     const el = $("alertBanner");
-    const fill = $("alertBarFill");
-    $("alertTag").textContent = tag;
-    $("alertMsg").textContent = msg;
-    el.classList.toggle("alert-kab", kind === "kab");
-    el.classList.add("show");
-    fill.style.transition = "none";
-    fill.style.transform = "scaleX(1)";
-    void fill.offsetWidth;
-    fill.style.transition = `transform ${durMs}ms linear`;
-    fill.style.transform = "scaleX(0)";
-    clearTimeout(showThreatAlert._t);
-    showThreatAlert._t = setTimeout(() => {
-      el.classList.remove("show");
-      activeAlertKind = null;
-    }, durMs);
+    if (state.mode !== "playing") {
+      if (lastAlertSig !== "") { el.innerHTML = ""; lastAlertSig = ""; }
+      return;
+    }
+    // Group active ballistic & KAB warnings into ultra-compact single-line strips (max 2 lines)
+    const rows = [];
+    // 1) Soonest ballistic warning (top priority)
+    let soonBallistic = null;
+    for (const wn of state.warnings) {
+      if (wn.kind === "ballistic" && (!soonBallistic || wn.timer < soonBallistic.timer)) soonBallistic = wn;
+    }
+    if (soonBallistic) {
+      const sec = Math.max(1, Math.ceil(soonBallistic.timer));
+      rows.push({ kind: "ballistic", msg: soonBallistic.alertMsg, sec, imminent: soonBallistic.timer <= 2.2 });
+    }
+    // 2) Soonest KAB salvo pack (grouped by salvoId so 4-5 bombs show as ONE crisp line!)
+    const kabPacks = new Map();
+    for (const wn of state.warnings) {
+      if (wn.kind !== "kab") continue;
+      const sid = wn.salvoId || 0;
+      const cur = kabPacks.get(sid);
+      if (!cur) kabPacks.set(sid, { count: 1, minT: wn.timer, msgTpl: wn.alertMsg });
+      else { cur.count += 1; if (wn.timer < cur.minT) cur.minT = wn.timer; }
+    }
+    let soonKab = null;
+    for (const pack of kabPacks.values()) {
+      if (!soonKab || pack.minT < soonKab.minT) soonKab = pack;
+    }
+    if (soonKab) {
+      const sec = Math.max(1, Math.ceil(soonKab.minT));
+      rows.push({
+        kind: "kab",
+        msg: soonKab.msgTpl.replace("{n}", String(soonKab.count)),
+        sec,
+        imminent: soonKab.minT <= 2.0
+      });
+    }
+    const sig = rows.map((r) => `${r.kind}:${r.msg}:${r.sec}:${r.imminent ? 1 : 0}`).join("|");
+    if (sig === lastAlertSig) return;
+    lastAlertSig = sig;
+    el.innerHTML = rows.map((r) =>
+      `<div class="alert-chip${r.kind === "kab" ? " alert-kab" : ""}${r.imminent ? " imminent" : ""}">` +
+      `<span class="alert-led"></span><span class="alert-txt">${r.msg}</span>` +
+      `<span class="alert-eta">${r.sec}${T.secUnit}</span></div>`
+    ).join("");
   }
 
   function hideThreatAlert() {
-    clearTimeout(showThreatAlert._t);
-    activeAlertKind = null;
-    $("alertBanner").classList.remove("show");
+    lastAlertSig = "";
+    $("alertBanner").innerHTML = "";
   }
 
   function startGame() {
@@ -1436,21 +1457,24 @@
     const target = alive[Math.floor(Math.random() * alive.length)];
     const w = state.wave;
 
+    state.waveSpawnedCount = (state.waveSpawnedCount || 0) + 1;
     let kind = forcedKind;
     if (!kind) {
-      // Guarantee signature threats appear on their introduction waves
-      if (w >= 5 && state.waveBallisticSent === 0 && state.waveRemainingToSpawn <= Math.max(3, Math.floor((7 + w * 2.8) * 0.5))) {
+      const maxBallistic = w >= 7 ? 2 : (w >= 5 ? 1 : 0);
+      const maxKabPacks = w >= 6 ? 2 : (w >= 3 ? 1 : 0);
+      // Trigger long-lead Ballistic & KAB salvo alerts EARLY in the wave so the 10-20s flight time unfolds while fighting Shaheds!
+      if (w >= 5 && state.waveBallisticSent === 0 && state.waveSpawnedCount >= 2) {
         kind = "ballistic";
-      } else if (w >= 3 && state.waveKabSent === 0 && state.waveRemainingToSpawn <= Math.max(4, Math.floor((7 + w * 2.8) * 0.6))) {
+      } else if (w >= 3 && state.waveKabPacks === 0 && state.waveSpawnedCount >= 2) {
         kind = "kab";
       } else {
         const r = Math.random();
-        if (w >= 5 && r < Math.min(0.14, 0.06 + (w - 5) * 0.015)) kind = "ballistic";
-        else if (w >= 4 && r < Math.min(0.26, 0.16 + (w - 4) * 0.018)) kind = "missile";
-        else if (w >= 3 && r < 0.39) kind = "kab";
-        else if (w >= 3 && r < 0.51) kind = "heavy";
-        else if (w >= 3 && r < 0.60) kind = "decoy";
-        else if (w >= 2 && r < 0.78) kind = "jet";
+        if (w >= 5 && state.waveBallisticSent < maxBallistic && r < 0.09) kind = "ballistic";
+        else if (w >= 4 && r < Math.min(0.24, 0.14 + (w - 4) * 0.018)) kind = "missile";
+        else if (w >= 3 && state.waveKabPacks < maxKabPacks && r < 0.30) kind = "kab";
+        else if (w >= 3 && r < 0.44) kind = "heavy";
+        else if (w >= 3 && r < 0.54) kind = "decoy";
+        else if (w >= 2 && r < 0.74) kind = "jet";
         else kind = "shahed";
       }
     }
@@ -1462,31 +1486,40 @@
     if (kind === "ballistic") {
       state.waveBallisticSent = (state.waveBallisticSent || 0) + 1;
       const [originTag, alertMsg] = T.ballisticAlerts[Math.random() < 0.5 ? 0 : 1];
-      // Near-vertical steep ballistic reentry corridor directly above target plant
+      const delay = 10 + Math.random() * 10; // Realistic 10-20s ballistic flight warning!
       sx = Math.max(30, Math.min(W - 30, target.x + (Math.random() - 0.5) * 64));
-      showThreatAlert("ballistic", T.alertTagBallistic, alertMsg, 2400);
-      sfx.ballisticWarn(sx);
-      haptic("notify", "error");
+      sfx.waveStart(); // crisp initial radar alert ping
+      haptic("impact", "medium");
       state.warnings.push({
-        kind: "ballistic", origin: originTag, x: sx, targetId: target.id,
-        timer: 1.75, maxTimer: 1.75, speed: baseSpeed * 3.1
+        kind: "ballistic", origin: originTag, alertMsg, x: sx, targetId: target.id,
+        timer: delay, maxTimer: delay, speed: baseSpeed * 3.1, terminalWarned: false
       });
+      syncAlertTicker();
       return;
     }
 
     if (kind === "kab") {
-      state.waveKabSent = (state.waveKabSent || 0) + 1;
-      const [originTag, alertMsg] = T.kabAlerts[Math.random() < 0.5 ? 0 : 1];
-      // Glide bomb released from an offset flank so it arcs smoothly into target
-      const side = target.x < W * 0.5 ? 1 : -1;
-      sx = startX !== null ? sx : Math.max(28, Math.min(W - 28, target.x + side * (W * 0.24 + Math.random() * W * 0.18)));
-      showThreatAlert("kab", T.alertTagKab, alertMsg, 1950);
-      sfx.kabDrop(sx);
+      state.waveKabPacks = (state.waveKabPacks || 0) + 1;
+      const [originTag, alertMsgTpl] = T.kabAlerts[Math.random() < 0.5 ? 0 : 1];
+      const packCount = Math.random() < 0.5 ? 4 : 5; // Salvo of 4-5 KAB glide bombs!
+      const delay = 10 + Math.random() * 10; // Realistic 10-20s glide approach after aircraft launch!
+      const salvoId = nextSalvoId++;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const baseAnchorX = side < 0 ? (28 + Math.random() * W * 0.2) : (W - 28 - Math.random() * W * 0.2);
+      const startPlantIdx = Math.floor(Math.random() * alive.length);
+      sfx.waveStart();
       haptic("impact", "light");
-      state.warnings.push({
-        kind: "kab", origin: originTag, x: sx, targetId: target.id,
-        timer: 1.15, maxTimer: 1.15, speed: baseSpeed * 1.18
-      });
+      for (let k = 0; k < packCount; k++) {
+        const bombTarget = alive[(startPlantIdx + k) % alive.length];
+        const bx = Math.max(24, Math.min(W - 24, baseAnchorX + (k - (packCount - 1) * 0.5) * 26));
+        const bDelay = delay + k * 0.55; // tight staggered echelon salvo
+        state.warnings.push({
+          kind: "kab", salvoId, isLead: k === 0, origin: originTag, alertMsg: alertMsgTpl,
+          x: bx, targetId: bombTarget.id,
+          timer: bDelay, maxTimer: bDelay, speed: baseSpeed * 0.94, terminalWarned: false
+        });
+      }
+      syncAlertTicker();
       return;
     }
 
@@ -1966,10 +1999,22 @@
       updateHud();
     }
 
-    // Incoming ballistic / cruise missile / KAB glide-bomb warnings -> launch
+    // Incoming ballistic / cruise missile / KAB glide-bomb warnings -> terminal cue & launch
     for (let i = state.warnings.length - 1; i >= 0; i--) {
       const wn = state.warnings[i];
       wn.timer -= dt;
+      // Play urgent terminal approach audio right before entry (last ~1.8s)
+      if (!wn.terminalWarned) {
+        if (wn.kind === "ballistic" && wn.timer <= 1.9) {
+          wn.terminalWarned = true;
+          sfx.ballisticWarn(wn.x);
+          haptic("notify", "error");
+        } else if (wn.kind === "kab" && wn.isLead && wn.timer <= 1.5) {
+          wn.terminalWarned = true;
+          sfx.kabDrop(wn.x);
+          haptic("impact", "medium");
+        }
+      }
       if (wn.timer <= 0) {
         const target = state.plants[wn.targetId] && state.plants[wn.targetId].hp > 0
           ? state.plants[wn.targetId]
@@ -2012,6 +2057,7 @@
         state.warnings.splice(i, 1);
       }
     }
+    syncAlertTicker();
 
     // Update enemies
     for (let i = state.enemies.length - 1; i >= 0; i--) {
@@ -2932,54 +2978,41 @@
       ctx.restore();
     }
 
-    // Incoming Ballistic / Cruise Missile / KAB Glide Bomb radar warnings
+    // Incoming Ballistic / Cruise Missile / KAB Glide Bomb radar markers (ONLY final 2.0s so sky stays uncluttered!)
     for (const wn of state.warnings) {
+      if ((wn.kind === "ballistic" && wn.timer > 2.0) || (wn.kind === "kab" && wn.timer > 1.7)) continue;
       const pulse = 0.5 + 0.5 * Math.sin(state.time * (wn.kind === "ballistic" ? 38 : 28));
       const target = state.plants[wn.targetId];
       if (wn.kind === "ballistic") {
-        // High-priority pulsing crimson-white ballistic impact corridor + ground target crosshair
+        // Pulsing crimson reentry line + compact target ring on endangered plant during final 2s
         if (target) {
-          ctx.strokeStyle = `rgba(244, 63, 94, ${0.42 + pulse * 0.55})`;
-          ctx.setLineDash([10, 6]); ctx.lineWidth = 2.6;
-          ctx.beginPath(); ctx.moveTo(wn.x, 114); ctx.lineTo(target.x, target.y - 18); ctx.stroke();
+          ctx.strokeStyle = `rgba(244, 63, 94, ${0.38 + pulse * 0.5})`;
+          ctx.setLineDash([8, 6]); ctx.lineWidth = 2.0;
+          ctx.beginPath(); ctx.moveTo(wn.x, 78); ctx.lineTo(target.x, target.y - 18); ctx.stroke();
           ctx.setLineDash([]);
-          // Pulsing target crosshair right over the targeted power plant
-          const cr = 20 + pulse * 8;
-          ctx.strokeStyle = `rgba(254, 205, 211, ${0.55 + pulse * 0.45})`; ctx.lineWidth = 1.6;
+          const cr = 18 + pulse * 6;
+          ctx.strokeStyle = `rgba(254, 205, 211, ${0.5 + pulse * 0.45})`; ctx.lineWidth = 1.4;
           ctx.beginPath(); ctx.arc(target.x, target.y - 20, cr, 0, Math.PI * 2); ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(target.x - cr - 6, target.y - 20); ctx.lineTo(target.x - cr + 5, target.y - 20);
-          ctx.moveTo(target.x + cr - 5, target.y - 20); ctx.lineTo(target.x + cr + 6, target.y - 20);
-          ctx.stroke();
         }
-        // Tactical crimson-white ballistic vector tag below alert strip
-        const tagTxt = wn.origin ? `${T.warnBallistic} · ${wn.origin}` : T.warnBallistic;
-        const bw = Math.max(128, tagTxt.length * 7.2 + 22);
-        const bx = Math.max(bw * 0.5 + 8, Math.min(W - bw * 0.5 - 8, wn.x));
-        ctx.fillStyle = `rgba(225, 29, 72, ${0.8 + pulse * 0.2})`;
-        ctx.beginPath(); ctx.roundRect(bx - bw * 0.5, 96, bw, 20, 2); ctx.fill();
-        ctx.strokeStyle = "#fecdd3"; ctx.lineWidth = 1.1; ctx.stroke();
-        ctx.fillStyle = "#ffffff"; ctx.font = "900 10px ui-monospace, monospace"; ctx.textAlign = "center";
-        ctx.fillText(tagTxt, bx, 110);
+        const bx = Math.max(36, Math.min(W - 36, wn.x));
+        ctx.fillStyle = `rgba(225, 29, 72, ${0.82 + pulse * 0.18})`;
+        ctx.beginPath(); ctx.moveTo(bx, 79); ctx.lineTo(bx - 10, 64); ctx.lineTo(bx + 10, 64); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.font = "900 9.5px ui-monospace, monospace"; ctx.textAlign = "center";
+        ctx.fillText("!", bx, 74);
       } else if (wn.kind === "kab") {
-        // Curved dashed amber glide-bomb vector + compact origin badge
+        // Subtle dashed amber glide curve + tiny entry arrow during final 1.7s
         if (target) {
-          ctx.strokeStyle = `rgba(251, 191, 36, ${0.28 + pulse * 0.42})`;
-          ctx.setLineDash([6, 6]); ctx.lineWidth = 1.5;
+          ctx.strokeStyle = `rgba(251, 191, 36, ${0.22 + pulse * 0.32})`;
+          ctx.setLineDash([5, 6]); ctx.lineWidth = 1.2;
           ctx.beginPath();
-          ctx.moveTo(wn.x, 112);
+          ctx.moveTo(wn.x, 72);
           ctx.quadraticCurveTo((wn.x + target.x) * 0.5, groundY * 0.28, target.x, target.y - 18);
           ctx.stroke();
           ctx.setLineDash([]);
         }
-        const tagTxt = wn.origin ? `${T.warnKab} · ${wn.origin}` : T.warnKab;
-        const bw = Math.max(88, tagTxt.length * 6.8 + 18);
-        const bx = Math.max(bw * 0.5 + 8, Math.min(W - bw * 0.5 - 8, wn.x));
-        ctx.fillStyle = `rgba(180, 83, 9, ${0.78 + pulse * 0.22})`;
-        ctx.beginPath(); ctx.roundRect(bx - bw * 0.5, 96, bw, 19, 2); ctx.fill();
-        ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1; ctx.stroke();
-        ctx.fillStyle = "#fffbeb"; ctx.font = "900 10px ui-monospace, monospace"; ctx.textAlign = "center";
-        ctx.fillText(tagTxt, bx, 109);
+        const bx = Math.max(24, Math.min(W - 24, wn.x));
+        ctx.fillStyle = `rgba(217, 119, 6, ${0.78 + pulse * 0.22})`;
+        ctx.beginPath(); ctx.moveTo(bx, 74); ctx.lineTo(bx - 7, 63); ctx.lineTo(bx + 7, 63); ctx.closePath(); ctx.fill();
       } else {
         ctx.strokeStyle = `rgba(244, 63, 94, ${0.28 + pulse * 0.5})`;
         ctx.setLineDash([7, 5]); ctx.lineWidth = 1.8;
@@ -3209,10 +3242,12 @@
       state.mode = "paused";
       state.pointerDown = false;
       updateDroneHum();
+      syncAlertTicker();
       $("pauseOverlay").classList.remove("hidden");
     } else if (state.mode === "paused") {
       state.mode = "playing";
       $("pauseOverlay").classList.add("hidden");
+      syncAlertTicker();
       lastTs = performance.now();
     }
   }
