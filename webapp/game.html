@@ -644,7 +644,7 @@
   const ctx = canvas.getContext("2d");
   let W = 400, H = 700, DPR = 1, groundY = 586, riverH = 26;
   let stars = [], buildings = [], clouds = [], raindrops = [];
-  let concretePat = null, cloudSprite = null;
+  let concretePat = null, cloudSprite = null, moonSprite = null;
 
   function buildProceduralTextures() {
     // 1. Concrete micro-grain pattern for DniproGES & cooling towers
@@ -679,6 +679,20 @@
       clx.beginPath(); clx.arc(bx, by, br, 0, Math.PI * 2); clx.fill();
     }
     cloudSprite = cl;
+
+    // 3. True transparent crescent moon sprite (zero dark cutout artifact over halo)
+    const mn = document.createElement("canvas");
+    mn.width = 48; mn.height = 48;
+    const mnx = mn.getContext("2d");
+    const mg = mnx.createRadialGradient(21, 21, 2, 24, 24, 15);
+    mg.addColorStop(0, "rgba(248, 250, 252, 0.96)");
+    mg.addColorStop(1, "rgba(203, 213, 225, 0.82)");
+    mnx.fillStyle = mg;
+    mnx.beginPath(); mnx.arc(24, 24, 13.5, 0, Math.PI * 2); mnx.fill();
+    mnx.globalCompositeOperation = "destination-out";
+    mnx.beginPath(); mnx.arc(29.5, 20.8, 12.2, 0, Math.PI * 2); mnx.fill();
+    mnx.globalCompositeOperation = "source-over";
+    moonSprite = mn;
   }
 
   function initScenery() {
@@ -1684,17 +1698,15 @@
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle crescent moon & atmospheric halo
+    // Crisp crescent moon & soft atmospheric halo
     const mx = W * 0.84, my = Math.max(76, H * 0.14);
-    const moonGlow = ctx.createRadialGradient(mx, my, 8, mx, my, 76);
-    moonGlow.addColorStop(0, "rgba(186, 230, 253, 0.22)");
+    const moonGlow = ctx.createRadialGradient(mx, my, 6, mx, my, 82);
+    moonGlow.addColorStop(0, "rgba(186, 230, 253, 0.24)");
+    moonGlow.addColorStop(0.5, "rgba(147, 197, 253, 0.08)");
     moonGlow.addColorStop(1, "rgba(186, 230, 253, 0)");
     ctx.fillStyle = moonGlow;
-    ctx.beginPath(); ctx.arc(mx, my, 76, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "rgba(226, 232, 240, 0.85)";
-    ctx.beginPath(); ctx.arc(mx, my, 13, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#070f20";
-    ctx.beginPath(); ctx.arc(mx + 5, my - 3, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(mx, my, 82, 0, Math.PI * 2); ctx.fill();
+    if (moonSprite) ctx.drawImage(moonSprite, mx - 24, my - 24);
 
     // Twinkling stars
     for (const st of stars) {
@@ -1748,13 +1760,18 @@
       ctx.fill();
     }
 
-    // Lingering flak & steam smoke clouds
+    // Soft volumetric lingering flak & steam smoke puffs
     for (const sm of state.smokePuffs) {
       const a = Math.max(0, sm.life / sm.maxLife);
+      const rad = Math.max(4, sm.curR || sm.r);
       ctx.save();
       ctx.globalAlpha = a;
-      ctx.fillStyle = sm.color;
-      ctx.beginPath(); ctx.arc(sm.x, sm.y, sm.curR || sm.r, 0, Math.PI * 2); ctx.fill();
+      const sg = ctx.createRadialGradient(sm.x - rad * 0.15, sm.y - rad * 0.12, rad * 0.08, sm.x, sm.y, rad);
+      sg.addColorStop(0, sm.color);
+      sg.addColorStop(0.55, sm.color);
+      sg.addColorStop(1, "rgba(15, 23, 42, 0)");
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.arc(sm.x, sm.y, rad, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
 
@@ -1784,17 +1801,41 @@
     ctx.fillStyle = waterGrad;
     ctx.fillRect(0, groundY, W, H - groundY);
 
-    // Animated water shimmer reflecting living plants & sky flashes
+    // Animated Dnipro water shimmer reflecting living plants, moon & explosions
+    for (let r = 0; r < 6; r++) {
+      const wy = groundY + 6 + r * 7;
+      const mw = 22 - r * 2.5 + Math.sin(state.time * 3.2 + r * 1.4) * 5;
+      ctx.fillStyle = `rgba(186, 230, 253, ${0.14 - r * 0.018})`;
+      ctx.fillRect(mx - mw * 0.5, wy, mw, 1.8);
+    }
     for (const p of state.plants) {
       if (p.hp <= 0) continue;
-      for (let r = 0; r < 5; r++) {
-        const wy = groundY + 4 + r * 5;
-        const ww = 34 - r * 4 + Math.sin(state.time * 5 + r + p.id) * 6;
-        ctx.fillStyle = p.kind === "ges" ? "rgba(251, 191, 36, 0.14)" : "rgba(56, 189, 248, 0.14)";
-        ctx.fillRect(p.x - ww * 0.5, wy, ww, 2);
+      for (let r = 0; r < 7; r++) {
+        const wy = groundY + 5 + r * 6;
+        const ww = 46 - r * 4.5 + Math.sin(state.time * 4.6 + r * 1.1 + p.id) * 8;
+        const alpha = (0.26 - r * 0.028) * (p.hp === 1 ? 0.65 : 1);
+        ctx.fillStyle = p.kind === "ges"
+          ? `rgba(251, 191, 36, ${alpha})`
+          : `rgba(56, 189, 248, ${alpha})`;
+        ctx.fillRect(p.x - ww * 0.5, wy, ww, 2.2);
+      }
+      if (p.kind === "tes") {
+        // Red aviation stack glint on the water
+        for (let r = 0; r < 4; r++) {
+          const wy = groundY + 7 + r * 8;
+          ctx.fillStyle = `rgba(248, 113, 113, ${0.18 - r * 0.035})`;
+          ctx.fillRect(p.x + 26 + Math.sin(state.time * 5 + r) * 3, wy, 9 - r, 1.8);
+        }
       }
     }
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.26)"; ctx.lineWidth = 1.4;
+    // Gentle dark-blue horizontal water ripples
+    ctx.fillStyle = "rgba(148, 163, 184, 0.055)";
+    for (let r = 0; r < 10; r++) {
+      const rx = ((r * 137 + state.time * (10 + (r % 3) * 5)) % (W + 80)) - 40;
+      const ry = groundY + 8 + ((r * 19) % Math.max(24, H - groundY - 14));
+      ctx.fillRect(rx, ry, 28 + (r % 4) * 14, 1.4);
+    }
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.32)"; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(0, groundY); ctx.lineTo(W, groundY); ctx.stroke();
 
     // Power plants, turrets & brass casings
