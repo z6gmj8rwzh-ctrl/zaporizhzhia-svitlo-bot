@@ -245,36 +245,6 @@
     justify-content: center; cursor: default;
   }
   .si-buy:disabled { cursor: not-allowed; }
-
-  /* Blackout Emergency Base Restore Panel */
-  .revive-box {
-    background: rgba(6, 20, 14, 0.85);
-    border: 1px solid rgba(34, 197, 94, 0.45); border-left: 3px solid #22c55e;
-    border-radius: 2px; padding: 10px 11px; margin-bottom: 10px;
-  }
-  .revive-box.locked {
-    background: rgba(15, 19, 28, 0.8);
-    border-color: rgba(71, 85, 105, 0.45); border-left-color: #64748b;
-  }
-  .revive-meta {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    font-family: var(--mono); font-size: 10px; font-weight: 800; letter-spacing: 0.6px;
-    text-transform: uppercase; color: #86efac; margin-bottom: 7px;
-  }
-  .revive-box.locked .revive-meta { color: var(--muted); }
-  .revive-btn {
-    width: 100%; border: none; cursor: pointer; padding: 12px 14px;
-    font-family: var(--mono); font-size: 12.5px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase;
-    color: #041209;
-    background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
-    clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
-    transition: filter 0.12s, transform 0.08s;
-  }
-  .revive-btn:hover { filter: brightness(1.08); }
-  .revive-btn:active { transform: translateY(1px); }
-  .revive-btn:disabled {
-    background: rgba(30, 41, 59, 0.9); color: #64748b; cursor: not-allowed; filter: none;
-  }
   .gauge-head {
     display: flex; justify-content: space-between; align-items: center;
     font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.7px; margin-bottom: 5px;
@@ -597,6 +567,14 @@
     background: rgba(26, 16, 5, 0.78); color: #fef3c7;
     border-color: rgba(245, 158, 11, 0.62); border-left-color: #f59e0b;
   }
+  .alert-chip.alert-fab3000 {
+    background: rgba(64, 10, 14, 0.92); color: #fef08a;
+    border-color: rgba(251, 146, 60, 0.92); border-left: 3px solid #f97316;
+    animation: pulseWarn 0.42s infinite alternate;
+  }
+  .alert-chip.alert-fab3000 .alert-led {
+    background: #fb923c; box-shadow: 0 0 8px rgba(251, 146, 60, 1);
+  }
   .alert-chip.imminent {
     background: rgba(159, 18, 57, 0.9); border-color: #fda4af;
     animation: pulseWarn 0.35s infinite alternate;
@@ -750,13 +728,6 @@
       <div class="stat-tile"><div class="sl" id="tStatKills">ЗБИТО</div><div class="sv" id="goKills" style="color:#4ade80;">0</div></div>
       <div class="stat-tile"><div class="sl" id="tStatAcc">ТОЧНІСТЬ</div><div class="sv" id="goAcc" style="color:#cbd5e1;">0%</div></div>
     </div>
-    <div class="revive-box" id="reviveBox">
-      <div class="revive-meta">
-        <span id="tReviveHead">АВАРІЙНЕ ВІДНОВЛЕННЯ БАЗИ</span>
-        <span id="reviveBal">0 ₴</span>
-      </div>
-      <button class="revive-btn" id="btnRevive" type="button">ВІДНОВИТИ ТА ПРОДОВЖИТИ</button>
-    </div>
     <button class="cta-btn" id="btnRetry" type="button">ПОВТОРИТИ ВИЛІТ</button>
     <div class="lb-box">
       <div class="lb-title"><span id="tLbOverTitle">ТАБЛИЦЯ РЕКОРДІВ</span><span id="goRankTag"></span></div>
@@ -794,12 +765,11 @@
       emergReserve: "РЕЗЕРВ (+10)", adMiss: "ПРОМАХ",
       reloadShort: "ПЕРЕЗ.", reloadingLbl: "ПЕРЕЗАРЯДКА",
       patriotReloading: "PATRIOT ПЕРЕЗАРЯДЖАЄТЬСЯ", samReloaded: "ПЕРЕЗАРЯДЖЕНО",
-      reviveHead: "АВАРІЙНЕ ВІДНОВЛЕННЯ БАЗИ", reviveBtn: "ВІДНОВИТИ БАЗУ І ПРОДОВЖИТИ (-{cost} ₴)",
-      reviveNeed: "ПОТРІБНО {cost} ₴ (Є {bal} ₴)", gridRestored: "МЕРЕЖУ ВІДНОВЛЕНО // В БІЙ!",
+      repairBusy: "РЕМОНТ", repairDispatched: "БРИГАДА ВИЇХАЛА ({sec}с)",
       shopItems: {
         cannon: ["35-ММ GEPARD", "Швидкість вогню, охолодження, +15 снарядів та більший БК · Рів.4+ бронебій"],
         fortify: ["УКРІПЛЕННЯ СТАНЦІЙ", "Бетонні габіони та сітки · +1 макс. HP та +1 HP усім 3 станціям"],
-        repair: ["БРИГАДА РЕМОНТУ", "Терміново відновлює +1 HP пошкодженій або знищеній станції"],
+        repair: ["БРИГАДА РЕМОНТУ", "Наддорогий польовий ремонт +1 HP: 5с (легкі), 10с (важкі), 15с (руїни)"],
         manpads: ["ПЗРК STINGER", "Підтримка на флангах (+3 ракети) · 1 HP, довга перезарядка, БК платний"],
         irist: ["ЗРК IRIS-T SLM", "Вертикальний пуск (+2 ракети) · підтримка по КАБ/КР, БК докуповується"],
         nasams: ["ЗРК NASAMS", "Пускова AMRAAM (+2 ракети) · підтримка по важких цілях + заряд Patriot"]
@@ -822,23 +792,29 @@
       lbTitle: "РЕЙТИНГ ППО", lbSub: "РЕКОРДИ", lbEmpty: "Записів ще немає — вийдіть на 01 позицію",
       newRecord: "НОВИЙ РЕКОРД // ПОЗИЦІЯ #{rank}", rankTag: "ПОЗИЦІЯ #{rank}",
       waveFmt: "ХВИЛЯ {w}", waveSub1: "ЦІЛЬТЕСЬ НА УПЕРЕДЖЕННЯ ПЕРЕД ДРОНОМ",
-      waveSubJet: "УВАГА // РЕАКТИВНІ ЦІЛІ НА ВИСОКІЙ ШВИДКОСТІ",
-      waveSubHeavy: "ПУСК КАБІВ (УМПК) + БРОНЕДРОНИ ТА РЕБ",
-      waveSubMissile: "ТРИВОГА // КРИЛАТІ РАКЕТИ ТА КАБИ",
-      waveSubBallistic: "ЗАГРОЗА БАЛІСТИКИ + ГРОЗА // ТРИМАЙТЕ PATRIOT",
-      waveSubFog: "ГРОЗА // БАЛІСТИКА ТА МАСОВАНИЙ НАЛІТ",
-      waveSubHard: "КОМБІНОВАНА АТАКА // КАБИ · КР · БАЛІСТИКА",
+      waveSubJet: "УВАГА // РЕАКТИВНІ SHAHED-238 ТА ГЕРАНЬ-5",
+      waveSubHeavy: "ПУСК КАБІВ + БАНДЕРОЛЬ S8000 ТА БРОНЕДРОНИ",
+      waveSubMissile: "ТРИВОГА // ФАБ-3000 · КРИЛАТІ РАКЕТИ · БАНДЕРОЛІ",
+      waveSubBallistic: "ЗАЛП БАЛІСТИКИ (×2-3) + ФАБ-3000 // ТРИМАЙТЕ PATRIOT",
+      waveSubFog: "ГРОЗА // ЗАЛП БАЛІСТИКИ, КАБИ ТА МАСОВАНИЙ НАЛІТ",
+      waveSubHard: "МАСОВАНА АТАКА // ФАБ-3000 · БАЛІСТИКА · БАНДЕРОЛІ · ГЕРАНЬ-5",
       repaired: "+1 HP РЕМОНТ СТАНЦІЇ", decoyHit: "РЕБ // -COMBO", armorCrack: "БРОНЯ ПРОБИТА",
       kabDown: "КАБ ЗНИЩЕНО", ballisticDown: "БАЛІСТИКУ ПЕРЕХОПЛЕНО",
+      banderolDown: "БАНДЕРОЛЬ ЗНИЩЕНО", geran5Down: "ГЕРАНЬ-5 ЗНИЩЕНО",
+      fab3000Down: "ФАБ-3000 ЗНИЩЕНО!!", fab3000Impact: "УДАР ФАБ-3000 // БАЗУ ЗНИЩЕНО!",
       warnKab: "КАБ", warnBallistic: "БАЛІСТИКА",
       alertTagBallistic: "ППО // ТРИВОГА БАЛІСТИКИ", alertTagKab: "ППО // ТАКТИЧНА АВІАЦІЯ",
       ballisticAlerts: [
-        ["ТАГАНРОГ", "ЗАГРОЗА БАЛІСТИКИ З ТАГАНРОГА"],
-        ["ВОРОНЕЖ", "ЗАГРОЗА БАЛІСТИКИ З ВОРОНЕЖА"]
+        ["ТАГАНРОГ", "ЗАГРОЗА БАЛІСТИКИ (×{n}) З ТАГАНРОГА"],
+        ["ВОРОНЕЖ", "ЗАГРОЗА БАЛІСТИКИ (×{n}) З ВОРОНЕЖА"]
       ],
       kabAlerts: [
         ["ПРИШИБ", "ПУСК КАБ (×{n}) З-ПІД ПРИШИБА"],
         ["БУРЧАК", "ПУСК КАБ (×{n}) З-ПІД БУРЧАКА"]
+      ],
+      fab3000Alerts: [
+        ["ПРИШИБ", "ТРИВОГА // СКИД ФАБ-3000 З-ПІД ПРИШИБА"],
+        ["БУРЧАК", "ТРИВОГА // СКИД ФАБ-3000 З-ПІД БУРЧАКА"]
       ],
       secUnit: "с",
       timeNames: { night: "НІЧ", dawn: "СВІТАНОК", day: "ДЕНЬ", dusk: "ЗАХІД" },
@@ -848,10 +824,13 @@
       legend: [
         ["shahed", "SHAHED-136", "1 HP · гул мотора, зграя"],
         ["jet", "SHAHED-238", "1 HP · форсаж, 1.7× швидший"],
+        ["geran5", "ГЕРАНЬ-5", "2 HP · реактивний БПЛА (-2 HP)"],
+        ["banderol", "БАНДЕРОЛЬ S8000", "1 HP · міні-КР, розкриває крила (-2 HP)"],
         ["heavy", "БРОНЕДРОН", "2 HP · нищить станцію (-2 HP)"],
-        ["kab", "КАБ (УМПК)", "2 HP · тихе планування (-2 HP)"],
+        ["kab", "КАБ (УМПК)", "2 HP · пачка 4-6 шт (-2 HP)"],
+        ["fab3000", "ФАБ-3000 (УМПК)", "4 HP · 1 шт, знищує ВСЮ БАЗУ!"],
         ["missile", "КРИЛАТА РАКЕТА", "Надшвидка · упередження / Patriot"],
-        ["ballistic", "ІСКАНДЕР-М", "Отвісне пікірування · Patriot #1"],
+        ["ballistic", "ІСКАНДЕР-М", "Залп 2-3 шт · Patriot #1"],
         ["decoy", "ХИБНА ЦІЛЬ (?)", "РЕБ · не стріляти, гріє стволи"],
         ["patriot", "PATRIOT PAC-3", "4 ракети · перехоплює балістику"]
       ]
@@ -868,12 +847,11 @@
       emergReserve: "РЕЗЕРВ (+10)", adMiss: "ПРОМАХ",
       reloadShort: "ПЕРЕЗ.", reloadingLbl: "ПЕРЕЗАРЯДКА",
       patriotReloading: "PATRIOT НА ПЕРЕЗАРЯДКЕ", samReloaded: "ПЕРЕЗАРЯЖЕНО",
-      reviveHead: "АВАРИЙНОЕ ВОССТАНОВЛЕНИЕ БАЗЫ", reviveBtn: "ПОЧИНИТЬ БАЗУ И ПРОДОЛЖИТЬ (-{cost} ₴)",
-      reviveNeed: "НУЖНО {cost} ₴ (ЕСТЬ {bal} ₴)", gridRestored: "БАЗА ВОССТАНОВЛЕНА // В БОЙ!",
+      repairBusy: "РЕМОНТ", repairDispatched: "БРИГАДА ВЫЕХАЛА ({sec}с)",
       shopItems: {
         cannon: ["35-ММ GEPARD", "Темп огня, охлаждение, +15 снарядов и выше лимит БК · Ур.4+ пробитие"],
         fortify: ["УКРЕПЛЕНИЕ СТАНЦИЙ", "Бетонные габионы и сетки · +1 макс. HP и +1 HP всем 3 станциям"],
-        repair: ["БРИГАДА РЕМОНТА", "Срочно восстанавливает +1 HP повреждённой или уничтоженной станции"],
+        repair: ["БРИГАДА РЕМОНТА", "Очень дорогой полевой ремонт +1 HP: 5с (лёгкие), 10с (тяж.), 15с (руины)"],
         manpads: ["ПЗРК STINGER", "Поддержка на флангах (+3 ракеты) · 1 HP, долгий кд, БК платный"],
         irist: ["ЗРК IRIS-T SLM", "Вертикальный пуск (+2 ракеты) · поддержка по КАБ/КР, БК докупается"],
         nasams: ["ЗРК NASAMS", "Пусковая AMRAAM (+2 ракеты) · поддержка по тяжёлым + заряд Patriot"]
@@ -896,23 +874,29 @@
       lbTitle: "РЕЙТИНГ ПВО", lbSub: "РЕКОРДЫ", lbEmpty: "Записей пока нет — займите 01 строку",
       newRecord: "НОВЫЙ РЕКОРД // ПОЗИЦИЯ #{rank}", rankTag: "ПОЗИЦИЯ #{rank}",
       waveFmt: "ВОЛНА {w}", waveSub1: "ЦЕЛЬТЕСЬ НА УПРЕЖДЕНИЕ ПЕРЕД ДРОНОМ",
-      waveSubJet: "ВНИМАНИЕ // БЫСТРЫЕ РЕАКТИВНЫЕ ЦЕЛИ",
-      waveSubHeavy: "ПУСК КАБОВ (УМПК) + БРОНЕДРОНЫ И РЭБ",
-      waveSubMissile: "ТРЕВОГА // КРЫЛАТЫЕ РАКЕТЫ И КАБЫ",
-      waveSubBallistic: "УГРОЗА БАЛЛИСТИКИ + ГРОЗА // ДЕРЖИТЕ PATRIOT",
-      waveSubFog: "ГРОЗА // БАЛЛИСТИКА И МАССИРОВАННЫЙ НАЛЁТ",
-      waveSubHard: "КОМБИНИРОВАННАЯ АТАКА // КАБЫ · КР · БАЛЛИСТИКА",
+      waveSubJet: "ВНИМАНИЕ // РЕАКТИВНЫЕ SHAHED-238 И ГЕРАНЬ-5",
+      waveSubHeavy: "ПУСК КАБОВ + БАНДЕРОЛЬ S8000 И БРОНЕДРОНЫ",
+      waveSubMissile: "ТРЕВОГА // ФАБ-3000 · КРЫЛАТЫЕ РАКЕТЫ · БАНДЕРОЛИ",
+      waveSubBallistic: "ЗАЛП БАЛЛИСТИКИ (×2-3) + ФАБ-3000 // ДЕРЖИТЕ PATRIOT",
+      waveSubFog: "ГРОЗА // ЗАЛП БАЛЛИСТИКИ, КАБЫ И МАССИРОВАННЫЙ НАЛЁТ",
+      waveSubHard: "МАССИРОВАННАЯ АТАКА // ФАБ-3000 · БАЛЛИСТИКА · БАНДЕРОЛИ · ГЕРАНЬ-5",
       repaired: "+1 HP РЕМОНТ СТАНЦИИ", decoyHit: "РЭБ // -COMBO", armorCrack: "БРОНЯ ПРОБИТА",
       kabDown: "КАБ УНИЧТОЖЕН", ballisticDown: "БАЛЛИСТИКА ПЕРЕХВАЧЕНА",
+      banderolDown: "БАНДЕРОЛЬ СБИТА", geran5Down: "ГЕРАНЬ-5 СБИТА",
+      fab3000Down: "ФАБ-3000 УНИЧТОЖЕНА!!", fab3000Impact: "УДАР ФАБ-3000 // БАЗА УНИЧТОЖЕНА!",
       warnKab: "КАБ", warnBallistic: "БАЛЛИСТИКА",
       alertTagBallistic: "ПВО // ТРЕВОГА БАЛЛИСТИКИ", alertTagKab: "ПВО // ТАКТИЧЕСКАЯ АВИАЦИЯ",
       ballisticAlerts: [
-        ["ТАГАНРОГ", "УГРОЗА БАЛЛИСТИКИ ИЗ ТАГАНРОГА"],
-        ["ВОРОНЕЖ", "УГРОЗА БАЛЛИСТИКИ ИЗ ВОРОНЕЖА"]
+        ["ТАГАНРОГ", "УГРОЗА БАЛЛИСТИКИ (×{n}) ИЗ ТАГАНРОГА"],
+        ["ВОРОНЕЖ", "УГРОЗА БАЛЛИСТИКИ (×{n}) ИЗ ВОРОНЕЖА"]
       ],
       kabAlerts: [
         ["ПРИШИБ", "ПУСК КАБ (×{n}) ИЗ-ПОД ПРИШИБА"],
         ["БУРЧАК", "ПУСК КАБ (×{n}) ИЗ-ПОД БУРЧАКА"]
+      ],
+      fab3000Alerts: [
+        ["ПРИШИБ", "ТРЕВОГА // СБРОС ФАБ-3000 ИЗ-ПОД ПРИШИБА"],
+        ["БУРЧАК", "ТРЕВОГА // СБРОС ФАБ-3000 ИЗ-ПОД БУРЧАКА"]
       ],
       secUnit: "с",
       timeNames: { night: "НОЧЬ", dawn: "РАССВЕТ", day: "ДЕНЬ", dusk: "ЗАКАТ" },
@@ -922,10 +906,13 @@
       legend: [
         ["shahed", "SHAHED-136", "1 HP · гул мотора, стаями"],
         ["jet", "SHAHED-238", "1 HP · форсаж, в 1.7× быстрее"],
+        ["geran5", "ГЕРАНЬ-5", "2 HP · реактивный БПЛА (-2 HP)"],
+        ["banderol", "БАНДЕРОЛЬ S8000", "1 HP · мини-КР, крылья (-2 HP)"],
         ["heavy", "БРОНЕДРОН", "2 HP · сносит станцию (-2 HP)"],
-        ["kab", "КАБ (УМПК)", "2 HP · тихое планирование (-2 HP)"],
+        ["kab", "КАБ (УМПК)", "2 HP · пачка 4-6 шт (-2 HP)"],
+        ["fab3000", "ФАБ-3000 (УМПК)", "4 HP · 1 шт, сносит ВСЮ БАЗУ!"],
         ["missile", "КРЫЛАТАЯ РАКЕТА", "Сверхбыстрая · упреждение / Patriot"],
-        ["ballistic", "ИСКАНДЕР-М", "Отвесное пикирование · Patriot #1"],
+        ["ballistic", "ИСКАНДЕР-М", "Залп 2-3 шт · Patriot #1"],
         ["decoy", "ЛОЖНАЯ ЦЕЛЬ (?)", "РЭБ · не стрелять, сбивает комбо"],
         ["patriot", "PATRIOT PAC-3", "4 ракеты · перехват баллистики"]
       ]
@@ -942,12 +929,11 @@
       emergReserve: "RESERVE (+10)", adMiss: "MISS",
       reloadShort: "RLD", reloadingLbl: "RELOADING",
       patriotReloading: "PATRIOT RELOADING", samReloaded: "RELOADED",
-      reviveHead: "EMERGENCY BASE RESTORATION", reviveBtn: "REPAIR BASE & CONTINUE (-{cost} ₴)",
-      reviveNeed: "NEED {cost} ₴ (HAVE {bal} ₴)", gridRestored: "GRID RESTORED // BACK ONLINE!",
+      repairBusy: "REPAIRING", repairDispatched: "CREW DISPATCHED ({sec}s)",
       shopItems: {
         cannon: ["35MM GEPARD", "Faster fire, cooling, +15 shells & higher cap · Lv.4+ tight AP core"],
         fortify: ["FORTIFY STATIONS", "Concrete blast walls & cages · +1 max HP & +1 HP to all 3 plants"],
-        repair: ["REPAIR CREW", "Emergency restore +1 HP to most damaged or destroyed station"],
+        repair: ["REPAIR CREW", "Ultra-costly field repair +1 HP: 5s (light), 10s (heavy), 15s (ruins)"],
         manpads: ["MANPADS STINGER", "Flank support (+3 missiles) · 1 HP, slow reload, paid IR refills"],
         irist: ["IRIS-T SLM SAM", "Vertical-launch (+2 missiles) · support vs KAB/cruise, paid refills"],
         nasams: ["NASAMS AMRAAM", "6-cell launcher (+2 missiles) · heavy support + Patriot boost"]
@@ -970,23 +956,29 @@
       lbTitle: "LEADERBOARD", lbSub: "HIGH SCORES", lbEmpty: "No intercepts logged yet — claim #01",
       newRecord: "NEW RECORD // RANK #{rank}", rankTag: "RANK #{rank}",
       waveFmt: "WAVE {w}", waveSub1: "LEAD YOUR SHOTS AHEAD OF INCOMING DRONES",
-      waveSubJet: "WARNING // HIGH-SPEED JET DRONES",
-      waveSubHeavy: "KAB GLIDE BOMBS + ARMORED UAVS & DECOYS",
-      waveSubMissile: "ALERT // CRUISE MISSILES & KABS INBOUND",
-      waveSubBallistic: "BALLISTIC THREAT + STORM // READY PATRIOT",
-      waveSubFog: "STORM // BALLISTIC DIVE & HEAVY SWARM",
-      waveSubHard: "COMBINED ASSAULT // KABS · CRUISE · BALLISTIC",
+      waveSubJet: "WARNING // JET SHAHED-238 & GERAN-5 UAVS",
+      waveSubHeavy: "KAB SALVOS + S8000 BANDEROL & ARMORED UAVS",
+      waveSubMissile: "ALERT // FAB-3000 · CRUISE MISSILES · BANDEROLS",
+      waveSubBallistic: "BALLISTIC SALVO (×2-3) + FAB-3000 // READY PATRIOT",
+      waveSubFog: "STORM // BALLISTIC SALVO, KABS & HEAVY SWARM",
+      waveSubHard: "MASS ASSAULT // FAB-3000 · BALLISTIC · BANDEROL · GERAN-5",
       repaired: "+1 HP PLANT REPAIRED", decoyHit: "DECOY // -COMBO", armorCrack: "ARMOR CRACKED",
       kabDown: "KAB DESTROYED", ballisticDown: "BALLISTIC INTERCEPTED",
+      banderolDown: "BANDEROL DOWN", geran5Down: "GERAN-5 DOWN",
+      fab3000Down: "FAB-3000 DESTROYED!!", fab3000Impact: "FAB-3000 IMPACT // BASE WIPED!",
       warnKab: "KAB", warnBallistic: "BALLISTIC",
       alertTagBallistic: "AD // BALLISTIC ALERT", alertTagKab: "AD // TACTICAL AVIATION",
       ballisticAlerts: [
-        ["TAGANROG", "BALLISTIC THREAT FROM TAGANROG"],
-        ["VORONEZH", "BALLISTIC THREAT FROM VORONEZH"]
+        ["TAGANROG", "BALLISTIC SALVO (×{n}) FROM TAGANROG"],
+        ["VORONEZH", "BALLISTIC SALVO (×{n}) FROM VORONEZH"]
       ],
       kabAlerts: [
         ["PRYSHYB", "KAB SALVO (×{n}) NEAR PRYSHYB"],
         ["BURCHAK", "KAB SALVO (×{n}) NEAR BURCHAK"]
+      ],
+      fab3000Alerts: [
+        ["PRYSHYB", "ALERT // FAB-3000 DROP NEAR PRYSHYB"],
+        ["BURCHAK", "ALERT // FAB-3000 DROP NEAR BURCHAK"]
       ],
       secUnit: "s",
       timeNames: { night: "NIGHT", dawn: "DAWN", day: "DAY", dusk: "DUSK" },
@@ -996,10 +988,13 @@
       legend: [
         ["shahed", "SHAHED-136", "1 HP · 2-stroke swarm & weave"],
         ["jet", "SHAHED-238", "1 HP · jet afterburner, 1.7× speed"],
+        ["geran5", "GERAN-5", "2 HP · jet strike UAV (-2 HP)"],
+        ["banderol", "S8000 BANDEROL", "1 HP · mini-cruise, fold wings (-2 HP)"],
         ["heavy", "HEAVY UAV", "2 HP · destroys station (-2 HP)"],
-        ["kab", "KAB (UMPK)", "2 HP · silent glide arc (-2 HP)"],
+        ["kab", "KAB (UMPK)", "2 HP · 4-6 glide pack (-2 HP)"],
+        ["fab3000", "FAB-3000 (UMPK)", "4 HP · solo drop, WIPES ENTIRE BASE!"],
         ["missile", "CRUISE MISSILE", "Supersonic · lead or Patriot"],
-        ["ballistic", "ISKANDER-M", "Vertical reentry · Patriot #1"],
+        ["ballistic", "ISKANDER-M", "2-3 missile salvo · Patriot #1"],
         ["decoy", "EW DECOY (?)", "Chaff echo · do not fire"],
         ["patriot", "PATRIOT PAC-3", "4 interceptors · anti-ballistic"]
       ]
@@ -1012,8 +1007,11 @@
     soundOff: `<svg viewBox="0 0 24 24"><polygon points="4 9 9 9 14 5 14 19 9 15 4 15" fill="currentColor" stroke="none"/><line x1="17" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="17" y2="15"/></svg>`,
     shahed: `<svg viewBox="0 0 28 28"><path d="M14 4 L16 9 L25 21 L24 24 L21 22 L16 20 L12 20 L7 22 L4 24 L3 21 L12 9 Z" fill="#94a3b8"/><line x1="14" y1="2" x2="14" y2="5" stroke="#e2e8f0" stroke-width="1.3"/><line x1="10" y1="23" x2="18" y2="23" stroke="#f59e0b" stroke-width="1.5"/></svg>`,
     jet: `<svg viewBox="0 0 28 28"><path d="M14 4 L25 21 L23 23 L16 20 L12 20 L5 23 L3 21 Z" fill="#cbd5e1" stroke="#fb923c" stroke-width="0.9"/><polygon points="12,20 14,27 16,20" fill="#f59e0b"/></svg>`,
+    geran5: `<svg viewBox="0 0 28 28"><polygon points="3,16 12,11 16,11 25,16 24,18.5 16,15 12,15 4,18.5" fill="#64748b"/><path d="M14 3 Q16.2 6 16.2 10 L15.8 22 L12.2 22 L11.8 10 Q11.8 6 14 3 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.7"/><rect x="12.6" y="13" width="2.8" height="8" fill="#1e293b"/><polygon points="9,21.5 14,19.5 19,21.5 19,23 9,23" fill="#94a3b8"/><polygon points="12.6,22 14,27 15.4,22" fill="#f97316"/></svg>`,
+    banderol: `<svg viewBox="0 0 28 28"><rect x="2" y="11.5" width="24" height="2.8" rx="0.6" fill="#cbd5e1"/><path d="M14 2.5 Q16 5.5 16 9 L15.6 22.5 L12.4 22.5 L12 9 Q12 5.5 14 2.5 Z" fill="#94a3b8"/><rect x="12.1" y="7.5" width="3.8" height="1.8" fill="#f97316"/><polygon points="9.5,22 14,19.8 18.5,22 18.5,23.5 9.5,23.5" fill="#64748b"/><polygon points="12.8,22.5 14,27 15.2,22.5" fill="#38bdf8"/></svg>`,
     heavy: `<svg viewBox="0 0 28 28"><path d="M14 3 L18 10 L26 19 L25 23 L18 20 L16 23 L12 23 L10 20 L3 23 L2 19 L10 10 Z" fill="#a3a893" stroke="#f59e0b" stroke-width="1.1"/></svg>`,
     kab: `<svg viewBox="0 0 28 28"><rect x="3" y="12" width="22" height="3.2" fill="#cbd5e1"/><path d="M14 4 Q17 6 17 10 L16.2 21 L11.8 21 L11 10 Q11 6 14 4 Z" fill="#7c8777"/><rect x="10.5" y="21" width="7" height="3.5" fill="#475569"/><rect x="11.2" y="8" width="5.6" height="1.8" fill="#eab308"/></svg>`,
+    fab3000: `<svg viewBox="0 0 28 28"><polygon points="1.5,12 26.5,12 24.5,16 3.5,16" fill="#cbd5e1"/><path d="M14 2.5 Q19 4.5 19 10 L18 21.5 L10 21.5 L9 10 Q9 4.5 14 2.5 Z" fill="#5b6656" stroke="#fb923c" stroke-width="0.9"/><rect x="9.5" y="21" width="9" height="4" fill="#334155"/><rect x="9.4" y="6.8" width="9.2" height="1.8" fill="#eab308"/><rect x="9.5" y="9.4" width="9" height="1.5" fill="#ef4444"/></svg>`,
     missile: `<svg viewBox="0 0 28 28"><path d="M14 3 Q16.5 6 16.5 9 L16.5 22 L11.5 22 L11.5 9 Q11.5 6 14 3 Z" fill="#e2e8f0"/><polygon points="4,15 14,11 24,15 23,17 14,14 5,17" fill="#94a3b8"/><polygon points="9,23 14,20 19,23 19,24.5 9,24.5" fill="#64748b"/><rect x="11.6" y="9" width="4.8" height="1.6" fill="#dc2626"/></svg>`,
     ballistic: `<svg viewBox="0 0 28 28"><path d="M14 2 L17.5 13 L17.5 23 L10.5 23 L10.5 13 Z" fill="#f1f5f9"/><polygon points="14,2 15.8,8 12.2,8" fill="#1e293b"/><polygon points="7,23 11,19 17,19 21,23 21,25 7,25" fill="#64748b"/><path d="M9 7 Q14 0.5 19 7" fill="none" stroke="#fb7185" stroke-width="1.6"/></svg>`,
     decoy: `<svg viewBox="0 0 28 28"><path d="M14 5 L23 19 L14 16 L5 19 Z" fill="none" stroke="#c4b5fd" stroke-width="1.4" stroke-dasharray="2.5 2"/><text x="14" y="16" text-anchor="middle" fill="#e9d5ff" font-size="9" font-weight="800" font-family="monospace">?</text></svg>`,
@@ -1039,7 +1037,6 @@
   $("tShopTabSys").textContent = T.shopTabSys;
   $("tShopTabAmmo").textContent = T.shopTabAmmo;
   $("btnShopClose").textContent = T.shopClose;
-  $("tReviveHead").textContent = T.reviveHead;
   $("tSectorBar").textContent = T.sectorBar;
   $("tHeroKicker").textContent = T.heroKicker;
   $("tHeroSub").textContent = T.heroSub;
@@ -1189,30 +1186,38 @@
         b6 = w * 0.115926;
       }
 
-      // 1) Authentic Shahed-136 ("Moped" MD550 2-stroke 4-cyl) engine buzz synth
+      // 1) Authentic Shahed-136 ("Moped" MD550 2-stroke 4-cyl) engine buzz synth with 3rd harmonic exhaust rasp
       droneOsc = audioCtx.createOscillator();
       droneOsc2 = audioCtx.createOscillator();
+      const droneOsc3 = audioCtx.createOscillator();
+      const droneOsc3Gain = audioCtx.createGain();
       droneLfo = audioCtx.createOscillator();
       const lfoFm = audioCtx.createGain();
       const shaper = audioCtx.createWaveShaper();
-      shaper.curve = makeDistortionCurve(42);
+      shaper.curve = makeDistortionCurve(52);
       droneFilter1 = audioCtx.createBiquadFilter();
       droneFilter2 = audioCtx.createBiquadFilter();
       droneGain = audioCtx.createGain();
 
       droneOsc.type = "sawtooth"; droneOsc.frequency.value = 108;
       droneOsc2.type = "triangle"; droneOsc2.frequency.value = 54.2;
+      droneOsc3.type = "sawtooth"; droneOsc3.frequency.value = 216.5;
+      droneOsc3Gain.gain.value = 0.28;
       droneLfo.type = "sawtooth"; droneLfo.frequency.value = 23.5; // rough 2-stroke cylinder putt-putt
-      lfoFm.gain.value = 16;
+      lfoFm.gain.value = 19;
       droneLfo.connect(lfoFm);
       lfoFm.connect(droneOsc.frequency);
+      lfoFm.connect(droneOsc3.frequency);
 
-      droneFilter1.type = "bandpass"; droneFilter1.frequency.value = 340; droneFilter1.Q.value = 2.8;
-      droneFilter2.type = "lowpass"; droneFilter2.frequency.value = 880; droneFilter2.Q.value = 1.6;
+      droneFilter1.type = "bandpass"; droneFilter1.frequency.value = 340; droneFilter1.Q.value = 2.6;
+      droneFilter2.type = "lowpass"; droneFilter2.frequency.value = 940; droneFilter2.Q.value = 1.5;
       droneGain.gain.value = 0.0001;
+      audioCtx._droneOsc3 = droneOsc3;
 
       droneOsc.connect(shaper);
       droneOsc2.connect(shaper);
+      droneOsc3.connect(droneOsc3Gain);
+      droneOsc3Gain.connect(shaper);
       shaper.connect(droneFilter1);
       droneFilter1.connect(droneFilter2);
       droneFilter2.connect(droneGain);
@@ -1224,25 +1229,39 @@
       } else {
         droneGain.connect(dryBus);
       }
-      droneOsc.start(); droneOsc2.start(); droneLfo.start();
+      droneOsc.start(); droneOsc2.start(); droneOsc3.start(); droneLfo.start();
 
-      // 2) Authentic Turbojet / Cruise Missile roar + turbine whine continuous bed
+      // 2) Authentic Turbojet / Cruise / Geran-5 / Banderol roar + dual-harmonic compressor whine bed
       jetSrc = audioCtx.createBufferSource();
       jetSrc.buffer = pinkBuf;
       jetSrc.loop = true;
       jetFilter = audioCtx.createBiquadFilter();
-      jetFilter.type = "bandpass"; jetFilter.frequency.value = 620; jetFilter.Q.value = 0.9;
+      jetFilter.type = "bandpass"; jetFilter.frequency.value = 620; jetFilter.Q.value = 0.85;
+      const jetRumble = audioCtx.createBiquadFilter();
+      jetRumble.type = "lowpass"; jetRumble.frequency.value = 240;
+      const jetRumbleGain = audioCtx.createGain();
+      jetRumbleGain.gain.value = 0.55;
       jetWhine = audioCtx.createOscillator();
       jetWhine.type = "sine"; jetWhine.frequency.value = 2150;
+      const jetWhine2 = audioCtx.createOscillator();
+      jetWhine2.type = "triangle"; jetWhine2.frequency.value = 1340;
       jetWhineGain = audioCtx.createGain();
-      jetWhineGain.gain.value = 0.08;
+      jetWhineGain.gain.value = 0.075;
+      const jetWhine2Gain = audioCtx.createGain();
+      jetWhine2Gain.gain.value = 0.035;
       jetGain = audioCtx.createGain();
       jetGain.gain.value = 0.0001;
+      audioCtx._jetWhine2 = jetWhine2;
 
       jetSrc.connect(jetFilter);
       jetFilter.connect(jetGain);
+      jetSrc.connect(jetRumble);
+      jetRumble.connect(jetRumbleGain);
+      jetRumbleGain.connect(jetGain);
       jetWhine.connect(jetWhineGain);
       jetWhineGain.connect(jetGain);
+      jetWhine2.connect(jetWhine2Gain);
+      jetWhine2Gain.connect(jetGain);
       if (typeof audioCtx.createStereoPanner === "function") {
         jetPan = audioCtx.createStereoPanner();
         jetGain.connect(jetPan);
@@ -1251,7 +1270,7 @@
       } else {
         jetGain.connect(dryBus);
       }
-      jetSrc.start(); jetWhine.start();
+      jetSrc.start(); jetWhine.start(); jetWhine2.start();
 
       // 3) Continuous realistic outdoor rain & wind soundscape bed
       rainSrc = audioCtx.createBufferSource();
@@ -1381,9 +1400,12 @@
       if (e.kind === "shahed" || e.kind === "heavy") {
         propCount += 1;
         if (ratio > propMax) { propMax = ratio; propX = e.x; }
-      } else if (e.kind === "jet" || e.kind === "missile" || e.kind === "ballistic") {
+      } else if (e.kind === "jet" || e.kind === "geran5" || e.kind === "banderol" || e.kind === "missile" || e.kind === "ballistic") {
         jetCount += 1;
-        const weight = e.kind === "ballistic" ? 1.0 : (e.kind === "missile" ? Math.min(1, ratio * 1.25 + 0.2) : ratio);
+        const weight = e.kind === "ballistic" ? 1.0
+          : (e.kind === "missile" ? Math.min(1, ratio * 1.25 + 0.2)
+          : (e.kind === "banderol" ? Math.min(1, ratio * 1.15 + 0.14)
+          : (e.kind === "geran5" ? Math.min(1, ratio * 1.08 + 0.08) : ratio)));
         if (weight > jetMax) { jetMax = weight; jetX = e.x; }
       }
     }
@@ -1391,24 +1413,27 @@
     if (propCount === 0) {
       droneGain.gain.setTargetAtTime(0.0001, now, 0.12);
     } else {
-      const vol = Math.min(0.055, (0.012 + Math.pow(propMax, 1.35) * 0.038) * Math.min(1.45, 0.78 + propCount * 0.14));
-      const pitch = 96 + propMax * 38;
+      const vol = Math.min(0.06, (0.014 + Math.pow(propMax, 1.3) * 0.042) * Math.min(1.48, 0.8 + propCount * 0.14));
+      const pitch = 94 + propMax * 40;
       droneGain.gain.setTargetAtTime(vol, now, 0.09);
       droneOsc.frequency.setTargetAtTime(pitch, now, 0.09);
       droneOsc2.frequency.setTargetAtTime(pitch * 0.502, now, 0.09);
-      droneLfo.frequency.setTargetAtTime(21 + propMax * 8, now, 0.09);
-      droneFilter1.frequency.setTargetAtTime(270 + propMax * 480, now, 0.09);
-      droneFilter2.frequency.setTargetAtTime(620 + propMax * 740, now, 0.09);
+      if (audioCtx._droneOsc3) audioCtx._droneOsc3.frequency.setTargetAtTime(pitch * 2.01, now, 0.09);
+      droneLfo.frequency.setTargetAtTime(21 + propMax * 9, now, 0.09);
+      droneFilter1.frequency.setTargetAtTime(270 + propMax * 520, now, 0.09);
+      droneFilter2.frequency.setTargetAtTime(640 + propMax * 820, now, 0.09);
       if (dronePan) dronePan.pan.setTargetAtTime(Math.max(-0.85, Math.min(0.85, (propX / Math.max(1, W)) * 2 - 1)), now, 0.12);
     }
-    // Jet / Cruise Missile screaming turbojet roar + compressor whine
+    // Jet / Geran-5 / Banderol / Cruise Missile screaming turbojet roar + compressor whine
     if (jetCount === 0) {
       jetGain.gain.setTargetAtTime(0.0001, now, 0.1);
     } else {
-      const jVol = Math.min(0.11, 0.025 + Math.pow(jetMax, 1.1) * 0.075);
+      const jVol = Math.min(0.12, 0.028 + Math.pow(jetMax, 1.08) * 0.082);
       jetGain.gain.setTargetAtTime(jVol, now, 0.08);
-      jetFilter.frequency.setTargetAtTime(460 + jetMax * 1150, now, 0.08);
-      jetWhine.frequency.setTargetAtTime(2450 - jetMax * 580, now, 0.1); // realistic Doppler pitch drop
+      jetFilter.frequency.setTargetAtTime(440 + jetMax * 1240, now, 0.08);
+      const whineF = 2580 - jetMax * 640;
+      jetWhine.frequency.setTargetAtTime(whineF, now, 0.1); // realistic Doppler pitch drop
+      if (audioCtx._jetWhine2) audioCtx._jetWhine2.frequency.setTargetAtTime(whineF * 0.62, now, 0.1);
       if (jetPan) jetPan.pan.setTargetAtTime(Math.max(-0.85, Math.min(0.85, (jetX / Math.max(1, W)) * 2 - 1)), now, 0.1);
     }
   }
@@ -1416,32 +1441,36 @@
   const sfx = {
     fire: (x) => {
       // Realistic Gepard 35mm Oerlikon KDA twin autocannon:
-      // sub-bass breech punch + supersonic muzzle crack + metallic bolt cycling clack + urban echo
-      const v = 0.93 + Math.random() * 0.14;
-      playTone(118 * v, 34 * v, 0.095, "triangle", 0.24, x, { saturate: true, reverb: 0.45 });
-      playNoise(0.028, 0.22, "highpass", 2200 * v, 900 * v, 0.8, x, { attack: 0.001, saturate: true, reverb: 0.5 });
-      playNoise(0.09, 0.18, "bandpass", 680 * v, 210 * v, 1.2, x, { pink: true, reverb: 0.45 });
-      // Metallic breech bolt clack 22ms later
-      playNoise(0.018, 0.07, "bandpass", 4100 * v, 2600, 4.5, x, { delay: 0.022, attack: 0.001, reverb: 0.08 });
+      // punchy breech sub-thump + supersonic muzzle whip crack + blast body + bolt cycle + brass shell clink + urban echo
+      const v = 0.92 + Math.random() * 0.16;
+      playTone(124 * v, 31 * v, 0.105, "triangle", 0.25, x, { saturate: true, reverb: 0.48 });
+      playNoise(0.022, 0.26, "highpass", 2650 * v, 1100 * v, 0.75, x, { attack: 0.0008, saturate: true, reverb: 0.52 });
+      playNoise(0.11, 0.2, "bandpass", 640 * v, 185 * v, 1.15, x, { pink: true, reverb: 0.5 });
+      // Mechanical breech bolt-carrier cycle clack (20ms) + ejected 35mm brass casing ping (145ms)
+      playNoise(0.017, 0.075, "bandpass", 4200 * v, 2500, 4.6, x, { delay: 0.02, attack: 0.001, reverb: 0.08 });
+      playTone(5400 * v, 4950 * v, 0.038, "sine", 0.016, x, { delay: 0.14 + Math.random() * 0.04, attack: 0.001, reverb: 0.12 });
     },
     burst: (x) => {
-      // Realistic 35mm AHEAD / flak sky airburst:
-      // sharp shockwave snap + tight fiery concussive thump + whistling shrapnel scatter + night-sky reverb
-      const v = 0.92 + Math.random() * 0.16;
-      playNoise(0.026, 0.24, "highpass", 2800 * v, 1100, 0.7, x, { attack: 0.001, saturate: true, reverb: 0.65 });
-      playTone(132 * v, 32, 0.17, "sine", 0.2, x, { saturate: true, reverb: 0.55 });
-      playNoise(0.36, 0.22, "lowpass", 620 * v, 95, 0.9, x, { pink: true, reverb: 0.72 });
-      playNoise(0.16, 0.06, "bandpass", 5200, 2100, 2.4, x, { delay: 0.015, reverb: 0.35 }); // shrapnel hiss
+      // Realistic 35mm AHEAD sky airburst:
+      // supersonic shock snap + concussive mid-air blast + tungsten sub-projectile scatter hiss + distant sky tail
+      const v = 0.91 + Math.random() * 0.18;
+      playNoise(0.024, 0.27, "highpass", 3100 * v, 1200, 0.7, x, { attack: 0.0008, saturate: true, reverb: 0.68 });
+      playTone(142 * v, 29, 0.19, "sine", 0.22, x, { saturate: true, reverb: 0.58 });
+      playNoise(0.42, 0.24, "lowpass", 680 * v, 88, 0.85, x, { pink: true, reverb: 0.76 });
+      playNoise(0.21, 0.075, "bandpass", 5600 * v, 1850, 2.2, x, { delay: 0.014, reverb: 0.42 }); // tungsten shrapnel hiss
     },
     kill: (x, combo = 1) => {
-      // Authentic mid-air warhead/fuel secondary detonation + crackling fire + crisp tactical radio click (NO arcade chime!)
-      const v = 0.92 + Math.random() * 0.16;
-      playTone(88 * v, 22, 0.38, "sawtooth", 0.22, x, { lp: 280, saturate: true, reverb: 0.75 });
-      playNoise(0.58, 0.32, "lowpass", 1150 * v, 90, 0.75, x, { pink: true, saturate: true, reverb: 0.8 });
-      playNoise(0.28, 0.11, "bandpass", 2600, 520, 1.8, x, { delay: 0.04, reverb: 0.45 }); // fire crackle & debris
-      // Subtle military tactical radar-confirm telemetry click (scales slightly cleaner with streak)
+      // Authentic mid-air warhead/fuel disintegration:
+      // structural snap + chest-thump sub-bass + secondary cook-off pop + crackling burning debris + dry radio squelch
+      const v = 0.91 + Math.random() * 0.18;
+      playNoise(0.03, 0.22, "highpass", 2400 * v, 900, 0.8, x, { attack: 0.001, saturate: true, reverb: 0.5 });
+      playTone(86 * v, 19, 0.44, "sawtooth", 0.24, x, { lp: 260, saturate: true, reverb: 0.8 });
+      playNoise(0.68, 0.34, "lowpass", 1220 * v, 78, 0.75, x, { pink: true, saturate: true, reverb: 0.84 });
+      playNoise(0.24, 0.13, "bandpass", 2800 * v, 580, 1.7, x, { delay: 0.055, reverb: 0.5 }); // secondary cook-off crackle
+      playNoise(0.18, 0.08, "bandpass", 3600, 920, 2.2, x, { delay: 0.15, reverb: 0.4 });
+      // Crisp tactical radio-confirm telemetry click (no arcade chimes)
       const clickF = 1650 + Math.min(5, combo - 1) * 90;
-      playTone(clickF, clickF * 0.98, 0.032, "sine", 0.038, x, { delay: 0.055, attack: 0.002, reverb: 0.05 });
+      playTone(clickF, clickF * 0.98, 0.03, "sine", 0.036, x, { delay: 0.06, attack: 0.002, reverb: 0.05 });
     },
     multiKill: (x) => {
       // Staggered secondary fuel tank detonations + crisp double radio confirm
@@ -1492,10 +1521,37 @@
       playNoise(0.32, 0.24, "lowpass", 680, 75, 0.8, x, { pink: true, delay: 0.05, reverb: 0.9 });
     },
     ballisticBoom: (x) => {
-      // Massive high-altitude HE warhead / ballistic intercept shockwave detonation
-      playTone(72, 18, 0.58, "sawtooth", 0.28, x, { lp: 240, saturate: true, reverb: 0.92 });
-      playNoise(0.88, 0.38, "lowpass", 1350, 68, 0.72, x, { pink: true, saturate: true, reverb: 0.92 });
-      playNoise(0.36, 0.15, "bandpass", 3200, 700, 1.8, x, { delay: 0.04, reverb: 0.6 });
+      // Massive high-altitude HE warhead / ballistic intercept shockwave detonation + secondary blast echo
+      playNoise(0.035, 0.3, "highpass", 2600, 800, 0.7, x, { attack: 0.001, saturate: true, reverb: 0.72 });
+      playTone(74, 17, 0.68, "sawtooth", 0.3, x, { lp: 240, saturate: true, reverb: 0.94 });
+      playNoise(1.05, 0.4, "lowpass", 1450, 62, 0.7, x, { pink: true, saturate: true, reverb: 0.94 });
+      playNoise(0.45, 0.17, "bandpass", 3400, 680, 1.7, x, { delay: 0.045, reverb: 0.65 });
+      playNoise(0.65, 0.16, "lowpass", 320, 58, 0.8, x, { pink: true, delay: 0.28, reverb: 0.95 }); // Dnipro bank echo
+    },
+    banderolWarn: (x) => {
+      // S8000 Banderol micro-turbojet spool-up whistle + rapid twin RWR radar ping
+      playTone(1720, 1720, 0.05, "sawtooth", 0.04, x, { lp: 2900, attack: 0.002, reverb: 0.14 });
+      playTone(2120, 2120, 0.055, "sawtooth", 0.042, x, { delay: 0.085, lp: 3100, attack: 0.002, reverb: 0.16 });
+      playTone(1580, 2950, 0.52, "sine", 0.032, x, { delay: 0.06, attack: 0.1, reverb: 0.62 }); // SW800Pro turbine whine
+      playNoise(0.46, 0.085, "bandpass", 1200, 2600, 1.6, x, { pink: true, delay: 0.05, attack: 0.08, reverb: 0.58 });
+    },
+    fab3000Warn: (x) => {
+      // Terrifying heavy 3-ton glide bomb low-register air-raid warning horn + deep ominous air-rush descent
+      for (let i = 0; i < 3; i++) {
+        playTone(420, 295, 0.22, "sawtooth", 0.075, x, { delay: i * 0.28, lp: 920, saturate: true, reverb: 0.78 });
+      }
+      playTone(760, 260, 1.15, "sine", 0.045, x, { delay: 0.08, attack: 0.2, reverb: 0.82 }); // deep 3-ton bomb whistle
+      playNoise(1.05, 0.11, "bandpass", 920, 320, 2.2, x, { pink: true, delay: 0.06, attack: 0.18, reverb: 0.85 });
+    },
+    fab3000Boom: (x) => {
+      // COLOSSAL 3-ton FAB-3000 detonation: Mach pressure crack + 1.5s seismic sub-bass drop + 2.4s thunderous blast + shrapnel rain + river valley echo!
+      playNoise(0.055, 0.44, "highpass", 2200, 520, 0.65, x, { attack: 0.001, saturate: true, reverb: 0.92 });
+      playTone(64, 14, 1.48, "sawtooth", 0.42, x, { lp: 185, saturate: true, reverb: 0.98 });
+      playTone(98, 22, 1.05, "triangle", 0.34, x, { delay: 0.03, saturate: true, reverb: 0.95 });
+      playNoise(2.35, 0.52, "lowpass", 1650, 44, 0.62, x, { pink: true, saturate: true, reverb: 0.98 });
+      playNoise(0.95, 0.24, "bandpass", 3100, 480, 1.3, x, { delay: 0.08, saturate: true, reverb: 0.78 }); // fireball & structural tear
+      playNoise(1.35, 0.28, "lowpass", 420, 48, 0.75, x, { pink: true, delay: 0.38, attack: 0.08, saturate: true, reverb: 0.98 }); // secondary valley concussion echo
+      playNoise(0.82, 0.12, "bandpass", 4600, 1400, 2.0, x, { delay: 0.55, attack: 0.06, reverb: 0.65 }); // raining metallic shrapnel
     },
     plantHit: (x) => {
       // Massive warhead detonation + shattering concrete + 50Hz HV transformer arc short-circuit + turbine groan!
@@ -1586,13 +1642,18 @@
       playTone(1180, 1180, 0.055, "sine", 0.055, x, { delay: 0.09, reverb: 0.28 });
       playTone(1560, 1560, 0.075, "sine", 0.06, x, { delay: 0.16, reverb: 0.34 });
     },
-    gridRestore: () => {
-      // Heavy HV substation breaker close + turbine power-up sweep + counter-barrage surge
-      const cx = W * 0.5;
-      playTone(62, 240, 0.95, "sawtooth", 0.14, cx, { lp: 680, attack: 0.08, saturate: true, reverb: 0.78 });
-      playNoise(0.52, 0.22, "bandpass", 520, 2200, 1.0, cx, { pink: true, delay: 0.05, reverb: 0.72 });
-      playTone(880, 1320, 0.14, "sine", 0.07, cx, { delay: 0.35, reverb: 0.3 });
-      playTone(1320, 1760, 0.18, "sine", 0.07, cx, { delay: 0.48, reverb: 0.38 });
+    repairStart: (x) => {
+      // Emergency repair truck air-brake hiss + heavy hydraulic latch + electric arc-welder strike
+      playNoise(0.34, 0.12, "bandpass", 3200, 950, 1.8, x, { attack: 0.015, reverb: 0.25 });
+      playTone(170, 92, 0.12, "triangle", 0.11, x, { delay: 0.05, reverb: 0.22 });
+      playNoise(0.24, 0.11, "bandpass", 4800, 2200, 3.2, x, { delay: 0.18, attack: 0.005, saturate: true, reverb: 0.28 }); // arc-weld crackle
+    },
+    repairDone: (x) => {
+      // HV substation breaker engage clunk + turbine spin-up + grid-online tactical confirm
+      playTone(68, 220, 0.62, "sawtooth", 0.12, x, { lp: 620, attack: 0.06, saturate: true, reverb: 0.6 });
+      playNoise(0.18, 0.14, "bandpass", 1800, 720, 2.2, x, { attack: 0.005, reverb: 0.3 });
+      playTone(980, 980, 0.07, "sine", 0.065, x, { delay: 0.18, reverb: 0.28 });
+      playTone(1470, 1470, 0.11, "sine", 0.07, x, { delay: 0.27, reverb: 0.36 });
     },
     emptyClick: () => {
       // Dry launcher relay click + low caution double-beep when out of missiles
@@ -2042,7 +2103,7 @@
   // =========================================================================
   const state = {
     mode: "menu",
-    score: 0, uah: 0, revives: 0, wave: 1, kills: 0, shots: 0, hits: 0,
+    score: 0, uah: 0, wave: 1, kills: 0, shots: 0, hits: 0,
     combo: 1, bestCombo: 1, missStreak: 0,
     heat: 0, overheated: false, overheatTimer: 0, lastShotAge: 1,
     patriotCharge: 0,
@@ -2110,22 +2171,35 @@
   }
   let shopTab = "sys";
   let lastEmptyGepardWarn = -10;
-  const REPAIR_COST = 350;
-  function getReviveCost() {
-    return Math.round((800 * Math.pow(1.9, state.revives)) / 100) * 100;
+  function getRepairSpecForPlant(p) {
+    if (!p || p.hp >= p.maxHp || (p.repairTimer || 0) > 0) return null;
+    if (p.hp <= 0) return { dur: 15, cost: 3600 };          // Destroyed ruins: 15s, 3 600 ₴
+    if (p.maxHp - p.hp >= 2) return { dur: 10, cost: 2800 }; // Heavy damage: 10s, 2 800 ₴
+    return { dur: 5, cost: 2200 };                           // Light damage (-1 HP): 5s, 2 200 ₴
+  }
+  function getNextRepairTarget() {
+    return state.plants
+      .filter((p) => p.hp < p.maxHp && (p.repairTimer || 0) <= 0)
+      .sort((a, b) => a.hp - b.hp)[0] || null;
   }
   function uahForEnemy(kind) {
     // Tighter tactical UAH earnings (~45-50% leaner so missile logistics & upgrades really matter!)
-    const base = kind === "ballistic" ? 300
+    const base = kind === "fab3000" ? 380
+      : (kind === "ballistic" ? 300
       : (kind === "missile" ? 175
+      : (kind === "banderol" ? 165
       : (kind === "kab" ? 150
+      : (kind === "geran5" ? 140
       : (kind === "heavy" ? 120
-      : (kind === "jet" ? 75 : 40))));
+      : (kind === "jet" ? 75 : 40)))))));
     const mult = 1 + (state.combo - 1) * 0.05;
     return Math.round((base * mult) / 5) * 5;
   }
   function getItemCost(key) {
-    if (key === "repair") return REPAIR_COST;
+    if (key === "repair") {
+      const spec = getRepairSpecForPlant(getNextRepairTarget());
+      return spec ? spec.cost : 2200;
+    }
     const arr = UPGRADE_COSTS[key];
     if (!arr) return Infinity;
     const idx = key === "cannon" ? (state.upgrades.cannon - 1) : state.upgrades[key];
@@ -2151,7 +2225,8 @@
   }
   function canAffordAnyShopItem() {
     if (isBrokeOutOfAmmo()) return true;
-    if (state.uah >= REPAIR_COST && hasDamagedPlant()) return true;
+    const repSpec = getRepairSpecForPlant(getNextRepairTarget());
+    if (repSpec && state.uah >= repSpec.cost) return true;
     for (const key of ["cannon", "fortify", "manpads", "irist", "nasams"]) {
       const c = getItemCost(key);
       if (c !== null && state.uah >= c) return true;
@@ -2168,7 +2243,7 @@
     const kinds = ["substation", "ges", "thermal"];
     state.plants = xs.map((x, idx) => ({
       id: idx, name: T.plants[idx], kind: kinds[idx],
-      x, y: groundY, hp: 2, maxHp: 2, hitFlash: 0
+      x, y: groundY, hp: 2, maxHp: 2, hitFlash: 0, repairTimer: 0, repairMax: 0
     }));
     state.turrets = [
       { x: W * 0.34, y: groundY + 3, angle: -Math.PI / 2, recoil: 0, flash: 0, barrelAlt: 0, radarAng: 0 },
@@ -2187,10 +2262,14 @@
 
   function startWave(w) {
     state.wave = w;
-    state.waveRemainingToSpawn = 7 + Math.floor(w * 2.8);
+    // Escalating intensity: higher waves bring markedly more drones, KAB packs, FAB-3000 & multi-ballistic salvos!
+    state.waveRemainingToSpawn = 8 + Math.floor(w * 3.8 + Math.max(0, w - 3) * 1.6);
     state.waveSpawnedCount = 0;
     state.waveKabPacks = 0;
     state.waveBallisticSent = 0;
+    state.waveFab3000Sent = 0;
+    state.waveGeran5Sent = 0;
+    state.waveBanderolSent = 0;
     state.spawnTimer = 0.65;
     sfx.waveStart();
     let sub = T.waveSub1;
@@ -2223,18 +2302,40 @@
       if (lastAlertSig !== "") { el.innerHTML = ""; lastAlertSig = ""; }
       return;
     }
-    // Group active ballistic & KAB warnings into ultra-compact single-line strips (max 2 lines)
+    // Group active FAB-3000, Ballistic salvos (x2-3), & KAB packs (x4-6) into ultra-compact strips
     const rows = [];
-    // 1) Soonest ballistic warning (top priority)
-    let soonBallistic = null;
+    // 1) Solo FAB-3000 super-heavy drop (highest emergency priority!)
+    let soonFab = null;
     for (const wn of state.warnings) {
-      if (wn.kind === "ballistic" && (!soonBallistic || wn.timer < soonBallistic.timer)) soonBallistic = wn;
+      if (wn.kind === "fab3000" && (!soonFab || wn.timer < soonFab.timer)) soonFab = wn;
+    }
+    if (soonFab) {
+      const sec = Math.max(1, Math.ceil(soonFab.timer));
+      rows.push({ kind: "fab3000", msg: soonFab.alertMsg, sec, imminent: soonFab.timer <= 2.5 });
+    }
+    // 2) Soonest Ballistic salvo (grouped by salvoId so 2-3 missiles show as ONE crisp strip!)
+    const ballPacks = new Map();
+    for (const wn of state.warnings) {
+      if (wn.kind !== "ballistic") continue;
+      const sid = wn.salvoId || 0;
+      const cur = ballPacks.get(sid);
+      if (!cur) ballPacks.set(sid, { count: 1, minT: wn.timer, msgTpl: wn.alertMsg });
+      else { cur.count += 1; if (wn.timer < cur.minT) cur.minT = wn.timer; }
+    }
+    let soonBallistic = null;
+    for (const pack of ballPacks.values()) {
+      if (!soonBallistic || pack.minT < soonBallistic.minT) soonBallistic = pack;
     }
     if (soonBallistic) {
-      const sec = Math.max(1, Math.ceil(soonBallistic.timer));
-      rows.push({ kind: "ballistic", msg: soonBallistic.alertMsg, sec, imminent: soonBallistic.timer <= 2.2 });
+      const sec = Math.max(1, Math.ceil(soonBallistic.minT));
+      rows.push({
+        kind: "ballistic",
+        msg: soonBallistic.msgTpl.replace("{n}", String(soonBallistic.count)),
+        sec,
+        imminent: soonBallistic.minT <= 2.2
+      });
     }
-    // 2) Soonest KAB salvo pack (grouped by salvoId so 4-5 bombs show as ONE crisp line!)
+    // 3) Soonest KAB salvo pack (grouped by salvoId so 4-6 bombs show as ONE crisp line!)
     const kabPacks = new Map();
     for (const wn of state.warnings) {
       if (wn.kind !== "kab") continue;
@@ -2259,11 +2360,12 @@
     const sig = rows.map((r) => `${r.kind}:${r.msg}:${r.sec}:${r.imminent ? 1 : 0}`).join("|");
     if (sig === lastAlertSig) return;
     lastAlertSig = sig;
-    el.innerHTML = rows.map((r) =>
-      `<div class="alert-chip${r.kind === "kab" ? " alert-kab" : ""}${r.imminent ? " imminent" : ""}">` +
-      `<span class="alert-led"></span><span class="alert-txt">${r.msg}</span>` +
-      `<span class="alert-eta">${r.sec}${T.secUnit}</span></div>`
-    ).join("");
+    el.innerHTML = rows.map((r) => {
+      const kCls = r.kind === "fab3000" ? " alert-fab3000" : (r.kind === "kab" ? " alert-kab" : "");
+      return `<div class="alert-chip${kCls}${r.imminent ? " imminent" : ""}">` +
+        `<span class="alert-led"></span><span class="alert-txt">${r.msg}</span>` +
+        `<span class="alert-eta">${r.sec}${T.secUnit}</span></div>`;
+    }).join("");
   }
 
   function hideThreatAlert() {
@@ -2275,7 +2377,7 @@
     ensureAudio();
     hideThreatAlert();
     Object.assign(state, {
-      mode: "playing", score: 0, uah: 0, revives: 0, wave: 1, kills: 0, shots: 0, hits: 0,
+      mode: "playing", score: 0, uah: 0, wave: 1, kills: 0, shots: 0, hits: 0,
       combo: 1, bestCombo: 1, missStreak: 0,
       heat: 0, overheated: false, overheatTimer: 0, lastShotAge: 1,
       patriotCharge: 30,
@@ -2389,13 +2491,29 @@
       let lvlTxt = "";
       let isMax = false;
       let canBuy = false;
+      let customBtnBody = null;
       if (key === "repair") {
-        const damaged = hasDamagedPlant();
         const hpSum = state.plants.reduce((s, p) => s + p.hp, 0);
         const maxSum = state.plants.reduce((s, p) => s + p.maxHp, 0);
-        lvlTxt = `${hpSum}/${maxSum} HP`;
-        isMax = !damaged;
-        canBuy = damaged && state.uah >= REPAIR_COST;
+        const activeCrews = state.plants.filter((p) => (p.repairTimer || 0) > 0);
+        const nextTgt = getNextRepairTarget();
+        const spec = getRepairSpecForPlant(nextTgt);
+        if (spec) {
+          lvlTxt = `${hpSum}/${maxSum} HP · ${nextTgt.name} (${spec.dur}${T.secUnit})`;
+          isMax = false;
+          canBuy = state.uah >= spec.cost;
+          customBtnBody = `<span>${T.shopBuy} · ${spec.dur}${T.secUnit}</span><span>${spec.cost.toLocaleString()} ₴</span>`;
+        } else if (activeCrews.length > 0) {
+          const soon = Math.ceil(Math.min(...activeCrews.map((p) => p.repairTimer)));
+          lvlTxt = `${hpSum}/${maxSum} HP · ${T.repairBusy} ${soon}${T.secUnit}`;
+          isMax = true;
+          canBuy = false;
+          customBtnBody = `<span>${T.repairBusy} · ${soon}${T.secUnit}</span>`;
+        } else {
+          lvlTxt = `${hpSum}/${maxSum} HP`;
+          isMax = true;
+          canBuy = false;
+        }
       } else {
         const lv = state.upgrades[key];
         const mx = maxMap[key];
@@ -2406,9 +2524,9 @@
         canBuy = !isMax && state.uah >= cost;
       }
       const btnCls = isMax ? "maxed" : (canBuy ? "ready" : "");
-      const btnBody = isMax
+      const btnBody = customBtnBody || (isMax
         ? `<span>${key === "repair" ? T.shopFull : T.shopMax}</span>`
-        : `<span>${T.shopBuy}</span><span>${cost.toLocaleString()} ₴</span>`;
+        : `<span>${T.shopBuy}</span><span>${cost.toLocaleString()} ₴</span>`);
       return `<div class="shop-item${canBuy ? " affordable" : ""}${isMax ? " maxed" : ""}">
         <div>
           <div class="si-head">
@@ -2478,15 +2596,19 @@
     const cost = getItemCost(key);
     if (cost === null || state.uah < cost) return;
     if (key === "repair") {
-      if (!hasDamagedPlant()) return;
-      const target = state.plants
-        .filter((p) => p.hp < p.maxHp)
-        .sort((a, b) => a.hp - b.hp)[0];
-      if (!target) return;
-      state.uah -= cost;
-      target.hp = Math.min(target.maxHp, target.hp + 1);
-      addParticles(target.x, target.y - 20, "#4ade80", 24, 165, 0.72, true);
-      addFloatText(target.x, target.y - 46, T.repaired, "#6ee7b7", 13);
+      const target = getNextRepairTarget();
+      const spec = getRepairSpecForPlant(target);
+      if (!target || !spec || state.uah < spec.cost) return;
+      state.uah -= spec.cost;
+      target.repairTimer = spec.dur;
+      target.repairMax = spec.dur;
+      addParticles(target.x + 20, target.y - 12, "#fbbf24", 18, 120, 0.55, true);
+      addFloatText(target.x, target.y - 50, T.repairDispatched.replace("{sec}", String(spec.dur)), "#fde68a", 13);
+      sfx.repairStart(target.x);
+      haptic("notify", "success");
+      renderShop();
+      updateHud();
+      return;
     } else if (key === "fortify") {
       state.uah -= cost;
       state.upgrades.fortify += 1;
@@ -2533,57 +2655,6 @@
     updateHud();
   }
 
-  function updateRevivePanel() {
-    const cost = getReviveCost();
-    const canRevive = state.uah >= cost;
-    $("reviveBal").textContent = `${state.uah.toLocaleString()} ₴`;
-    $("reviveBox").classList.toggle("locked", !canRevive);
-    const btn = $("btnRevive");
-    btn.disabled = !canRevive;
-    btn.textContent = canRevive
-      ? T.reviveBtn.replace("{cost}", cost.toLocaleString())
-      : T.reviveNeed.replace("{cost}", cost.toLocaleString()).replace("{bal}", state.uah.toLocaleString());
-  }
-
-  function reviveBase() {
-    if (state.mode !== "gameover") return;
-    const cost = getReviveCost();
-    if (state.uah < cost) return;
-    state.uah -= cost;
-    state.revives += 1;
-    // Restore all 3 stations and reset barrel thermal lockout
-    for (const p of state.plants) {
-      p.hp = Math.max(2, Math.ceil(p.maxHp * 0.65));
-      p.hitFlash = 0.28;
-      addParticles(p.x, p.y - 20, "#4ade80", 30, 220, 0.85, true);
-      addParticles(p.x, p.y - 24, "#fde047", 14, 175, 0.6, true);
-    }
-    // Emergency EMP / counter-barrage clears diving threats right above the plants for safe breathing room
-    for (let i = state.enemies.length - 1; i >= 0; i--) {
-      const e = state.enemies[i];
-      if (e.y > groundY * 0.30) {
-        addParticles(e.x, e.y, "#7dd3fc", 18, 190, 0.55, true);
-        state.enemies.splice(i, 1);
-      }
-    }
-    state.heat = 0;
-    state.overheated = false;
-    state.overheatTimer = 0;
-    if ((state.ammo.gepard || 0) < 15) state.ammo.gepard = 15;
-    state.blackoutFlash = 0;
-    state.skyFlash = 0.38;
-    state.shake = 9;
-    kickCamZoom(0.022);
-    state.mode = "playing";
-    $("gameOverOverlay").classList.add("hidden");
-    sfx.gridRestore();
-    haptic("notify", "success");
-    addFloatText(W * 0.5, H * 0.38, T.gridRestored, "#4ade80", 17);
-    syncAlertTicker();
-    updateHud();
-    lastTs = performance.now();
-  }
-
   function livingPlants() { return state.plants.filter((p) => p.hp > 0); }
 
   function spawnEnemy(forcedKind = null, startX = null) {
@@ -2595,21 +2666,38 @@
     state.waveSpawnedCount = (state.waveSpawnedCount || 0) + 1;
     let kind = forcedKind;
     if (!kind) {
-      const maxBallistic = w >= 7 ? 2 : (w >= 5 ? 1 : 0);
-      const maxKabPacks = w >= 6 ? 2 : (w >= 3 ? 1 : 0);
-      // Trigger long-lead Ballistic & KAB salvo alerts EARLY in the wave so the 10-20s flight time unfolds while fighting Shaheds!
+      // Escalating caps per wave: more ballistic salvos (each 2-3 missiles!), more KAB packs, more FAB-3000s!
+      const maxBallistic = w < 5 ? 0 : (w === 5 ? 1 : (w <= 7 ? 2 : 2 + Math.floor((w - 6) / 2)));
+      const maxKabPacks = w < 3 ? 0 : (w === 3 ? 1 : (w <= 5 ? 2 : (w <= 7 ? 3 : 3 + Math.floor((w - 6) / 2))));
+      const maxFab3000 = w < 4 ? 0 : (w >= 8 ? 2 : 1);
+      // Guaranteed early threat triggers so every wave escalates crisply!
       if (w >= 5 && state.waveBallisticSent === 0 && state.waveSpawnedCount >= 2) {
         kind = "ballistic";
+      } else if (w >= 4 && state.waveFab3000Sent === 0 && state.waveSpawnedCount >= 5) {
+        kind = "fab3000";
       } else if (w >= 3 && state.waveKabPacks === 0 && state.waveSpawnedCount >= 2) {
         kind = "kab";
+      } else if (w >= 3 && state.waveBanderolSent === 0 && state.waveSpawnedCount >= 4) {
+        kind = "banderol";
+      } else if (w >= 2 && state.waveGeran5Sent === 0 && state.waveSpawnedCount >= 3) {
+        kind = "geran5";
       } else {
         const r = Math.random();
-        if (w >= 5 && state.waveBallisticSent < maxBallistic && r < 0.09) kind = "ballistic";
-        else if (w >= 4 && r < Math.min(0.24, 0.14 + (w - 4) * 0.018)) kind = "missile";
-        else if (w >= 3 && state.waveKabPacks < maxKabPacks && r < 0.30) kind = "kab";
-        else if (w >= 3 && r < 0.44) kind = "heavy";
-        else if (w >= 3 && r < 0.54) kind = "decoy";
-        else if (w >= 2 && r < 0.74) kind = "jet";
+        const ballP = w >= 5 ? Math.min(0.18, 0.08 + (w - 5) * 0.022) : 0;
+        const fabP = ballP + (w >= 4 && state.waveFab3000Sent < maxFab3000 ? 0.055 : 0);
+        const kabP = fabP + (w >= 3 && state.waveKabPacks < maxKabPacks ? Math.min(0.16, 0.085 + (w - 3) * 0.015) : 0);
+        const misP = kabP + (w >= 4 ? Math.min(0.14, 0.085 + (w - 4) * 0.012) : 0);
+        const bandP = misP + (w >= 3 ? Math.min(0.14, 0.08 + (w - 3) * 0.014) : 0);
+        const g5P = bandP + (w >= 2 ? Math.min(0.15, 0.095 + (w - 2) * 0.012) : 0);
+        if (w >= 5 && state.waveBallisticSent < maxBallistic && r < ballP) kind = "ballistic";
+        else if (w >= 4 && state.waveFab3000Sent < maxFab3000 && r < fabP) kind = "fab3000";
+        else if (w >= 3 && state.waveKabPacks < maxKabPacks && r < kabP) kind = "kab";
+        else if (w >= 4 && r < misP) kind = "missile";
+        else if (w >= 3 && r < bandP) kind = "banderol";
+        else if (w >= 2 && r < g5P) kind = "geran5";
+        else if (w >= 3 && r < g5P + 0.10) kind = "heavy";
+        else if (w >= 3 && r < g5P + 0.16) kind = "decoy";
+        else if (w >= 2 && r < g5P + 0.30) kind = "jet";
         else kind = "shahed";
       }
     }
@@ -2620,14 +2708,43 @@
 
     if (kind === "ballistic") {
       state.waveBallisticSent = (state.waveBallisticSent || 0) + 1;
-      const [originTag, alertMsg] = T.ballisticAlerts[Math.random() < 0.5 ? 0 : 1];
-      const delay = 10 + Math.random() * 10; // Realistic 10-20s ballistic flight warning!
-      sx = Math.max(30, Math.min(W - 30, target.x + (Math.random() - 0.5) * 64));
-      sfx.waveStart(); // crisp initial radar alert ping
-      haptic("impact", "medium");
+      const [originTag, alertMsgTpl] = T.ballisticAlerts[Math.random() < 0.5 ? 0 : 1];
+      // Multi-missile ballistic salvo: 2-3 Iskander-M missiles per launch!
+      const salvoCount = w >= 7 ? 3 : (Math.random() < 0.55 ? 3 : 2);
+      const delay = 10 + Math.random() * 9; // Realistic 10-19s ballistic flight warning
+      const salvoId = nextSalvoId++;
+      const startPlantIdx = Math.floor(Math.random() * alive.length);
+      sfx.waveStart();
+      haptic("impact", "heavy");
+      for (let k = 0; k < salvoCount; k++) {
+        const bTarget = alive[(startPlantIdx + k) % alive.length];
+        const bx = Math.max(28, Math.min(W - 28, bTarget.x + (Math.random() - 0.5) * 68));
+        const bDelay = delay + k * (0.48 + Math.random() * 0.25);
+        state.warnings.push({
+          kind: "ballistic", salvoId, isLead: k === 0, origin: originTag, alertMsg: alertMsgTpl,
+          x: bx, targetId: bTarget.id,
+          timer: bDelay, maxTimer: bDelay, speed: baseSpeed * 3.05, terminalWarned: false
+        });
+      }
+      syncAlertTicker();
+      return;
+    }
+
+    if (kind === "fab3000") {
+      // Solo super-heavy FAB-3000 UMPK glide bomb: drops ONE at a time — if it lands, ENTIRE BASE is wiped!
+      state.waveFab3000Sent = (state.waveFab3000Sent || 0) + 1;
+      const [originTag, alertMsg] = T.fab3000Alerts[Math.random() < 0.5 ? 0 : 1];
+      const delay = 12 + Math.random() * 5;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const dropX = Math.max(54, Math.min(W - 54, W * (0.34 + Math.random() * 0.32)));
+      sfx.fab3000Warn(dropX);
+      sfx.su34Pass(dropX);
+      haptic("notify", "error");
+      spawnSu34Sortie(side, 1, dropX, "ФАБ-3000", false);
       state.warnings.push({
-        kind: "ballistic", origin: originTag, alertMsg, x: sx, targetId: target.id,
-        timer: delay, maxTimer: delay, speed: baseSpeed * 3.1, terminalWarned: false
+        kind: "fab3000", isLead: true, origin: originTag, alertMsg,
+        x: dropX, targetId: state.plants[1] && state.plants[1].hp > 0 ? 1 : target.id,
+        timer: delay, maxTimer: delay, speed: baseSpeed * 0.68, terminalWarned: false
       });
       syncAlertTicker();
       return;
@@ -2636,7 +2753,7 @@
     if (kind === "kab") {
       state.waveKabPacks = (state.waveKabPacks || 0) + 1;
       const [originTag, alertMsgTpl] = T.kabAlerts[Math.random() < 0.5 ? 0 : 1];
-      const packCount = Math.random() < 0.5 ? 4 : 5; // Salvo of 4-5 KAB glide bombs!
+      const packCount = w >= 7 ? (Math.random() < 0.5 ? 5 : 6) : (Math.random() < 0.5 ? 4 : 5);
       const delay = 10 + Math.random() * 10; // Realistic 10-20s glide approach after aircraft launch!
       const salvoId = nextSalvoId++;
       const side = Math.random() < 0.5 ? -1 : 1;
@@ -2660,6 +2777,17 @@
       return;
     }
 
+    if (kind === "banderol") {
+      state.waveBanderolSent = (state.waveBanderolSent || 0) + 1;
+      sfx.banderolWarn(sx);
+      haptic("impact", "light");
+      state.warnings.push({
+        kind: "banderol", x: sx, targetId: target.id,
+        timer: 0.85, maxTimer: 0.85, speed: baseSpeed * 1.92
+      });
+      return;
+    }
+
     if (kind === "missile") {
       sfx.missileWarn(sx);
       haptic("impact", "medium");
@@ -2672,6 +2800,7 @@
 
     let speed = baseSpeed, hp = 1, radius = 15, pts = 100, weaveAmp = w >= 2 ? (12 + Math.min(22, w * 2.2)) : 4, weaveFreq = 2.0;
     if (kind === "jet") { speed = baseSpeed * 1.65; radius = 14; pts = 160; weaveAmp = 6; }
+    else if (kind === "geran5") { state.waveGeran5Sent = (state.waveGeran5Sent || 0) + 1; speed = baseSpeed * 1.48; hp = 2; radius = 16; pts = 260; weaveAmp = 10; weaveFreq = 2.5; }
     else if (kind === "heavy") { speed = baseSpeed * 0.78; hp = 2; radius = 20; pts = 220; weaveAmp = 5; }
     else if (kind === "decoy") { speed = baseSpeed * 1.15; hp = 1; radius = 14; pts = 0; weaveAmp = 34; weaveFreq = 4.2; }
 
@@ -2688,12 +2817,25 @@
 
   function spawnWavePacket() {
     const w = state.wave;
-    if (state.waveRemainingToSpawn >= 2 && Math.random() < Math.min(0.52, 0.16 + w * 0.06)) {
+    // Higher waves launch larger coordinated drone swarms (2 -> 3 -> 4 drones simultaneously)!
+    const maxCluster = w >= 7 ? 4 : (w >= 4 ? 3 : 2);
+    const swarmChance = Math.min(0.68, 0.18 + w * 0.075);
+    if (state.waveRemainingToSpawn >= 2 && Math.random() < swarmChance) {
+      const clusterN = Math.min(state.waveRemainingToSpawn, 2 + (maxCluster > 2 && Math.random() < 0.45 ? 1 : 0) + (maxCluster > 3 && Math.random() < 0.35 ? 1 : 0));
       const leadX = 48 + Math.random() * (W - 96);
       const isPincer = Math.random() < 0.45;
-      spawnEnemy("shahed", isPincer ? 32 : leadX - 28);
-      spawnEnemy(w >= 2 && Math.random() < 0.35 ? "jet" : "shahed", isPincer ? W - 32 : leadX + 28);
-      state.waveRemainingToSpawn -= 2;
+      for (let i = 0; i < clusterN; i++) {
+        const px = isPincer
+          ? (i % 2 === 0 ? 28 + i * 16 : W - 28 - i * 16)
+          : Math.max(26, Math.min(W - 26, leadX + (i - (clusterN - 1) * 0.5) * 34));
+        let k = "shahed";
+        const r = Math.random();
+        if (w >= 2 && r < 0.22) k = "geran5";
+        else if (w >= 2 && r < 0.48) k = "jet";
+        else if (w >= 3 && r < 0.58) k = "heavy";
+        spawnEnemy(k, px);
+      }
+      state.waveRemainingToSpawn -= clusterN;
     } else {
       spawnEnemy();
       state.waveRemainingToSpawn -= 1;
@@ -2997,7 +3139,15 @@
     const candidates = state.enemies
       .filter((e) => e.kind !== "decoy")
       .sort((a, b) => {
-        const prio = (k) => (k === "ballistic" ? 520 : (k === "missile" ? 260 : (k === "kab" ? 180 : (k === "heavy" ? 120 : 0))));
+        const prio = (k) => (
+          k === "fab3000" ? 660
+          : (k === "ballistic" ? 520
+          : (k === "missile" ? 260
+          : (k === "banderol" ? 220
+          : (k === "kab" ? 180
+          : (k === "geran5" ? 155
+          : (k === "heavy" ? 120 : 0))))))
+        );
         return (prio(b.kind) + b.y) - (prio(a.kind) + a.y);
       });
     if (!candidates.length) return;
@@ -3026,6 +3176,45 @@
     updateHud();
   }
 
+  function detonateFab3000Ground(x) {
+    // Catastrophic 3-ton FAB-3000 impact: wipes ALL 3 power stations simultaneously -> instant Blackout!
+    sfx.fab3000Boom(x);
+    haptic("notify", "error");
+    state.combo = 1;
+    state.shake = 34;
+    kickCamZoom(0.055);
+    state.skyFlash = 0.96;
+    state.blackoutFlash = 0.86;
+    const bigR = Math.max(W * 0.92, 340);
+    for (let k = 0; k < 3; k++) {
+      state.bursts.push({
+        x, y: groundY - 20 - k * 14, r: 16, maxR: bigR * (1 - k * 0.24),
+        life: 0.95 - k * 0.14, maxLife: 0.95 - k * 0.14, isPatriot: false,
+        lobes: [
+          { ox: -34, oy: -12, sr: 0.62 }, { ox: 34, oy: -14, sr: 0.6 },
+          { ox: 0, oy: -44, sr: 0.72 }, { ox: -18, oy: -28, sr: 0.55 }, { ox: 18, oy: -26, sr: 0.55 }
+        ],
+        tilt: (k - 1) * 0.18
+      });
+    }
+    addParticles(x, groundY - 20, "#fffbeb", 48, 380, 1.1, true);
+    addParticles(x, groundY - 24, "#fb923c", 64, 340, 1.25, true);
+    addParticles(x, groundY - 18, "#ef4444", 44, 280, 1.1, true);
+    for (let s = 0; s < 8; s++) {
+      addSmokePuff(x + (Math.random() - 0.5) * 90, groundY - 24 - s * 16, 32 + s * 4, "rgba(24,20,18,0.72)", 3.6, -24 - s * 3);
+    }
+    for (const p of state.plants) {
+      p.hp = 0;
+      p.repairTimer = 0;
+      p.repairMax = 0;
+      p.hitFlash = 0.75;
+      addParticles(p.x, p.y - 18, "#f43f5e", 26, 260, 0.9, true);
+    }
+    addFloatText(W * 0.5, H * 0.34, T.fab3000Impact, "#fb7185", 17);
+    triggerGameOver();
+    updateHud();
+  }
+
   function creditEnemyKill(e, isAutoAD = false, adLabel = "") {
     state.kills += 1;
     const mult = isAutoAD ? Math.min(2, state.combo) : state.combo;
@@ -3035,9 +3224,48 @@
     const uahGain = isAutoAD ? Math.max(15, Math.round((rawUah * 0.7) / 5) * 5) : rawUah;
     state.uah += uahGain;
     const nasamsBoost = 1 + (state.upgrades.nasams || 0) * 0.12;
-    const pBonus = (e.kind === "ballistic" ? 24 : (e.kind === "kab" ? 16 : (e.kind === "missile" || e.kind === "heavy" ? 14 : 9))) * nasamsBoost;
+    const pBonus = (
+      e.kind === "fab3000" ? 30
+      : (e.kind === "ballistic" ? 24
+      : (e.kind === "kab" || e.kind === "banderol" || e.kind === "geran5" ? 16
+      : (e.kind === "missile" || e.kind === "heavy" ? 14 : 9)))
+    ) * nasamsBoost;
     state.patriotCharge = Math.min(100, state.patriotCharge + pBonus);
-    if (e.kind === "ballistic") {
+    if (e.kind === "fab3000") {
+      // MASSIVE 3-ton mid-air detonation + concentric 3D shockwaves + blast wave splashing nearby enemies!
+      sfx.fab3000Boom(e.x);
+      kickCamZoom(0.045);
+      state.skyFlash = Math.max(state.skyFlash, 0.74);
+      state.shake = Math.max(state.shake, 24);
+      for (let k = 0; k < 3; k++) {
+        state.bursts.push({
+          x: e.x, y: e.y, r: 12, maxR: 168 - k * 38,
+          life: 0.78 - k * 0.12, maxLife: 0.78 - k * 0.12, isPatriot: k === 2,
+          lobes: [
+            { ox: -28, oy: -8, sr: 0.58 }, { ox: 28, oy: -10, sr: 0.56 },
+            { ox: 0, oy: -30, sr: 0.65 }, { ox: -18, oy: 18, sr: 0.5 }, { ox: 18, oy: 16, sr: 0.5 }
+          ],
+          tilt: (k - 1) * 0.25
+        });
+      }
+      addParticles(e.x, e.y, "#ffffff", 36, 360, 0.95, true);
+      addParticles(e.x, e.y, "#fde047", 48, 340, 1.05, true);
+      addParticles(e.x, e.y, "#fb923c", 56, 310, 1.15, true);
+      addParticles(e.x, e.y, "#ef4444", 32, 240, 0.9, true);
+      for (let s = 0; s < 6; s++) {
+        addSmokePuff(e.x + (Math.random() - 0.5) * 56, e.y + (Math.random() - 0.5) * 44, 28 + s * 4, "rgba(28,24,22,0.68)", 3.2, -20 - s * 2);
+      }
+      // Blast shockwave damages/destroys nearby airborne threats safely via _fabShockKill flag
+      for (const other of state.enemies) {
+        if (other === e || other.kind === "decoy" || other._fabShockKill) continue;
+        if (Math.hypot(other.x - e.x, other.y - e.y) <= 160 + other.radius) {
+          other.hp -= 2;
+          other.hitFlash = 0.35;
+          if (other.hp <= 0) other._fabShockKill = true;
+        }
+      }
+      addFloatText(e.x, e.y - 38, T.fab3000Down, "#fde047", 17);
+    } else if (e.kind === "ballistic") {
       sfx.ballisticBoom(e.x);
       kickCamZoom(0.025);
       state.skyFlash = Math.max(state.skyFlash, 0.36);
@@ -3053,6 +3281,13 @@
       addParticles(e.x, e.y, "#fbbf24", 30, 260, 0.75, true);
       addSmokePuff(e.x, e.y, 22, "rgba(24,31,42,0.55)", 2.4, -15);
       addFloatText(e.x, e.y - 28, T.kabDown, "#fde047", 14);
+    } else if (e.kind === "banderol" || e.kind === "geran5") {
+      state.skyFlash = Math.max(state.skyFlash, 0.2);
+      state.shake = Math.max(state.shake, 6.2);
+      addParticles(e.x, e.y, e.kind === "banderol" ? "#38bdf8" : "#fb923c", 28, 260, 0.72, true);
+      addParticles(e.x, e.y, "#fef08a", 14, 180, 0.48, true);
+      addSmokePuff(e.x, e.y, 20, "rgba(30,41,59,0.54)", 2.2, -14);
+      addFloatText(e.x, e.y - 28, e.kind === "banderol" ? T.banderolDown : T.geran5Down, e.kind === "banderol" ? "#7dd3fc" : "#fdba74", 13.5);
     } else {
       addParticles(e.x, e.y, e.kind === "missile" ? "#fb923c" : "#fb7185", 26, 240, 0.68, true);
       addParticles(e.x, e.y, "#fef08a", 10, 160, 0.42, true);
@@ -3146,6 +3381,11 @@
     if (!plant || plant.hp <= 0) return;
     plant.hp = Math.max(0, plant.hp - dmg);
     plant.hitFlash = 0.48;
+    // If a station is knocked down while an emergency repair crew is working, delay repair up to 15s!
+    if ((plant.repairTimer || 0) > 0 && plant.hp === 0) {
+      plant.repairTimer = Math.min(15, plant.repairTimer + 5);
+      plant.repairMax = Math.max(plant.repairMax || 15, plant.repairTimer);
+    }
     state.combo = 1;
     state.shake = 18;
     kickCamZoom(0.026);
@@ -3172,7 +3412,6 @@
     $("goAcc").textContent = `${acc}%`;
     $("goRankTag").textContent = "";
     $("recordBanner").classList.remove("show");
-    updateRevivePanel();
     $("gameOverOverlay").classList.remove("hidden");
     await submitScoreAndRefreshLb();
   }
@@ -3339,6 +3578,27 @@
     }
     for (const pl of state.plants) {
       if (pl.hitFlash > 0) pl.hitFlash = Math.max(0, pl.hitFlash - dt);
+      // Active timed field Repair Crew (5s light / 10s heavy / 15s ruins)
+      if ((pl.repairTimer || 0) > 0) {
+        pl.repairTimer = Math.max(0, pl.repairTimer - dt);
+        if (Math.random() < dt * 11) {
+          // Electric arc-welding blue-white sparks next to the repair crane truck
+          state.particles.push({
+            x: pl.x + 18 + (Math.random() - 0.5) * 10, y: pl.y - 10 - Math.random() * 6,
+            vx: (Math.random() - 0.5) * 65, vy: -28 - Math.random() * 48,
+            r: 1.5, color: Math.random() < 0.65 ? "#e0f2fe" : "#fde047", life: 0.22, maxLife: 0.22, glow: true
+          });
+        }
+        if (pl.repairTimer <= 0) {
+          pl.repairMax = 0;
+          pl.hp = Math.min(pl.maxHp, pl.hp + 1);
+          sfx.repairDone(pl.x);
+          haptic("notify", "success");
+          addParticles(pl.x, pl.y - 20, "#4ade80", 26, 175, 0.78, true);
+          addFloatText(pl.x, pl.y - 52, T.repaired, "#6ee7b7", 13.5);
+          updateHud();
+        }
+      }
       // Cooling tower rising steam
       if (pl.kind === "thermal" && pl.hp > 0 && Math.random() < dt * 3.5) {
         addSmokePuff(pl.x - 16 + (Math.random() < 0.5 ? 0 : 28), pl.y - 38, 7, "rgba(203,213,225,0.16)", 1.6, -16);
@@ -3363,7 +3623,7 @@
       state.spawnTimer -= dt;
       if (state.spawnTimer <= 0) {
         spawnWavePacket();
-        const minGap = Math.max(0.42, 1.38 - state.wave * 0.105);
+        const minGap = Math.max(0.26, 1.30 - state.wave * 0.095);
         state.spawnTimer = minGap * (0.72 + Math.random() * 0.52);
         updateHud();
       }
@@ -3375,25 +3635,21 @@
       sfx.waveClear();
       haptic("notify", "success");
       addFloatText(W / 2, H * 0.34, `+${waveBonus} · +${uahWaveBonus} ₴`, "#4ade80", 19);
-      if (state.wave % 3 === 0) {
-        const damaged = state.plants.find((p) => p.hp > 0 && p.hp < p.maxHp);
-        if (damaged) {
-          damaged.hp += 1;
-          addParticles(damaged.x, damaged.y - 20, "#34d399", 22, 150, 0.75, true);
-          addFloatText(damaged.x, damaged.y - 48, T.repaired, "#6ee7b7", 13);
-        }
-      }
       state.waveCooldown = 2.2;
       updateHud();
     }
 
-    // Incoming ballistic / cruise missile / KAB glide-bomb warnings -> terminal cue & launch
+    // Incoming FAB-3000 / Ballistic (x2-3) / Cruise / Banderol / KAB warnings -> terminal cue & launch
     for (let i = state.warnings.length - 1; i >= 0; i--) {
       const wn = state.warnings[i];
       wn.timer -= dt;
-      // Play urgent terminal approach audio right before entry (last ~1.8s)
+      // Play urgent terminal approach audio right before entry
       if (!wn.terminalWarned) {
-        if (wn.kind === "ballistic" && wn.timer <= 1.9) {
+        if (wn.kind === "fab3000" && wn.timer <= 2.3) {
+          wn.terminalWarned = true;
+          sfx.fab3000Warn(wn.x);
+          haptic("notify", "error");
+        } else if (wn.kind === "ballistic" && wn.isLead && wn.timer <= 1.9) {
           wn.terminalWarned = true;
           sfx.ballisticWarn(wn.x);
           haptic("notify", "error");
@@ -3411,7 +3667,20 @@
           const sy = -18;
           const dx = target.x - wn.x, dy = (target.y - 16) - sy;
           const dist = Math.hypot(dx, dy) || 1;
-          if (wn.kind === "ballistic") {
+          if (wn.kind === "fab3000") {
+            // Solo 3-ton super-heavy glide bomb: slow heavy arc, 4 HP steel casing!
+            const totalT = Math.max(4.6, dist / wn.speed);
+            const gKab = (dy * 0.42) / (0.5 * totalT * totalT);
+            const initVy = (dy - 0.5 * gKab * totalT * totalT) / totalT;
+            const initVx = dx / totalT;
+            sfx.kabDrop(wn.x);
+            state.enemies.push({
+              kind: "fab3000", x: wn.x, y: sy - 8, baseX: wn.x,
+              vx: initVx, vy: Math.max(30, initVy), gKab, speed: wn.speed,
+              hp: 4, maxHp: 4, radius: 23, pts: 650, targetId: target.id,
+              age: 0, phase: Math.random() * Math.PI * 2, weaveAmp: 0, weaveFreq: 0, trail: [], hitFlash: 0
+            });
+          } else if (wn.kind === "ballistic") {
             sfx.sonicBoom(wn.x);
             kickCamZoom(0.018);
             state.skyFlash = Math.max(state.skyFlash, 0.18);
@@ -3434,6 +3703,14 @@
               hp: 2, maxHp: 2, radius: 17, pts: 280, targetId: target.id,
               age: 0, phase: Math.random() * Math.PI * 2, weaveAmp: 0, weaveFreq: 0, trail: [], hitFlash: 0
             });
+          } else if (wn.kind === "banderol") {
+            // S8000 Banderol jet mini-cruise missile: unfolds straight wings & weaves slightly!
+            state.enemies.push({
+              kind: "banderol", x: wn.x, y: sy, baseX: wn.x,
+              vx: (dx / dist) * wn.speed, vy: (dy / dist) * wn.speed, speed: wn.speed,
+              hp: 1, maxHp: 1, radius: 14, pts: 290, targetId: target.id,
+              age: 0, phase: Math.random() * Math.PI * 2, weaveAmp: 15, weaveFreq: 2.6, trail: [], hitFlash: 0
+            });
           } else {
             state.enemies.push({
               kind: "missile", x: wn.x, y: sy, baseX: wn.x,
@@ -3451,6 +3728,12 @@
     // Update enemies
     for (let i = state.enemies.length - 1; i >= 0; i--) {
       const e = state.enemies[i];
+      if (e._fabShockKill) {
+        creditEnemyKill(e, false, "");
+        state.enemies.splice(i, 1);
+        updateHud();
+        continue;
+      }
       e.age += dt;
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
 
@@ -3466,7 +3749,7 @@
         }
       }
 
-      if (e.kind === "kab" && e.gKab) {
+      if ((e.kind === "kab" || e.kind === "fab3000") && e.gKab) {
         // Curved aerodynamic glide bomb dive + gentle homing trim onto target
         e.vy += e.gKab * dt;
         if (target && e.y < groundY - 40) {
@@ -3490,20 +3773,28 @@
       const weave = e.weaveAmp > 0 ? Math.sin(e.age * e.weaveFreq + e.phase) * e.weaveAmp : 0;
       e.x = Math.max(14, Math.min(W - 14, e.baseX + weave));
       e.trail.push({ x: e.x, y: e.y });
-      const maxTrail = e.kind === "ballistic" ? 30 : (e.kind === "missile" ? 22 : (e.kind === "kab" ? 18 : 12));
+      const maxTrail = e.kind === "ballistic" ? 30
+        : (e.kind === "fab3000" ? 26
+        : (e.kind === "missile" ? 22
+        : (e.kind === "banderol" ? 20
+        : (e.kind === "kab" || e.kind === "geran5" ? 18 : 12))));
       if (e.trail.length > maxTrail) e.trail.shift();
 
-      // Wounded heavy / KAB trails dark smoke & sparks
-      if ((e.kind === "heavy" || e.kind === "kab") && e.hp === 1 && Math.random() < dt * 14) {
-        addSmokePuff(e.x, e.y, 7, "rgba(15,23,42,0.5)", 0.9, -8);
+      // Wounded armored targets trail dark smoke & burning sparks
+      if ((e.kind === "heavy" || e.kind === "kab" || e.kind === "geran5" || e.kind === "fab3000") && e.hp < e.maxHp && Math.random() < dt * 14) {
+        addSmokePuff(e.x, e.y, e.kind === "fab3000" ? 10 : 7, "rgba(15,23,42,0.54)", 0.95, -8);
       }
 
       if (e.y >= groundY - 14) {
-        if (e.kind === "decoy") {
+        if (e.kind === "fab3000") {
+          state.enemies.splice(i, 1);
+          detonateFab3000Ground(e.x);
+          continue;
+        } else if (e.kind === "decoy") {
           addParticles(e.x, groundY - 10, "#94a3b8", 8, 80, 0.35);
         } else {
           const hitPlant = target && target.hp > 0 ? target : livingPlants()[0];
-          const dmg = (e.kind === "heavy" || e.kind === "missile" || e.kind === "kab" || e.kind === "ballistic") ? 2 : 1;
+          const dmg = (e.kind === "heavy" || e.kind === "missile" || e.kind === "kab" || e.kind === "ballistic" || e.kind === "banderol" || e.kind === "geran5") ? 2 : 1;
           damagePlant(hitPlant, hitPlant && Math.abs(e.x - hitPlant.x) < 68 ? dmg : 1);
         }
         state.enemies.splice(i, 1);
@@ -3594,12 +3885,18 @@
         const prio = (e) => {
           let s = e.y;
           if (preferHeavy) {
-            if (e.kind === "ballistic") s += 620;
+            if (e.kind === "fab3000") s += 680;
+            else if (e.kind === "ballistic") s += 620;
             else if (e.kind === "missile") s += 320;
+            else if (e.kind === "banderol") s += 285;
             else if (e.kind === "kab") s += 260;
+            else if (e.kind === "geran5") s += 210;
             else if (e.kind === "heavy") s += 160;
           } else {
-            if (e.kind === "kab") s += 120;
+            if (e.kind === "fab3000") s += 180;
+            else if (e.kind === "banderol") s += 135;
+            else if (e.kind === "kab") s += 120;
+            else if (e.kind === "geran5") s += 105;
             else if (e.kind === "jet") s += 80;
           }
           if (lockedSet.has(e)) s -= 260; // spread fire across distinct targets
@@ -3634,7 +3931,7 @@
             state.adFlash[site.k] = 0.22;
             const ang = Math.atan2((tgt.y - 10) - (groundY - 10), tgt.x - site.x);
             const sp = Math.max(480, H * 0.76);
-            const missChance = (tgt.kind === "jet" || tgt.kind === "kab" || tgt.kind === "missile") ? 0.24 : 0.12;
+            const missChance = (tgt.kind === "jet" || tgt.kind === "geran5" || tgt.kind === "banderol" || tgt.kind === "kab" || tgt.kind === "missile") ? 0.24 : 0.12;
             state.adMissiles.push({
               kind: "stinger", x: site.x, y: groundY - 10,
               vx: Math.cos(ang) * sp * 0.72, vy: Math.sin(ang) * sp * 0.72,
@@ -3678,7 +3975,7 @@
               state.ammo.irist -= 1;
               state.clip.irist = Math.max(0, Math.min(state.ammo.irist, state.clip.irist - 1));
               fired += 1;
-              const missChance = tgt.kind === "ballistic" ? 0.18 : (tgt.kind === "missile" ? 0.12 : 0.05);
+              const missChance = tgt.kind === "ballistic" ? 0.18 : (tgt.kind === "missile" || tgt.kind === "banderol" ? 0.12 : (tgt.kind === "geran5" ? 0.08 : 0.05));
               state.adMissiles.push({
                 kind: "irist", x: ix + (k - (salvoN - 1) * 0.5) * 4.5, y: groundY - 18,
                 vx: (k - (salvoN - 1) * 0.5) * 26, vy: -300 - k * 30,
@@ -3717,7 +4014,7 @@
             state.adFlash.nasams = 0.32;
             const nx = W * 0.735;
             const naDmg = naLv >= 3 ? 2 : 1;
-            const missChance = (tgt0.kind === "ballistic" || tgt0.kind === "missile") ? 0.20 : 0.08;
+            const missChance = (tgt0.kind === "ballistic" || tgt0.kind === "missile") ? 0.20 : (tgt0.kind === "banderol" || tgt0.kind === "geran5" ? 0.12 : 0.08);
             state.ammo.nasams -= 1;
             state.clip.nasams = Math.max(0, Math.min(state.ammo.nasams, state.clip.nasams - 1));
             const ang = Math.atan2(tgt0.y - (groundY - 14), tgt0.x - nx);
@@ -4260,6 +4557,54 @@
       ctx.beginPath(); ctx.arc(0, -10, 26, 0, Math.PI * 2); ctx.fill();
     }
 
+    // Active field Repair Crew 3D crane truck + welding arc + live 5/10/15s countdown bar!
+    if ((p.repairTimer || 0) > 0) {
+      const rx = p.kind === "ges" ? 32 : 24;
+      const blink = Math.floor(state.time * 8) % 2 === 0;
+      const weld = Math.sin(state.time * 38 + p.id) > 0.25;
+      // 3D emergency repair truck hull & amber-striped utility cab
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(rx - 10, -7, 19, 6.5);
+      ctx.fillStyle = "#d97706";
+      ctx.fillRect(rx + 2, -11.5, 7, 5);
+      ctx.fillStyle = "#bae6fd";
+      ctx.fillRect(rx + 5, -10.5, 3, 2.2);
+      ctx.fillStyle = "#0b1017";
+      ctx.beginPath(); ctx.arc(rx - 6, 0.2, 2.3, 0, Math.PI * 2); ctx.arc(rx + 5, 0.2, 2.3, 0, Math.PI * 2); ctx.fill();
+      // Extended repair boom reaching toward damaged station
+      ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(rx - 5, -7); ctx.lineTo(rx - 16, -18); ctx.stroke();
+      // Flashing amber emergency roof beacon
+      ctx.fillStyle = blink ? "#fbbf24" : "#78350f";
+      ctx.beginPath(); ctx.arc(rx + 4.5, -12.6, 1.8, 0, Math.PI * 2); ctx.fill();
+      if (blink) {
+        const bg = ctx.createRadialGradient(rx + 4.5, -12.6, 0.5, rx + 4.5, -12.6, 9);
+        bg.addColorStop(0, "rgba(251, 191, 36, 0.65)"); bg.addColorStop(1, "rgba(251, 191, 36, 0)");
+        ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(rx + 4.5, -12.6, 9, 0, Math.PI * 2); ctx.fill();
+      }
+      // Bright blue-white electric welding arc flash at crane tip
+      if (weld) {
+        const wg = ctx.createRadialGradient(rx - 16, -18, 0.5, rx - 16, -18, 8);
+        wg.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+        wg.addColorStop(0.45, "rgba(125, 211, 252, 0.6)");
+        wg.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = wg; ctx.beginPath(); ctx.arc(rx - 16, -18, 8, 0, Math.PI * 2); ctx.fill();
+      }
+      // Crisp floating repair progress bar & seconds countdown right above station
+      const rFrac = Math.max(0, Math.min(1, 1 - p.repairTimer / Math.max(0.1, p.repairMax || 5)));
+      const barY = p.kind === "ges" ? -64 : -56;
+      ctx.fillStyle = "rgba(8, 14, 22, 0.9)";
+      ctx.fillRect(-23, barY, 46, 4.4);
+      ctx.strokeStyle = "rgba(74, 222, 128, 0.75)"; ctx.lineWidth = 0.75;
+      ctx.strokeRect(-23, barY, 46, 4.4);
+      ctx.fillStyle = "#22c55e";
+      ctx.fillRect(-22.2, barY + 0.7, 44.4 * rFrac, 3.0);
+      ctx.fillStyle = "#86efac";
+      ctx.font = "800 8px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`${T.repairBusy} ${p.repairTimer.toFixed(1)}${T.secUnit}`, 0, barY - 3);
+    }
+
     // Clean adaptive tactical HP bar (supports 2 to 5 fortified HP segments!) + station label
     const segW = Math.min(11, Math.floor(54 / Math.max(2, p.maxHp)));
     const segGap = segW + 2.5;
@@ -4716,32 +5061,60 @@
         const a = i / e.trail.length;
         ctx.strokeStyle = e.kind === "ballistic"
           ? (a > 0.72 ? `rgba(255, 251, 235, ${a * 0.92})` : `rgba(251, 146, 60, ${a * 0.72})`)
+          : (e.kind === "fab3000" ? `rgba(251, 191, 36, ${a * 0.42})`
           : (e.kind === "missile" ? `rgba(226, 232, 240, ${a * 0.58})`
+          : (e.kind === "banderol" ? `rgba(186, 230, 253, ${a * 0.52})`
+          : (e.kind === "geran5" ? `rgba(253, 186, 116, ${a * 0.52})`
           : (e.kind === "kab" ? `rgba(203, 213, 225, ${a * 0.26})`
           : (e.kind === "jet" ? `rgba(253, 186, 116, ${a * 0.48})`
-          : (e.kind === "decoy" ? `rgba(196, 181, 253, ${a * 0.25})` : `rgba(148, 163, 184, ${a * 0.24})`))));
-        ctx.lineWidth = (e.kind === "ballistic" ? 5.4 : (e.kind === "missile" ? 4.0 : (e.kind === "jet" ? 2.8 : 1.7))) * a * zScale;
+          : (e.kind === "decoy" ? `rgba(196, 181, 253, ${a * 0.25})` : `rgba(148, 163, 184, ${a * 0.24})`)))))));
+        ctx.lineWidth = (
+          e.kind === "ballistic" ? 5.4
+          : (e.kind === "fab3000" ? 4.8
+          : (e.kind === "missile" ? 4.0
+          : (e.kind === "banderol" || e.kind === "geran5" ? 3.1
+          : (e.kind === "jet" ? 2.8 : 1.7))))
+        ) * a * zScale;
         ctx.beginPath(); ctx.moveTo(e.trail[i - 1].x, e.trail[i - 1].y); ctx.lineTo(e.trail[i].x, e.trail[i].y); ctx.stroke();
       }
     }
 
     // Subtle military HUD target acquisition corners (scales cleanly with 3D target depth!)
     if (e.kind !== "decoy") {
-      const danger = e.y > groundY * 0.7 || e.kind === "ballistic";
+      const danger = e.y > groundY * 0.7 || e.kind === "ballistic" || e.kind === "fab3000";
       const bRad = e.radius * zScale + (danger ? 7 : 5);
-      const bCol = e.kind === "ballistic"
+      const bCol = e.kind === "fab3000"
+        ? `rgba(251, 146, 60, ${0.62 + 0.38 * Math.abs(Math.sin(state.time * 22))})`
+        : (e.kind === "ballistic"
         ? `rgba(255, 255, 255, ${0.55 + 0.45 * Math.abs(Math.sin(state.time * 24))})`
         : (danger ? `rgba(244, 63, 94, ${0.48 + 0.42 * Math.abs(Math.sin(state.time * 16))})`
+        : (e.kind === "banderol" ? "rgba(56, 189, 248, 0.62)"
+        : (e.kind === "geran5" ? "rgba(251, 146, 60, 0.56)"
         : (e.kind === "kab" ? "rgba(251, 191, 36, 0.55)"
-        : (e.kind === "missile" ? "rgba(251, 146, 60, 0.55)" : "rgba(248, 113, 113, 0.28)")));
+        : (e.kind === "missile" ? "rgba(251, 146, 60, 0.55)" : "rgba(248, 113, 113, 0.28)"))))));
       ctx.strokeStyle = bCol; ctx.lineWidth = danger ? 1.55 : 1.05;
-      const c = (e.kind === "ballistic" ? 6 : 4.5) * Math.max(0.85, zScale);
+      const c = (e.kind === "ballistic" || e.kind === "fab3000" ? 6.5 : 4.5) * Math.max(0.85, zScale);
       ctx.beginPath();
       ctx.moveTo(e.x - bRad, e.y - bRad + c); ctx.lineTo(e.x - bRad, e.y - bRad); ctx.lineTo(e.x - bRad + c, e.y - bRad);
       ctx.moveTo(e.x + bRad - c, e.y - bRad); ctx.lineTo(e.x + bRad, e.y - bRad); ctx.lineTo(e.x + bRad, e.y - bRad + c);
       ctx.moveTo(e.x - bRad, e.y + bRad - c); ctx.lineTo(e.x - bRad, e.y + bRad); ctx.lineTo(e.x - bRad + c, e.y + bRad);
       ctx.moveTo(e.x + bRad - c, e.y + bRad); ctx.lineTo(e.x + bRad, e.y + bRad); ctx.lineTo(e.x + bRad, e.y + bRad - c);
       ctx.stroke();
+      // Dedicated horizontal 4-HP armor bar & warning tag above super-heavy FAB-3000!
+      if (e.kind === "fab3000") {
+        const barW = 34;
+        const bx = e.x - barW * 0.5, by = e.y - bRad - 10;
+        ctx.fillStyle = "rgba(9, 13, 20, 0.85)";
+        ctx.fillRect(bx - 1, by - 1, barW + 2, 5.5);
+        for (let seg = 0; seg < e.maxHp; seg++) {
+          ctx.fillStyle = seg < e.hp ? (e.hp === 1 ? "#ef4444" : "#f97316") : "#1e293b";
+          ctx.fillRect(bx + seg * (barW / e.maxHp) + 0.6, by, (barW / e.maxHp) - 1.2, 3.5);
+        }
+        ctx.fillStyle = "#fde047";
+        ctx.font = "900 8px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("ФАБ-3000", e.x, by - 3);
+      }
     }
 
     const angle = Math.atan2(e.vy, e.vx);
@@ -4833,6 +5206,211 @@
       ctx.beginPath(); ctx.arc(0, 18.8, 7.0, 0.14 * Math.PI, 0.86 * Math.PI); ctx.stroke();
       ctx.strokeStyle = "rgba(125, 211, 252, 0.62)"; ctx.lineWidth = 1.05;
       ctx.beginPath(); ctx.arc(0, 16.5, 10.5, 0.18 * Math.PI, 0.82 * Math.PI); ctx.stroke();
+    } else if (e.kind === "fab3000") {
+      // True 3D FAB-3000 M-54 + Heavy UMPK Super-Heavy 3-Ton Glide Bomb:
+      // massive blunt cast-iron body hanging beneath wide reinforced 3D UMPK steel wings!
+      const pulseA = 0.22 + 0.16 * Math.sin(state.time * 14);
+      const aura = ctx.createRadialGradient(0, 2, 2, 0, 2, 28);
+      aura.addColorStop(0, `rgba(251, 146, 60, ${pulseA})`);
+      aura.addColorStop(1, "rgba(239, 68, 68, 0)");
+      ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(0, 2, 28, 0, Math.PI * 2); ctx.fill();
+
+      // 1) Huge 3-ton cast-iron blunt-nose cylinder hanging below wings (Z = -3.8)
+      const bx0 = px(0, -3.8), by0 = py(0, -3.8);
+      const specF = Math.max(0.22, Math.min(0.76, 0.42 + sinR * 0.22));
+      const bg = ctx.createLinearGradient(bx0 - 8.2, 0, bx0 + 8.2, 0);
+      bg.addColorStop(0, "#171c16");
+      bg.addColorStop(specF, e.hitFlash > 0 ? "#ffffff" : "#6b7867");
+      bg.addColorStop(Math.min(0.92, specF + 0.24), "#465243");
+      bg.addColorStop(1, "#1a2019");
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.moveTo(bx0, by0 + 21.5);
+      ctx.quadraticCurveTo(bx0 + 8.4, by0 + 18.8, bx0 + 8.0, by0 + 9.5);
+      ctx.lineTo(bx0 + 6.8, by0 - 16.5);
+      ctx.lineTo(bx0 - 6.8, by0 - 16.5);
+      ctx.lineTo(bx0 - 8.0, by0 + 9.5);
+      ctx.quadraticCurveTo(bx0 - 8.4, by0 + 18.8, bx0, by0 + 21.5);
+      ctx.closePath();
+      ctx.fill();
+      // Blunt ballistic nose cap & forged steel seam ring
+      ctx.fillStyle = "#2b3329";
+      ctx.beginPath(); ctx.ellipse(bx0, by0 + 19.2, 4.4, 2.0, 0, 0, Math.PI * 2); ctx.fill();
+      // Double high-explosive yellow + red warhead warning bands wrapping around 3-ton casing
+      ctx.strokeStyle = "#eab308"; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(bx0 - 7.5, by0 + 11.5); ctx.quadraticCurveTo(bx0, by0 + 13.8, bx0 + 7.5, by0 + 11.5); ctx.stroke();
+      ctx.strokeStyle = "#ef4444"; ctx.lineWidth = 2.1;
+      ctx.beginPath(); ctx.moveTo(bx0 - 7.3, by0 + 7.6); ctx.quadraticCurveTo(bx0, by0 + 9.8, bx0 + 7.3, by0 + 7.6); ctx.stroke();
+      // Massive hollow cylindrical drum tail shroud
+      ctx.fillStyle = "#293128";
+      ctx.fillRect(bx0 - 8.2, by0 - 21, 16.4, 6.8);
+      ctx.fillStyle = "#0b100d";
+      ctx.beginPath(); ctx.ellipse(bx0, by0 - 21, 7.9, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(226, 232, 240, 0.52)"; ctx.lineWidth = 1.0; ctx.stroke();
+
+      // 2) Heavy Elevated 3D UMPK Steel Wing Kit (Z = +3.2) + shadowed underside bevel (Z = +1.2)
+      ctx.fillStyle = "#263242";
+      poly3([[-31, 0, 1.2], [31, 0, 1.2], [28, -7.2, 1.2], [-28, -7.2, 1.2]]);
+      ctx.fill();
+      ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : (rightLit ? "#7b8a9e" : "#cbd5e1");
+      poly3([[-31, -0.4, 3.2], [0, 1.0, 3.8], [0, -6.8, 3.8], [-28, -7.4, 3.2]]);
+      ctx.fill();
+      ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : (rightLit ? "#cbd5e1" : "#7b8a9e");
+      poly3([[0, 1.0, 3.8], [31, -0.4, 3.2], [28, -7.4, 3.2], [0, -6.8, 3.8]]);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(253, 186, 116, 0.78)"; ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(px(-31, 3.2), py(-0.4, 3.2)); ctx.lineTo(px(0, 3.8), py(1.0, 3.8)); ctx.lineTo(px(31, 3.2), py(-0.4, 3.2));
+      ctx.stroke();
+      // Bulky 3D dorsal UMPK guidance box & reinforced V-tail fins
+      ctx.fillStyle = "#475569";
+      poly3([[-3.2, 7.5, 4.4], [3.2, 7.5, 4.4], [2.4, -15, 4.0], [-2.4, -15, 4.0]]);
+      ctx.fill();
+      ctx.fillStyle = "#94a3b8";
+      poly3([[0, -12, 3.8], [-10.5, -19.5, 7.4], [-8.2, -21.5, 7.0], [0, -16, 3.8]]);
+      ctx.fill();
+      poly3([[0, -12, 3.8], [10.5, -19.5, 7.4], [8.2, -21.5, 7.0], [0, -16, 3.8]]);
+      ctx.fill();
+      // Strong wingtip condensation trails
+      ctx.strokeStyle = "rgba(226, 232, 240, 0.45)"; ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(px(-29.2, 3.2), py(-7.4, 3.2)); ctx.lineTo(px(-29.2, 3.2), py(-20, 3.2));
+      ctx.moveTo(px(29.2, 3.2), py(-7.4, 3.2)); ctx.lineTo(px(29.2, 3.2), py(-20, 3.2));
+      ctx.stroke();
+      if (e.hp < e.maxHp) {
+        ctx.fillStyle = "rgba(251, 146, 60, 0.94)";
+        ctx.beginPath(); ctx.arc(px(3.5, 2.8), py(1, 2.8), 3.4 + Math.random() * 2.0, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (e.kind === "banderol") {
+      // True 3D S8000 Banderol Jet Mini Cruise Missile:
+      // slim matte tubular body, ANIMATED UNFOLDING straight wings, SW800Pro micro-turbojet & 3D dorsal tailfin!
+      const unfold = Math.min(1, e.age / 0.52);
+      const easeU = unfold * unfold * (3 - 2 * unfold);
+      const span = 4.2 + easeU * 16.3; // visibly swings out from folded -> full 20.5px cruise span!
+      const sweepY = -12 + easeU * 13.5;
+
+      // Crisp SW800Pro micro-turbojet cyan-amber exhaust cone
+      const fl = 11 + Math.random() * 6;
+      const jg = ctx.createLinearGradient(0, -15.5, 0, -15.5 - fl);
+      jg.addColorStop(0, "rgba(224, 242, 254, 0.98)");
+      jg.addColorStop(0.35, "rgba(56, 189, 248, 0.85)");
+      jg.addColorStop(0.75, "rgba(249, 115, 22, 0.65)");
+      jg.addColorStop(1, "rgba(239, 68, 68, 0)");
+      ctx.fillStyle = jg;
+      ctx.beginPath(); ctx.moveTo(-2.6, -15.5); ctx.lineTo(0, -15.5 - fl); ctx.lineTo(2.6, -15.5); ctx.closePath(); ctx.fill();
+
+      // Animated 3D straight folding wings (shadow underside Z = -0.9 + faceted top Z = +0.5)
+      ctx.fillStyle = "#334155";
+      poly3([[-span, sweepY, -0.9], [span, sweepY, -0.9], [span - 1.2, sweepY - 3.6, -0.9], [-span + 1.2, sweepY - 3.6, -0.9]]);
+      ctx.fill();
+      ctx.fillStyle = rightLit ? "#94a3b8" : "#cbd5e1";
+      poly3([[-span, sweepY + 0.3, 0.6], [0, 2.2, 0.8], [0, -1.6, 0.8], [-span + 1.2, sweepY - 3.3, 0.6]]);
+      ctx.fill();
+      ctx.fillStyle = rightLit ? "#cbd5e1" : "#94a3b8";
+      poly3([[0, 2.2, 0.8], [span, sweepY + 0.3, 0.6], [span - 1.2, sweepY - 3.3, 0.6], [0, -1.6, 0.8]]);
+      ctx.fill();
+      // Metallic wing-lock glint during unfolding
+      if (unfold < 0.98) {
+        ctx.strokeStyle = `rgba(186, 230, 253, ${0.85 * (1 - unfold * 0.5)})`; ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(px(-span, 0.6), py(sweepY + 0.3, 0.6)); ctx.lineTo(px(span, 0.6), py(sweepY + 0.3, 0.6));
+        ctx.stroke();
+      }
+      // Horizontal rear tail stabilizers
+      ctx.fillStyle = "#475569";
+      poly3([[0, -11, 0], [7.2, -14.8, 0], [7.2, -16.6, 0], [-7.2, -16.6, 0], [-7.2, -14.8, 0]]);
+      ctx.fill();
+      // Slim 3D cylindrical matte-slate body with rolling metallic highlight
+      const specB = Math.max(0.22, Math.min(0.78, 0.4 + sinR * 0.25));
+      const fg = ctx.createLinearGradient(-3.4, 0, 3.4, 0);
+      fg.addColorStop(0, "#273342");
+      fg.addColorStop(specB, "#e2e8f0");
+      fg.addColorStop(Math.min(0.92, specB + 0.25), "#7c8ba1");
+      fg.addColorStop(1, "#1e293b");
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.moveTo(0, 18.2); ctx.quadraticCurveTo(3.2, 12.6, 3.2, 7.5); ctx.lineTo(3.0, -15.5);
+      ctx.lineTo(-3.0, -15.5); ctx.lineTo(-3.2, 7.5); ctx.quadraticCurveTo(-3.2, 12.6, 0, 18.2); ctx.closePath();
+      ctx.fill();
+      // Dark seeker nose + vivid orange-red tactical stripe
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath(); ctx.moveTo(0, 18.2); ctx.quadraticCurveTo(2.4, 13.8, 2.5, 11.4); ctx.quadraticCurveTo(0, 12.4, -2.5, 11.4); ctx.quadraticCurveTo(-2.4, 13.8, 0, 18.2); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#f97316"; ctx.lineWidth = 2.0;
+      ctx.beginPath(); ctx.moveTo(-3.0, 6.2); ctx.quadraticCurveTo(0, 7.4, 3.0, 6.2); ctx.stroke();
+      // 3D dorsal vertical rudder fin (Z = +2.4 -> +7.0)
+      ctx.fillStyle = "#cbd5e1";
+      poly3([[0, -10.2, 2.4], [0, -14.8, 7.0], [0, -16.8, 6.6], [0, -15.2, 2.4]]);
+      ctx.fill();
+    } else if (e.kind === "geran5") {
+      // True 3D Geran-5 Jet Strike UAV (Karrar-style):
+      // carbon-graphite spindle fuselage, high-mounted swept straight wings, prominent dorsal rear turbojet pod & tall single 3D vertical tail fin!
+      const fl = 14 + Math.random() * 8;
+      const exX = px(0, 3.4), exY = py(-15.2, 3.4);
+      const jg = ctx.createLinearGradient(exX, exY, exX, exY - fl);
+      jg.addColorStop(0, "rgba(255, 251, 235, 0.98)");
+      jg.addColorStop(0.35, "rgba(251, 146, 60, 0.92)");
+      jg.addColorStop(0.75, "rgba(234, 88, 12, 0.62)");
+      jg.addColorStop(1, "rgba(220, 38, 38, 0)");
+      ctx.fillStyle = jg;
+      ctx.beginPath(); ctx.moveTo(exX - 3.2, exY); ctx.lineTo(exX, exY - fl); ctx.lineTo(exX + 3.2, exY); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+      ctx.beginPath(); ctx.arc(exX, exY - 4.0, 1.3, 0, Math.PI * 2); ctx.fill();
+
+      // 1) High-mounted swept straight wings (underside bevel Z = -0.6 + faceted carbon top Z = +1.4)
+      ctx.fillStyle = "#161d29";
+      poly3([[0, 3.5, -0.6], [18.5, -5.8, -0.6], [17.2, -9.8, -0.6], [0, -3.5, -0.6], [-17.2, -9.8, -0.6], [-18.5, -5.8, -0.6]]);
+      ctx.fill();
+      ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : (rightLit ? "#263142" : "#4b5a70");
+      poly3([[0, 4.0, 1.4], [-18.5, -5.4, 1.0], [-17.2, -9.5, 1.0], [0, -3.0, 1.4]]);
+      ctx.fill();
+      ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : (rightLit ? "#4b5a70" : "#263142");
+      poly3([[0, 4.0, 1.4], [18.5, -5.4, 1.0], [17.2, -9.5, 1.0], [0, -3.0, 1.4]]);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(253, 186, 116, 0.58)"; ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.moveTo(px(-18.5, 1.0), py(-5.4, 1.0)); ctx.lineTo(px(0, 1.4), py(4.0, 1.4)); ctx.lineTo(px(18.5, 1.0), py(-5.4, 1.0));
+      ctx.stroke();
+
+      // 2) Conventional horizontal tailplane
+      ctx.fillStyle = "#334155";
+      poly3([[0, -10.5, 0.8], [8.6, -15.2, 0.8], [8.2, -17.2, 0.8], [-8.2, -17.2, 0.8], [-8.6, -15.2, 0.8]]);
+      ctx.fill();
+
+      // 3) Spindle-shaped dark carbon-graphite cylindrical fuselage
+      const specG = Math.max(0.22, Math.min(0.78, 0.42 + sinR * 0.24));
+      const fg = ctx.createLinearGradient(-4.2, 0, 4.2, 0);
+      fg.addColorStop(0, "#111827");
+      fg.addColorStop(specG, e.hitFlash > 0 ? "#ffffff" : "#64748b");
+      fg.addColorStop(Math.min(0.92, specG + 0.25), "#2d3748");
+      fg.addColorStop(1, "#0b0f17");
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.moveTo(0, 18.8); ctx.quadraticCurveTo(4.0, 11.2, 3.8, 3);
+      ctx.lineTo(3.4, -15.2); ctx.lineTo(-3.4, -15.2); ctx.lineTo(-3.8, 3);
+      ctx.quadraticCurveTo(-4.0, 11.2, 0, 18.8); ctx.closePath();
+      ctx.fill();
+      // Optical correlation sensor glint on nose
+      ctx.fillStyle = "rgba(186, 230, 253, 0.65)";
+      ctx.beginPath(); ctx.ellipse(px(0, 1.6), py(13.5, 1.6), 1.0, 1.8, 0, 0, Math.PI * 2); ctx.fill();
+
+      // 4) Prominent Dorsal Spine Turbojet Nacelle Pod (TF-TJ2000A mounted on top rear spine, Z = +3.8)
+      ctx.fillStyle = "#1e293b";
+      poly3([[-2.4, -0.5, 3.4], [2.4, -0.5, 3.4], [2.5, -14.8, 3.8], [-2.5, -14.8, 3.8]]);
+      ctx.fill();
+      ctx.fillStyle = "#060911";
+      ctx.beginPath(); ctx.ellipse(px(0, 3.6), py(-0.5, 3.6), 2.1, 1.1, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.72)"; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.ellipse(exX, exY, 2.4, 1.0, 0, 0, Math.PI * 2); ctx.stroke();
+
+      // 5) Tall Single 3D Vertical Tail Stabilizer Fin rising above dorsal spine (Z = +3.2 -> +8.8)
+      ctx.fillStyle = "#64748b";
+      poly3([[0, -9.5, 3.2], [0, -14.8, 8.8], [0, -17.4, 8.4], [0, -15.2, 3.2]]);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(226, 232, 240, 0.5)"; ctx.lineWidth = 0.7; ctx.stroke();
+      if (e.hp === 1) {
+        ctx.fillStyle = "rgba(251, 146, 60, 0.94)";
+        ctx.beginPath(); ctx.arc(px(2.4, 2.6), py(2, 2.6), 2.6 + Math.random() * 1.5, 0, Math.PI * 2); ctx.fill();
+      }
     } else if (e.kind === "kab") {
       // True 3D FAB-500 + UMPK Guided Glide Bomb: hanging 3D cast-iron bomb casing BELOW elevated 3D UMPK wing kit!
       // 1) Hanging FAB-500 cast-iron cylindrical bomb body (Z = -3.4 .. -0.6)
@@ -5882,12 +6460,27 @@
       ctx.restore();
     }
 
-    // Incoming Ballistic / Cruise Missile / KAB Glide Bomb radar markers (ONLY final 2.0s so sky stays uncluttered!)
+    // Incoming FAB-3000 / Ballistic / Cruise / Banderol / KAB radar markers (ONLY final 2.0-2.4s so sky stays uncluttered!)
     for (const wn of state.warnings) {
-      if ((wn.kind === "ballistic" && wn.timer > 2.0) || (wn.kind === "kab" && wn.timer > 1.7)) continue;
-      const pulse = 0.5 + 0.5 * Math.sin(state.time * (wn.kind === "ballistic" ? 38 : 28));
+      if ((wn.kind === "fab3000" && wn.timer > 2.4) || (wn.kind === "ballistic" && wn.timer > 2.0) || (wn.kind === "kab" && wn.timer > 1.7)) continue;
+      const pulse = 0.5 + 0.5 * Math.sin(state.time * (wn.kind === "ballistic" || wn.kind === "fab3000" ? 38 : 28));
       const target = state.plants[wn.targetId];
-      if (wn.kind === "ballistic") {
+      if (wn.kind === "fab3000") {
+        if (target) {
+          ctx.strokeStyle = `rgba(249, 115, 22, ${0.42 + pulse * 0.52})`;
+          ctx.setLineDash([8, 5]); ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(wn.x, 78);
+          ctx.quadraticCurveTo((wn.x + target.x) * 0.5, groundY * 0.28, target.x, target.y - 18);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        const bx = Math.max(42, Math.min(W - 42, wn.x));
+        ctx.fillStyle = `rgba(234, 88, 12, ${0.86 + pulse * 0.14})`;
+        ctx.beginPath(); ctx.moveTo(bx, 82); ctx.lineTo(bx - 16, 63); ctx.lineTo(bx + 16, 63); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#fffbeb"; ctx.font = "900 7.5px ui-monospace, monospace"; ctx.textAlign = "center";
+        ctx.fillText("3000", bx, 72.5);
+      } else if (wn.kind === "ballistic") {
         if (target) {
           ctx.strokeStyle = `rgba(244, 63, 94, ${0.38 + pulse * 0.5})`;
           ctx.setLineDash([8, 6]); ctx.lineWidth = 2.0;
@@ -5915,6 +6508,17 @@
         const bx = Math.max(24, Math.min(W - 24, wn.x));
         ctx.fillStyle = `rgba(217, 119, 6, ${0.78 + pulse * 0.22})`;
         ctx.beginPath(); ctx.moveTo(bx, 74); ctx.lineTo(bx - 7, 63); ctx.lineTo(bx + 7, 63); ctx.closePath(); ctx.fill();
+      } else if (wn.kind === "banderol") {
+        ctx.strokeStyle = `rgba(56, 189, 248, ${0.32 + pulse * 0.45})`;
+        ctx.setLineDash([6, 4]); ctx.lineWidth = 1.6;
+        if (target) {
+          ctx.beginPath(); ctx.moveTo(wn.x, 56); ctx.lineTo(target.x, target.y - 16); ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.fillStyle = `rgba(14, 165, 233, ${0.78 + pulse * 0.22})`;
+        ctx.beginPath(); ctx.moveTo(wn.x, 70); ctx.lineTo(wn.x - 10, 52); ctx.lineTo(wn.x + 10, 52); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.font = "900 8px ui-monospace, monospace"; ctx.textAlign = "center";
+        ctx.fillText("S8", wn.x, 62);
       } else {
         ctx.strokeStyle = `rgba(244, 63, 94, ${0.28 + pulse * 0.5})`;
         ctx.setLineDash([7, 5]); ctx.lineWidth = 1.8;
@@ -6340,7 +6944,6 @@
 
   $("btnStart").addEventListener("click", startGame);
   $("btnRetry").addEventListener("click", startGame);
-  $("btnRevive").addEventListener("click", reviveBase);
   $("btnResume").addEventListener("click", togglePause);
   $("btnPause").addEventListener("click", togglePause);
   $("btnShop").addEventListener("click", (ev) => { ev.stopPropagation(); toggleShop(); });
