@@ -1291,24 +1291,55 @@ class DirectZoeParserTests(unittest.TestCase):
                 # Empty stats fallback
                 self.assertIn("ще збирається", format_weekly_stats([], "GPV4.1", now, lang="uk"))
 
-                # Keyboards for /all and /stats
+                # Keyboards for /all and /stats (with 7d / 30d switcher)
                 all_kb = build_all_keyboard("uk", user_queue="GPV4.1")
-                self.assertTrue(any(b.callback_data == "stats:summary:GPV4.1:0" for r in all_kb.inline_keyboard for b in r))
-                stats_kb = build_stats_keyboard("GPV4.1", "summary", lang="uk", user_queue="GPV4.1")
-                self.assertTrue(any(b.callback_data == "stats:ranking:GPV4.1:0" for r in stats_kb.inline_keyboard for b in r))
+                self.assertTrue(any(b.callback_data == "stats:summary:GPV4.1:0:7" for r in all_kb.inline_keyboard for b in r))
+                stats_kb = build_stats_keyboard("GPV4.1", "summary", lang="uk", user_queue="GPV4.1", days=7)
+                stats_cbs = [b.callback_data for r in stats_kb.inline_keyboard for b in r]
+                self.assertIn("stats:summary:GPV4.1:0:7", stats_cbs)
+                self.assertIn("stats:summary:GPV4.1:0:30", stats_cbs)
+                self.assertIn("stats:ranking:GPV4.1:0:7", stats_cbs)
 
                 # PNG weekly stats cards (summary + 12-queue ranking) + empty fallback
-                png_sum = render_weekly_stats_card_png(week_stats, "GPV4.1", now, lang="uk", view="summary")
+                png_sum = render_weekly_stats_card_png(week_stats, "GPV4.1", now, lang="uk", view="summary", days=7)
                 self.assertIsNotNone(png_sum)
                 assert png_sum is not None
                 self.assertTrue(png_sum.startswith(b"\x89PNG\r\n\x1a\n"))
                 self.assertGreater(len(png_sum), 8000)
 
-                png_rank = render_weekly_stats_card_png(week_stats, "GPV4.1", now, lang="ru", view="ranking")
+                png_rank = render_weekly_stats_card_png(week_stats, "GPV4.1", now, lang="ru", view="ranking", days=7)
                 self.assertIsNotNone(png_rank)
                 assert png_rank is not None
                 self.assertTrue(png_rank.startswith(b"\x89PNG\r\n\x1a\n"))
                 self.assertGreater(len(png_rank), 8000)
+
+                # 30-day (monthly) text grouping stays under Telegram 1024-char caption limit & renders dense PNG
+                month_stats: list[DailyQueueStat] = []
+                for offset in range(30):
+                    d_iso = (now.date() - timedelta(days=29 - offset)).isoformat()
+                    for q_idx, q_code in enumerate(["GPV1.1", "GPV1.2", "GPV2.1", "GPV2.2", "GPV3.1", "GPV3.2", "GPV4.1", "GPV4.2", "GPV5.1", "GPV5.2", "GPV6.1", "GPV6.2"]):
+                        mins = ((offset * 3 + q_idx) % 11) * 60
+                        month_stats.append(DailyQueueStat(day_iso=d_iso, queue=q_code, off_minutes=mins))
+
+                month_txt = format_weekly_stats(month_stats, "GPV4.1", now, lang="ru", view="summary", days=30)
+                self.assertIn("По неделям:", month_txt)
+                self.assertIn("Статистика за 30 дн.", month_txt)
+                self.assertLessEqual(_telegram_text_len(month_txt), 1024)
+
+                # Partial accumulation note when fewer than 30 days exist
+                partial_30_txt = format_weekly_stats(week_stats, "GPV4.1", now, lang="uk", view="summary", days=30)
+                self.assertIn("7 з 30 дн.", partial_30_txt)
+
+                png_month = render_weekly_stats_card_png(month_stats, "GPV4.1", now, lang="uk", view="summary", days=30)
+                self.assertIsNotNone(png_month)
+                assert png_month is not None
+                self.assertTrue(png_month.startswith(b"\x89PNG\r\n\x1a\n"))
+                self.assertGreater(len(png_month), 8000)
+
+                png_month_rank = render_weekly_stats_card_png(month_stats, "GPV4.1", now, lang="ru", view="ranking", days=30)
+                self.assertIsNotNone(png_month_rank)
+                assert png_month_rank is not None
+                self.assertTrue(png_month_rank.startswith(b"\x89PNG\r\n\x1a\n"))
 
                 self.assertIsNone(render_weekly_stats_card_png([], "GPV4.1", now, lang="uk"))
             finally:

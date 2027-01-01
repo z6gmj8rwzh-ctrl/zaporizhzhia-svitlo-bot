@@ -773,14 +773,16 @@ def format_weekly_stats(
     place_name: str | None = None,
     places: list[Any] | None = None,
     view: str = "summary",
+    days: int = 7,
 ) -> str:
-    """Format 7-day outage statistics for a queue (summary) or all 12 queues (ranking)."""
+    """Format 7-day or 30-day outage statistics for a queue (summary) or all 12 queues (ranking)."""
     if not stats:
         return t(lang, "stats_empty")
 
+    period_days = 30 if days >= 30 else 7
     local_today = now.astimezone(KYIV_TZ).date()
     today_iso = local_today.isoformat()
-    min_iso = (local_today - timedelta(days=6)).isoformat()
+    min_iso = (local_today - timedelta(days=period_days - 1)).isoformat()
 
     by_day_queue: dict[str, dict[str, int]] = {}
     for row in stats:
@@ -832,6 +834,8 @@ def format_weekly_stats(
             )
         lines.append("")
         lines.append(t(lang, "stats_ranking_footer"))
+        if num_days < period_days:
+            lines.append(t(lang, "stats_accumulating_note", have=num_days, target=period_days))
         return "\n".join(lines)
 
     q_days = [(d, by_day_queue[d][queue]) for d in ordered_days if queue in by_day_queue[d]]
@@ -867,17 +871,30 @@ def format_weekly_stats(
             )
         )
 
-    scale_day_max = max(max(m for _, m in q_days), 360)
     lines.append("")
-    lines.append(t(lang, "stats_days_title"))
-    for d_iso, mins in q_days:
-        dt_obj = date.fromisoformat(d_iso)
-        wd = weekdays[dt_obj.weekday()] if dt_obj.weekday() < len(weekdays) else ""
-        bar = _mini_bar(mins, scale_day_max, width=8)
-        today_tag = t(lang, "stats_today_tag") if d_iso == today_iso else ""
-        lines.append(
-            f"• <code>{wd} {dt_obj.strftime('%d.%m')}  {bar}</code>  <b>{format_hours_total(mins, lang)}</b>{today_tag}"
-        )
+    if len(q_days) <= 10:
+        scale_day_max = max(max(m for _, m in q_days), 360)
+        lines.append(t(lang, "stats_days_title"))
+        for d_iso, mins in q_days:
+            dt_obj = date.fromisoformat(d_iso)
+            wd = weekdays[dt_obj.weekday()] if dt_obj.weekday() < len(weekdays) else ""
+            bar = _mini_bar(mins, scale_day_max, width=8)
+            today_tag = t(lang, "stats_today_tag") if d_iso == today_iso else ""
+            lines.append(
+                f"• <code>{wd} {dt_obj.strftime('%d.%m')}  {bar}</code>  <b>{format_hours_total(mins, lang)}</b>{today_tag}"
+            )
+    else:
+        # Group into up to 5 compact weekly buckets so 30-day captions stay crisp & under 1024 UTF-16 chars
+        buckets: list[list[tuple[str, int]]] = [q_days[i : i + 7] for i in range(0, len(q_days), 7)]
+        bucket_totals = [sum(m for _, m in b) for b in buckets]
+        scale_wk_max = max(max(bucket_totals), 1440)
+        lines.append(t(lang, "stats_weeks_title"))
+        for bucket, b_tot in zip(buckets, bucket_totals):
+            s_lbl = date.fromisoformat(bucket[0][0]).strftime("%d.%m")
+            e_lbl = date.fromisoformat(bucket[-1][0]).strftime("%d.%m")
+            span = s_lbl if s_lbl == e_lbl else f"{s_lbl}–{e_lbl}"
+            bar = _mini_bar(b_tot, scale_wk_max, width=8)
+            lines.append(f"• <code>{span:<11} {bar}</code>  <b>{format_hours_total(b_tot, lang)}</b>")
 
     if len(queue_totals) >= 2:
         least_q, least_min = queue_totals[0]
@@ -898,5 +915,9 @@ def format_weekly_stats(
                 )
             )
         lines.append(t(lang, "stats_compare_most", q=format_queue(most_q), total=format_hours_total(most_min, lang)))
+
+    if len(q_days) < period_days:
+        lines.append("")
+        lines.append(t(lang, "stats_accumulating_note", have=len(q_days), target=period_days))
 
     return "\n".join(lines)

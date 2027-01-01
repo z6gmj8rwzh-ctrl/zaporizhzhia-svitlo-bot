@@ -272,7 +272,7 @@ def build_schedule_keyboard(
 
 
 def build_all_keyboard(lang: str = DEFAULT_LANG, user_queue: str | None = None) -> InlineKeyboardMarkup:
-    stats_cb = f"stats:summary:{user_queue}:0" if user_queue else "stats:ranking:GPV1.1:0"
+    stats_cb = f"stats:summary:{user_queue}:0:7" if user_queue else "stats:ranking:GPV1.1:0:7"
     return InlineKeyboardMarkup(
         [
             [
@@ -290,25 +290,44 @@ def build_stats_keyboard(
     places: list[UserPlace] | None = None,
     active_place_id: int | None = None,
     user_queue: str | None = None,
+    days: int = 7,
 ) -> InlineKeyboardMarkup:
     pid = active_place_id or 0
     q_cb = queue or user_queue or "GPV1.1"
-    rows: list[list[InlineKeyboardButton]] = []
+    period = 30 if days >= 30 else 7
+    rows: list[list[InlineKeyboardButton]] = [
+        [
+            InlineKeyboardButton(
+                f"{'✅ ' if period == 7 else ''}{t(lang, 'btn_stats_7d')}",
+                callback_data=f"stats:{view}:{q_cb}:{pid}:7",
+            ),
+            InlineKeyboardButton(
+                f"{'✅ ' if period == 30 else ''}{t(lang, 'btn_stats_30d')}",
+                callback_data=f"stats:{view}:{q_cb}:{pid}:30",
+            ),
+        ]
+    ]
     if view == "ranking":
-        top_row: list[InlineKeyboardButton] = []
+        action_row: list[InlineKeyboardButton] = []
         if queue or user_queue:
-            top_row.append(
-                InlineKeyboardButton(t(lang, "btn_stats_details"), callback_data=f"stats:summary:{q_cb}:{pid}")
+            action_row.append(
+                InlineKeyboardButton(
+                    t(lang, "btn_stats_details"), callback_data=f"stats:summary:{q_cb}:{pid}:{period}"
+                )
             )
-        top_row.append(
-            InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data=f"stats:ranking:{q_cb}:{pid}")
+        action_row.append(
+            InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data=f"stats:ranking:{q_cb}:{pid}:{period}")
         )
-        rows.append(top_row)
+        rows.append(action_row)
     else:
         rows.append(
             [
-                InlineKeyboardButton(t(lang, "btn_stats_ranking"), callback_data=f"stats:ranking:{q_cb}:{pid}"),
-                InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data=f"stats:summary:{q_cb}:{pid}"),
+                InlineKeyboardButton(
+                    t(lang, "btn_stats_ranking"), callback_data=f"stats:ranking:{q_cb}:{pid}:{period}"
+                ),
+                InlineKeyboardButton(
+                    t(lang, "btn_now_refresh"), callback_data=f"stats:summary:{q_cb}:{pid}:{period}"
+                ),
             ]
         )
     if view != "ranking":
@@ -318,8 +337,8 @@ def build_stats_keyboard(
                 active_place_id,
                 user_queue,
                 lang,
-                lambda p: f"stats:summary:{p.queue}:{p.id}",
-                lambda q: f"stats:summary:{q}:0",
+                lambda p: f"stats:summary:{p.queue}:{p.id}:{period}",
+                lambda q: f"stats:summary:{q}:0:{period}",
             )
         )
     return InlineKeyboardMarkup(rows)
@@ -578,14 +597,16 @@ def _stats_card_cache_key(
     places: list[Any] | None,
     lang: str,
     today_iso: str,
-) -> tuple[str, str, str, str, str, str] | None:
+    days: int = 7,
+) -> tuple[str, str, str, str, str, str, int] | None:
     if not stats:
         return None
+    period = 30 if days >= 30 else 7
     raw_sig = "|".join(f"{r.day_iso}:{r.queue}:{r.off_minutes}" for r in stats)
     if view == "ranking" and places:
         raw_sig += "#" + "|".join(f"{p.queue}:{p.name}" for p in places)
     digest = hashlib.sha256(raw_sig.encode("utf-8")).hexdigest()[:16]
-    return (today_iso, queue or "", view, place_name or "", lang, digest)
+    return (today_iso, queue or "", view, place_name or "", lang, digest, period)
 
 
 async def _get_or_render_stats_card_bytes(
@@ -597,12 +618,13 @@ async def _get_or_render_stats_card_bytes(
     place_name: str | None,
     places: list[Any] | None,
     lang: str,
-) -> tuple[tuple[str, str, str, str, str, str], bytes] | None:
+    days: int = 7,
+) -> tuple[tuple[str, str, str, str, str, str, int], bytes] | None:
     today_iso = now_dt.astimezone(KYIV_TZ).date().isoformat()
-    key = _stats_card_cache_key(stats, queue, view, place_name, places, lang, today_iso)
+    key = _stats_card_cache_key(stats, queue, view, place_name, places, lang, today_iso, days=days)
     if not key:
         return None
-    bytes_cache: dict[tuple[str, str, str, str, str, str], bytes] = app.bot_data.setdefault("stats_card_bytes", {})
+    bytes_cache: dict[tuple[str, str, str, str, str, str, int], bytes] = app.bot_data.setdefault("stats_card_bytes", {})
     cached = bytes_cache.get(key)
     if cached is not None:
         return key, cached
@@ -615,6 +637,7 @@ async def _get_or_render_stats_card_bytes(
         place_name=place_name,
         places=places,
         view=view,
+        days=days,
     )
     if not png_bytes:
         return None
@@ -634,14 +657,15 @@ async def _send_stats_card_photo_to_chat(
     lang: str,
     caption: str,
     reply_markup: InlineKeyboardMarkup | None = None,
+    days: int = 7,
 ) -> bool:
     if _telegram_text_len(caption) > 1024:
         return False
     today_iso = now_dt.astimezone(KYIV_TZ).date().isoformat()
-    key = _stats_card_cache_key(stats, queue, view, place_name, places, lang, today_iso)
+    key = _stats_card_cache_key(stats, queue, view, place_name, places, lang, today_iso, days=days)
     if not key:
         return False
-    card_cache: dict[tuple[str, str, str, str, str, str], str] = app.bot_data.setdefault("stats_card_file_ids", {})
+    card_cache: dict[tuple[str, str, str, str, str, str, int], str] = app.bot_data.setdefault("stats_card_file_ids", {})
 
     async def _try_send_cached(file_id: str) -> bool:
         try:
@@ -663,7 +687,7 @@ async def _send_stats_card_photo_to_chat(
     if cached_file_id and await _try_send_cached(cached_file_id):
         return True
 
-    upload_locks: dict[tuple[str, str, str, str, str, str], asyncio.Lock] = app.bot_data.setdefault(
+    upload_locks: dict[tuple[str, str, str, str, str, str, int], asyncio.Lock] = app.bot_data.setdefault(
         "stats_card_upload_locks", {}
     )
     key_lock = upload_locks.get(key)
@@ -677,7 +701,7 @@ async def _send_stats_card_photo_to_chat(
             return True
 
         rendered = await _get_or_render_stats_card_bytes(
-            app, stats, queue, now_dt, view, place_name, places, lang
+            app, stats, queue, now_dt, view, place_name, places, lang, days=days
         )
         if not rendered:
             return False
@@ -710,8 +734,14 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await _ensure_data(fetcher)
     await asyncio.to_thread(fetcher.sync_pending_stats, storage)
 
+    period_days = 7
+    if context.args:
+        arg = context.args[0].strip().lower()
+        if arg in ("30", "30d", "month", "m", "місяць", "месяц"):
+            period_days = 30
+
     now_dt = datetime.now(KYIV_TZ)
-    start_iso = (now_dt.date() - timedelta(days=6)).isoformat()
+    start_iso = (now_dt.date() - timedelta(days=period_days - 1)).isoformat()
     end_iso = now_dt.date().isoformat()
     stats = await _db(storage.get_daily_stats, start_iso, end_iso)
     places = await _db(storage.list_places, user.chat_id)
@@ -727,6 +757,7 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         place_name=place_name,
         places=places,
         view=view,
+        days=period_days,
     )
     markup = build_stats_keyboard(
         queue,
@@ -735,6 +766,7 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         places=places,
         active_place_id=matched.id if matched else None,
         user_queue=user.queue,
+        days=period_days,
     )
     if user.show_schedule_card and stats:
         sent = await _send_stats_card_photo_to_chat(
@@ -749,6 +781,7 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             user.lang,
             msg,
             reply_markup=markup,
+            days=period_days,
         )
         if sent:
             return
@@ -1313,6 +1346,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             return
         view, cb_queue = parts[0], parts[1]
         place_id = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else 0
+        period_days = 30 if (len(parts) >= 4 and parts[3] == "30") else 7
         if view not in ("summary", "ranking"):
             return
         user = await _db(storage.ensure_user, chat_id, username=username)
@@ -1321,7 +1355,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         normalized_q = normalize_queue(cb_queue) or user.queue
         effective_view = view if (view == "ranking" or normalized_q) else "ranking"
         now_dt = datetime.now(KYIV_TZ)
-        start_iso = (now_dt.date() - timedelta(days=6)).isoformat()
+        start_iso = (now_dt.date() - timedelta(days=period_days - 1)).isoformat()
         end_iso = now_dt.date().isoformat()
         stats = await _db(storage.get_daily_stats, start_iso, end_iso)
         places = await _db(storage.list_places, chat_id)
@@ -1335,6 +1369,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             place_name=place_name,
             places=places,
             view=effective_view,
+            days=period_days,
         )
         markup = build_stats_keyboard(
             normalized_q,
@@ -1343,6 +1378,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             places=places,
             active_place_id=matched.id if matched else None,
             user_queue=user.queue,
+            days=period_days,
         )
         is_photo_msg = bool(getattr(query.message, "photo", None))
         if is_photo_msg:
@@ -1355,8 +1391,10 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 )
                 return
             today_iso = now_dt.astimezone(KYIV_TZ).date().isoformat()
-            key = _stats_card_cache_key(stats, normalized_q, effective_view, place_name, places, user.lang, today_iso)
-            card_cache: dict[tuple[str, str, str, str, str, str], str] = context.application.bot_data.setdefault(
+            key = _stats_card_cache_key(
+                stats, normalized_q, effective_view, place_name, places, user.lang, today_iso, days=period_days
+            )
+            card_cache: dict[tuple[str, str, str, str, str, str, int], str] = context.application.bot_data.setdefault(
                 "stats_card_file_ids", {}
             )
             cached_file_id = card_cache.get(key) if key else None
@@ -1377,7 +1415,15 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                         card_cache.pop(key, None)
 
             rendered = await _get_or_render_stats_card_bytes(
-                context.application, stats, normalized_q, now_dt, effective_view, place_name, places, user.lang
+                context.application,
+                stats,
+                normalized_q,
+                now_dt,
+                effective_view,
+                place_name,
+                places,
+                user.lang,
+                days=period_days,
             )
             if rendered:
                 try:
@@ -1406,6 +1452,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                     user.lang,
                     msg,
                     reply_markup=markup,
+                    days=period_days,
                 )
                 if sent:
                     return
@@ -1584,7 +1631,7 @@ async def _fetch_loop(app: Application, config: Config) -> None:
             if (now_mono - last_cleanup) >= 3600.0:
                 now_kyiv = datetime.now(KYIV_TZ)
                 cutoff = int((now_kyiv - timedelta(days=3)).timestamp())
-                stats_cutoff_iso = (now_kyiv.date() - timedelta(days=35)).isoformat()
+                stats_cutoff_iso = (now_kyiv.date() - timedelta(days=45)).isoformat()
                 await asyncio.to_thread(storage.cleanup_old_notifications, cutoff)
                 await asyncio.to_thread(storage.cleanup_old_daily_stats, stats_cutoff_iso)
                 last_cleanup = now_mono
@@ -1672,7 +1719,7 @@ async def _register_bot_commands(app: Application) -> None:
             ("today", "Графік на сьогодні"),
             ("tomorrow", "Графік на завтра"),
             ("all", "Стан усіх 12 черг зараз"),
-            ("stats", "Статистика за 7 днів"),
+            ("stats", "Статистика за 7 / 30 днів"),
             ("places", "Мої місця (Дім, Друзі…)"),
             ("queue", "Обрати або змінити чергу"),
             ("settings", "Налаштування сповіщень"),
@@ -1684,7 +1731,7 @@ async def _register_bot_commands(app: Application) -> None:
             ("today", "Графік на сьогодні"),
             ("tomorrow", "Графік на завтра"),
             ("all", "Стан усіх 12 черг зараз"),
-            ("stats", "Статистика за 7 днів"),
+            ("stats", "Статистика за 7 / 30 днів"),
             ("places", "Мої місця (Дім, Друзі…)"),
             ("queue", "Обрати або змінити чергу"),
             ("settings", "Налаштування сповіщень"),
@@ -1696,7 +1743,7 @@ async def _register_bot_commands(app: Application) -> None:
             ("today", "График на сегодня"),
             ("tomorrow", "График на завтра"),
             ("all", "Статус всех 12 очередей сейчас"),
-            ("stats", "Статистика за 7 дней"),
+            ("stats", "Статистика за 7 / 30 дней"),
             ("places", "Мои места (Дом, Друзья…)"),
             ("queue", "Выбрать или сменить очередь"),
             ("settings", "Настройки уведомлений"),
@@ -1708,7 +1755,7 @@ async def _register_bot_commands(app: Application) -> None:
             ("today", "Today's outage schedule"),
             ("tomorrow", "Tomorrow's outage schedule"),
             ("all", "All 12 queues status now"),
-            ("stats", "7-day outage statistics"),
+            ("stats", "7-day & monthly statistics"),
             ("places", "My places (Home, Friends…)"),
             ("queue", "Choose or change queue"),
             ("settings", "Notification settings"),

@@ -40,7 +40,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "/today — графік відключень на сьогодні\n"
             "/tomorrow — графік відключень на завтра\n"
             "/all — стан усіх 12 черг Запоріжжя зараз\n"
-            "/stats — статистика відключень за 7 днів та рейтинг черг\n"
+            "/stats — статистика відключень за 7 або 30 днів та рейтинг черг\n"
             "/places — мої адреси (Дім, Друзі, Дівчина…)\n"
             "/queue — обрати або змінити чергу (1.1 – 6.2)\n"
             "/settings — час попередження, мова та інші опції\n\n"
@@ -186,17 +186,23 @@ STRINGS: dict[str, dict[str, str]] = {
         "stats_clear_days_line": "🟢 Днів без відключень: <b>{clear} з {days}</b>",
         "stats_extremes_line": "📉 Найлегший: {min_day} (<b>{min_val}</b>) · 📈 Найважчий: {max_day} (<b>{max_val}</b>)",
         "stats_days_title": "<b>По днях:</b>",
+        "stats_weeks_title": "<b>По тижнях:</b>",
+        "stats_accumulating_note": "<i>ℹ️ У базі поки зібрано {have} з {target} дн. — історія поповнюється щодня.</i>",
         "stats_compare_title": "🏆 <b>Порівняння черг за {days} дн.:</b>",
         "stats_compare_least": "• Найменше без світла: <b>{q}</b> ({total})",
         "stats_compare_yours": "• Черга <b>{q}</b>: <b>{rank}-е місце з {count}</b> ({total})",
         "stats_compare_most": "• Найбільше без світла: <b>{q}</b> ({total})",
         "stats_ranking_footer": "<i>Від найменшої до найбільшої кількості годин без світла.</i>",
         "stats_today_tag": " (сьогодні)",
-        "btn_stats": "📊 Статистика (7 дн)",
+        "btn_stats": "📊 Статистика",
+        "btn_stats_7d": "📅 7 дн.",
+        "btn_stats_30d": "🗓 30 дн.",
         "btn_stats_ranking": "🏆 Рейтинг 12 черг",
         "btn_stats_details": "📊 Деталі по днях",
         "card_stats_title": "Статистика за {days} дн.",
+        "card_stats_month_title": "Статистика за місяць ({days} дн.)",
         "card_stats_ranking_title": "Рейтинг 12 черг за {days} дн.",
+        "card_stats_ranking_month_title": "Рейтинг 12 черг · місяць ({days} дн.)",
         "card_stats_kpi_off": "Всього без світла",
         "card_stats_kpi_avg": "в сер. {avg}/день",
         "card_stats_kpi_clear": "Без відключень",
@@ -236,7 +242,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "/today — график отключений на сегодня\n"
             "/tomorrow — график отключений на завтра\n"
             "/all — статус всех 12 очередей Запорожья сейчас\n"
-            "/stats — статистика отключений за 7 дней и рейтинг очередей\n"
+            "/stats — статистика отключений за 7 или 30 дней и рейтинг очередей\n"
             "/places — мои места (Дом, Друзья, Девушка…)\n"
             "/queue — выбрать или сменить очередь (1.1 – 6.2)\n"
             "/settings — время предупреждения, язык и другие опции\n\n"
@@ -382,17 +388,23 @@ STRINGS: dict[str, dict[str, str]] = {
         "stats_clear_days_line": "🟢 Дней без отключений: <b>{clear} из {days}</b>",
         "stats_extremes_line": "📉 Самый лёгкий: {min_day} (<b>{min_val}</b>) · 📈 Самый тяжёлый: {max_day} (<b>{max_val}</b>)",
         "stats_days_title": "<b>По дням:</b>",
+        "stats_weeks_title": "<b>По неделям:</b>",
+        "stats_accumulating_note": "<i>ℹ️ В базе пока собрано {have} из {target} дн. — история пополняется ежедневно.</i>",
         "stats_compare_title": "🏆 <b>Сравнение очередей за {days} дн.:</b>",
         "stats_compare_least": "• Меньше всего без света: <b>{q}</b> ({total})",
         "stats_compare_yours": "• Очередь <b>{q}</b>: <b>{rank}-е место из {count}</b> ({total})",
         "stats_compare_most": "• Больше всего без света: <b>{q}</b> ({total})",
         "stats_ranking_footer": "<i>От наименьшего к наибольшему количеству часов без света.</i>",
         "stats_today_tag": " (сегодня)",
-        "btn_stats": "📊 Статистика (7 дн)",
+        "btn_stats": "📊 Статистика",
+        "btn_stats_7d": "📅 7 дн.",
+        "btn_stats_30d": "🗓 30 дн.",
         "btn_stats_ranking": "🏆 Рейтинг 12 очередей",
         "btn_stats_details": "📊 Детали по дням",
         "card_stats_title": "Статистика за {days} дн.",
+        "card_stats_month_title": "Статистика за месяц ({days} дн.)",
         "card_stats_ranking_title": "Рейтинг 12 очередей за {days} дн.",
+        "card_stats_ranking_month_title": "Рейтинг 12 очередей · месяц ({days} дн.)",
         "card_stats_kpi_off": "Всего без света",
         "card_stats_kpi_avg": "в ср. {avg}/день",
         "card_stats_kpi_clear": "Без отключений",
@@ -432,7 +444,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "/today — today's outage schedule\n"
             "/tomorrow — tomorrow's outage schedule\n"
             "/all — all 12 Zaporizhzhia queues status now\n"
-            "/stats — 7-day outage stats & queue ranking\n"
+            "/stats — 7-day & monthly outage stats and queue ranking\n"
             "/places — saved places (Home, Friends…)\n"
             "/queue — choose or change queue (1.1 – 6.2)\n"
             "/settings — warning lead time, language & options\n\n"
@@ -578,17 +590,23 @@ STRINGS: dict[str, dict[str, str]] = {
         "stats_clear_days_line": "🟢 Outage-free days: <b>{clear} of {days}</b>",
         "stats_extremes_line": "📉 Lightest: {min_day} (<b>{min_val}</b>) · 📈 Hardest: {max_day} (<b>{max_val}</b>)",
         "stats_days_title": "<b>By day:</b>",
+        "stats_weeks_title": "<b>By week:</b>",
+        "stats_accumulating_note": "<i>ℹ️ Collected {have} of {target} days so far — history builds daily.</i>",
         "stats_compare_title": "🏆 <b>Queue comparison ({days}d):</b>",
         "stats_compare_least": "• Least outage time: <b>{q}</b> ({total})",
         "stats_compare_yours": "• Queue <b>{q}</b>: <b>#{rank} of {count}</b> ({total})",
         "stats_compare_most": "• Most outage time: <b>{q}</b> ({total})",
         "stats_ranking_footer": "<i>Sorted from least to most total hours without power.</i>",
         "stats_today_tag": " (today)",
-        "btn_stats": "📊 7-Day Stats",
+        "btn_stats": "📊 Statistics",
+        "btn_stats_7d": "📅 7d",
+        "btn_stats_30d": "🗓 30d",
         "btn_stats_ranking": "🏆 12-Queue Ranking",
         "btn_stats_details": "📊 Daily Details",
         "card_stats_title": "{days}-Day Statistics",
+        "card_stats_month_title": "Monthly Statistics ({days}d)",
         "card_stats_ranking_title": "12-Queue Ranking ({days}d)",
+        "card_stats_ranking_month_title": "Monthly 12-Queue Ranking ({days}d)",
         "card_stats_kpi_off": "Total without power",
         "card_stats_kpi_avg": "avg {avg}/day",
         "card_stats_kpi_clear": "Outage-free days",

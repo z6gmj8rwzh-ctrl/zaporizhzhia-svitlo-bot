@@ -577,14 +577,16 @@ def render_weekly_stats_card_png(
     place_name: str | None = None,
     places: list[Any] | None = None,
     view: str = "summary",
+    days: int = 7,
 ) -> bytes | None:
-    """Render a sleek dark PNG 7-day outage statistics or 12-queue ranking card."""
+    """Render a sleek dark PNG 7-day or 30-day outage statistics / 12-queue ranking card."""
     if not stats:
         return None
 
+    period_days = 30 if days >= 30 else 7
     local_today = now.astimezone(KYIV_TZ).date()
     today_iso = local_today.isoformat()
-    min_iso = (local_today - timedelta(days=6)).isoformat()
+    min_iso = (local_today - timedelta(days=period_days - 1)).isoformat()
 
     by_day_queue: dict[str, dict[str, int]] = {}
     for row in stats:
@@ -707,9 +709,11 @@ def render_weekly_stats_card_png(
 
     max_title_w = (badge_x0 - inner_x0 - 20) if queue else inner_w
     if effective_view == "ranking":
-        raw_title = t(lang, "card_stats_ranking_title", days=num_days)
+        title_key = "card_stats_ranking_month_title" if period_days >= 30 else "card_stats_ranking_title"
+        raw_title = t(lang, title_key, days=num_days)
     else:
-        base_title = t(lang, "card_stats_title", days=len(q_days))
+        title_key = "card_stats_month_title" if period_days >= 30 else "card_stats_title"
+        base_title = t(lang, title_key, days=len(q_days))
         raw_title = f"{place_name} · {base_title}" if place_name else base_title
     clean_title = _truncate_text(draw, raw_title, f_title, max_title_w)
     draw.text((inner_x0, header_y + 20), clean_title, font=f_title, fill="#F8FAFC", anchor="lm")
@@ -813,8 +817,18 @@ def render_weekly_stats_card_png(
             draw.text((chart_left - 14, gy), tick_lbl, font=f_axis, fill="#64748B", anchor="rm")
 
         weekdays = t(lang, "card_weekdays").split(",")
+        dense_mode = len(q_days) > 10
         slot_w = chart_w / max(1, len(q_days))
-        bar_w = min(68, max(32, int(slot_w * 0.56)))
+        if dense_mode:
+            bar_w = min(30, max(10, int(slot_w * 0.68)))
+            bar_radius = 5 if bar_w >= 16 else 3
+            peak_idx = max(range(len(q_days)), key=lambda i: (q_days[i][1], i))
+            label_step = max(2, int(round(len(q_days) / 6.0)))
+        else:
+            bar_w = min(68, max(32, int(slot_w * 0.56)))
+            bar_radius = 10
+            peak_idx = -1
+            label_step = 1
 
         for idx, (d_iso, mins) in enumerate(q_days):
             cx = int(round(chart_left + slot_w * (idx + 0.5)))
@@ -824,40 +838,57 @@ def render_weekly_stats_card_png(
             top_c, bot_c, val_hex = _outage_bar_palette(mins)
 
             if mins <= 0:
-                bh = 8
+                bh = 7 if dense_mode else 8
                 by0 = chart_bottom - bh
-                _paste_aa_rounded_rect(img, (bx0, by0, bx1, chart_bottom), radius=4, fill_img=(34, 197, 94))
+                _paste_aa_rounded_rect(img, (bx0, by0, bx1, chart_bottom), radius=3 if dense_mode else 4, fill_img=(34, 197, 94))
             else:
-                bh = max(14, int(round((mins / y_max_min) * chart_h)))
+                bh = max(12 if dense_mode else 14, int(round((mins / y_max_min) * chart_h)))
                 by0 = chart_bottom - bh
                 bar_grad = _vertical_gradient(bar_w, bh, top_c, bot_c)
-                bar_mask = _rounded_top_bar_mask(bar_w, bh, radius=10)
+                bar_mask = _rounded_top_bar_mask(bar_w, bh, radius=bar_radius)
                 img.paste(bar_grad, (bx0, by0), bar_mask)
 
-            if is_today:
-                _paste_aa_rounded_rect(
-                    img,
-                    (cx - 38, chart_bottom + 8, cx + 38, chart_bottom + 54),
-                    radius=10,
-                    fill_img=(24, 40, 72),
-                    outline=(59, 130, 246),
-                    outline_width=1,
-                )
-
-            draw = ImageDraw.Draw(img)
-            val_lbl = format_hours_total(mins, lang)
-            draw.text((cx, by0 - 15), val_lbl, font=f_bar_val, fill=val_hex, anchor="mm")
-
             dt_obj = date.fromisoformat(d_iso)
-            wd_txt = weekdays[dt_obj.weekday()] if dt_obj.weekday() < len(weekdays) else ""
-            if is_today:
-                _draw_aa_circle(img, cx - 20, chart_bottom + 22, 4, (96, 165, 250))
+            if dense_mode:
                 draw = ImageDraw.Draw(img)
-                draw.text((cx + 5, chart_bottom + 22), wd_txt, font=f_day_wd, fill="#F8FAFC", anchor="mm")
-                draw.text((cx, chart_bottom + 42), dt_obj.strftime("%d.%m"), font=f_day_dt, fill="#93C5FD", anchor="mm")
+                if idx == peak_idx and mins > 0:
+                    val_lbl = format_hours_total(mins, lang)
+                    draw.text((cx, by0 - 15), val_lbl, font=f_bar_val, fill=val_hex, anchor="mm")
+                # Show clean evenly-spaced date ticks plus always show first & today (avoiding collision)
+                is_first = idx == 0
+                is_last = idx == len(q_days) - 1
+                show_tick = is_first or is_last or (idx % label_step == 0 and (len(q_days) - 1 - idx) >= max(2, label_step // 2))
+                if is_today:
+                    _draw_aa_circle(img, cx, chart_bottom + 14, 4, (96, 165, 250))
+                    draw = ImageDraw.Draw(img)
+                    draw.text((cx, chart_bottom + 34), dt_obj.strftime("%d.%m"), font=f_day_dt, fill="#93C5FD", anchor="mm")
+                elif show_tick:
+                    draw.line([(cx, chart_bottom + 3), (cx, chart_bottom + 9)], fill="#334155", width=2)
+                    draw.text((cx, chart_bottom + 34), dt_obj.strftime("%d.%m"), font=f_day_dt, fill="#94A3B8", anchor="mm")
             else:
-                draw.text((cx, chart_bottom + 22), wd_txt, font=f_day_wd, fill="#CBD5E1", anchor="mm")
-                draw.text((cx, chart_bottom + 42), dt_obj.strftime("%d.%m"), font=f_day_dt, fill="#64748B", anchor="mm")
+                if is_today:
+                    _paste_aa_rounded_rect(
+                        img,
+                        (cx - 38, chart_bottom + 8, cx + 38, chart_bottom + 54),
+                        radius=10,
+                        fill_img=(24, 40, 72),
+                        outline=(59, 130, 246),
+                        outline_width=1,
+                    )
+
+                draw = ImageDraw.Draw(img)
+                val_lbl = format_hours_total(mins, lang)
+                draw.text((cx, by0 - 15), val_lbl, font=f_bar_val, fill=val_hex, anchor="mm")
+
+                wd_txt = weekdays[dt_obj.weekday()] if dt_obj.weekday() < len(weekdays) else ""
+                if is_today:
+                    _draw_aa_circle(img, cx - 20, chart_bottom + 22, 4, (96, 165, 250))
+                    draw = ImageDraw.Draw(img)
+                    draw.text((cx + 5, chart_bottom + 22), wd_txt, font=f_day_wd, fill="#F8FAFC", anchor="mm")
+                    draw.text((cx, chart_bottom + 42), dt_obj.strftime("%d.%m"), font=f_day_dt, fill="#93C5FD", anchor="mm")
+                else:
+                    draw.text((cx, chart_bottom + 22), wd_txt, font=f_day_wd, fill="#CBD5E1", anchor="mm")
+                    draw.text((cx, chart_bottom + 42), dt_obj.strftime("%d.%m"), font=f_day_dt, fill="#64748B", anchor="mm")
 
         foot_line_y = panel_y1 + 20
         draw.line([(inner_x0, foot_line_y), (inner_x1, foot_line_y)], fill="#1E2D47", width=1)

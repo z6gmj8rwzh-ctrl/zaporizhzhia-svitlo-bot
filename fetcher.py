@@ -542,7 +542,7 @@ class ScheduleFetcher:
     ) -> None:
         today_date = now_kyiv.date()
         yesterday_date = today_date - timedelta(days=1)
-        min_hist_date = today_date - timedelta(days=14)
+        min_hist_date = today_date - timedelta(days=35)
         for parsed in days.values():
             d = parsed.day_dt.date()
             if d > today_date or d < min_hist_date:
@@ -576,7 +576,7 @@ class ScheduleFetcher:
             return 0
         now_kyiv = (now or datetime.now(KYIV_TZ)).astimezone(KYIV_TZ)
         now_ts = int(now_kyiv.timestamp())
-        min_keep_iso = (now_kyiv.date() - timedelta(days=14)).isoformat()
+        min_keep_iso = (now_kyiv.date() - timedelta(days=35)).isoformat()
 
         backfill_items = list(self._pending_backfill_stats.items())
         live_items = list(self._pending_live_stats.items())
