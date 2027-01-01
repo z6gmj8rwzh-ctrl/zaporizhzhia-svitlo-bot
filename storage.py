@@ -749,3 +749,129 @@ class Storage:
         )
         rank = int(rank_row["better_cnt"]) + 1 if rank_row else 1
         return rec, rank
+
+    def find_game_score(self, identifier: str) -> GameScoreRecord | None:
+        raw = (identifier or "").strip()
+        if not raw:
+            return None
+        row: Any = None
+        if raw.lstrip("-").isdigit():
+            row = self._fetchone(
+                """
+                SELECT chat_id, display_name, best_score, best_wave, best_kills, games_played
+                FROM game_scores WHERE chat_id = ?
+                """,
+                (int(raw),),
+            )
+        if row is None:
+            bare = raw.lstrip("@").lower()
+            with_at = f"@{bare}"
+            row = self._fetchone(
+                """
+                SELECT chat_id, display_name, best_score, best_wave, best_kills, games_played
+                FROM game_scores
+                WHERE LOWER(display_name) = ? OR LOWER(display_name) = ? OR LOWER(display_name) = ?
+                LIMIT 1
+                """,
+                (raw.lower(), bare, with_at),
+            )
+        if not row:
+            return None
+        return GameScoreRecord(
+            chat_id=int(row["chat_id"]),
+            display_name=str(row["display_name"]),
+            best_score=int(row["best_score"]),
+            best_wave=int(row["best_wave"]),
+            best_kills=int(row["best_kills"]),
+            games_played=int(row["games_played"]),
+        )
+
+    def admin_set_game_score(
+        self,
+        identifier: str,
+        score: int,
+        wave: int | None = None,
+        kills: int | None = None,
+    ) -> tuple[GameScoreRecord, int] | None:
+        """Directly overwrite (or create) a player's leaderboard record; returns (record, new_rank)."""
+        raw = (identifier or "").strip()
+        if not raw:
+            return None
+        existing = self.find_game_score(raw)
+        chat_id: int | None = None
+        display_name: str = ""
+
+        if existing is not None:
+            chat_id = existing.chat_id
+            display_name = existing.display_name
+        else:
+            # Resolve from users table by chat_id or @username
+            if raw.lstrip("-").isdigit():
+                cid = int(raw)
+                urow = self._fetchone("SELECT chat_id, username FROM users WHERE chat_id = ?", (cid,))
+                chat_id = cid
+                uname = str(urow["username"]).strip() if (urow and urow["username"]) else ""
+                display_name = uname[:28] if uname else f"Player {str(cid)[-4:]}"
+            else:
+                bare = raw.lstrip("@").lower()
+                with_at = f"@{bare}"
+                urow = self._fetchone(
+                    "SELECT chat_id, username FROM users WHERE LOWER(username) = ? OR LOWER(username) = ? LIMIT 1",
+                    (bare, with_at),
+                )
+                if not urow:
+                    return None
+                chat_id = int(urow["chat_id"])
+                uname = str(urow["username"] or "").strip()
+                display_name = uname[:28] if uname else with_at[:28]
+
+        safe_score = max(0, int(score))
+        safe_wave = max(1, int(wave)) if wave is not None else (existing.best_wave if existing else 1)
+        safe_kills = max(0, int(kills)) if kills is not None else (existing.best_kills if existing else 0)
+        games_played = max(1, existing.games_played) if existing else 1
+        now_iso = self._now_iso()
+
+        self._execute(
+            """
+            INSERT INTO game_scores (chat_id, display_name, best_score, best_wave, best_kills, games_played, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(chat_id) DO UPDATE SET
+                display_name = excluded.display_name,
+                best_score = excluded.best_score,
+                best_wave = excluded.best_wave,
+                best_kills = excluded.best_kills,
+                games_played = excluded.games_played,
+                updated_at = excluded.updated_at
+            """,
+            (chat_id, display_name, safe_score, safe_wave, safe_kills, games_played, now_iso),
+        )
+        rank_row = self._fetchone(
+            """
+            SELECT COUNT(*) AS better_cnt FROM game_scores
+            WHERE best_score > ? OR (best_score = ? AND best_wave > ?)
+            """,
+            (safe_score, safe_score, safe_wave),
+        )
+        rank = int(rank_row["better_cnt"]) + 1 if rank_row else 1
+        rec = GameScoreRecord(
+            chat_id=chat_id,
+            display_name=display_name,
+            best_score=safe_score,
+            best_wave=safe_wave,
+            best_kills=safe_kills,
+            games_played=games_played,
+        )
+        return rec, rank
+
+    def admin_delete_game_score(self, identifier: str) -> GameScoreRecord | None:
+        rec = self.find_game_score(identifier)
+        if rec is None:
+            return None
+        self._execute("DELETE FROM game_scores WHERE chat_id = ?", (rec.chat_id,))
+        return rec
+
+    def admin_reset_leaderboard(self) -> int:
+        row = self._fetchone("SELECT COUNT(*) AS cnt FROM game_scores")
+        cnt = int(row["cnt"]) if row else 0
+        self._execute("DELETE FROM game_scores")
+        return cnt

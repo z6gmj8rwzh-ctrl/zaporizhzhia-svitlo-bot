@@ -1604,6 +1604,86 @@ class DirectZoeParserTests(unittest.TestCase):
             finally:
                 storage.close()
 
+    def test_admin_score_management_and_access_guard(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        from bot import cmd_admin_delscore, cmd_admin_resetlb, cmd_admin_scores, cmd_admin_setscore
+        from config import Config
+
+        async def _run() -> None:
+            with tempfile.TemporaryDirectory() as tmp:
+                storage = Storage(Path(tmp) / "admin.db")
+                try:
+                    storage.ensure_user(7947384146, username="@admin_owner")
+                    storage.ensure_user(12345, username="@friend_player")
+                    storage.record_game_score(12345, "@friend_player", 5000, 3, 28)
+
+                    # Admin can lower OR raise a score by @username or chat_id
+                    res = storage.admin_set_game_score("@friend_player", 1200, wave=2)
+                    self.assertIsNotNone(res)
+                    assert res is not None
+                    self.assertEqual(res[0].best_score, 1200)
+                    self.assertEqual(res[0].best_wave, 2)
+                    self.assertEqual(res[0].best_kills, 28)
+
+                    # Admin can also set score for a bot user who hasn't played yet
+                    res2 = storage.admin_set_game_score("admin_owner", 9999, wave=7, kills=55)
+                    self.assertIsNotNone(res2)
+                    assert res2 is not None
+                    self.assertEqual(res2[1], 1)
+
+                    cfg = Config(
+                        bot_token="t",
+                        db_path=Path(tmp) / "admin.db",
+                        cache_path=Path(tmp) / "c.json",
+                        primary_url="",
+                        fallback_url="",
+                        fetch_interval_seconds=5,
+                        alert_tick_seconds=5,
+                        log_level="INFO",
+                        admin_chat_ids=frozenset({7947384146}),
+                    )
+                    app = SimpleNamespace(bot_data={"storage": storage, "config": cfg})
+
+                    # Non-admin MUST be silently ignored
+                    reply_non = AsyncMock()
+                    upd_non = SimpleNamespace(
+                        effective_chat=SimpleNamespace(id=12345),
+                        effective_user=SimpleNamespace(id=12345),
+                        message=SimpleNamespace(reply_text=reply_non),
+                    )
+                    ctx_non = SimpleNamespace(application=app, args=["@friend_player", "999999"])
+                    await cmd_admin_setscore(upd_non, ctx_non)  # type: ignore[arg-type]
+                    reply_non.assert_not_awaited()
+                    self.assertEqual(storage.find_game_score("12345").best_score, 1200)  # type: ignore[union-attr]
+
+                    # Authorized admin can view /scores, /setscore, /delscore, /resetlb
+                    reply_adm = AsyncMock()
+                    upd_adm = SimpleNamespace(
+                        effective_chat=SimpleNamespace(id=7947384146),
+                        effective_user=SimpleNamespace(id=7947384146),
+                        message=SimpleNamespace(reply_text=reply_adm),
+                    )
+                    await cmd_admin_scores(upd_adm, SimpleNamespace(application=app, args=[]))  # type: ignore[arg-type]
+                    self.assertIn("7947384146", reply_adm.await_args.args[0])
+
+                    await cmd_admin_setscore(upd_adm, SimpleNamespace(application=app, args=["@friend_player", "15000", "6", "70"]))  # type: ignore[arg-type]
+                    self.assertEqual(storage.find_game_score("@friend_player").best_score, 15000)  # type: ignore[union-attr]
+
+                    await cmd_admin_delscore(upd_adm, SimpleNamespace(application=app, args=["@friend_player"]))  # type: ignore[arg-type]
+                    self.assertIsNone(storage.find_game_score("@friend_player"))
+
+                    # /resetlb without confirm does NOT wipe
+                    await cmd_admin_resetlb(upd_adm, SimpleNamespace(application=app, args=[]))  # type: ignore[arg-type]
+                    self.assertEqual(len(storage.get_game_leaderboard(10)), 1)
+
+                    await cmd_admin_resetlb(upd_adm, SimpleNamespace(application=app, args=["confirm"]))  # type: ignore[arg-type]
+                    self.assertEqual(len(storage.get_game_leaderboard(10)), 0)
+                finally:
+                    storage.close()
+
+        asyncio.run(_run())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,6 +23,7 @@ DEFAULT_FALLBACK_URL = (
 )
 ZOE_OUTAGE_URL = "https://www.zoe.com.ua/outage/"
 ZOE_TELEGRAM_URL = "https://t.me/Zaporizhzhyaoblenergo_news"
+DEFAULT_ADMIN_CHAT_IDS: frozenset[int] = frozenset({7947384146})
 
 
 def load_dotenv(env_path: Path) -> None:
@@ -58,6 +59,7 @@ class Config:
     checkenergy_url: str = DEFAULT_CHECKENERGY_URL
     web_port: int = 8080
     webapp_url: str = ""
+    admin_chat_ids: frozenset[int] = DEFAULT_ADMIN_CHAT_IDS
 
 
 def load_config(base_dir: Path | None = None) -> Config:
@@ -80,6 +82,17 @@ def load_config(base_dir: Path | None = None) -> Config:
     raw_port = os.environ.get("PORT", "8080").strip()
     web_port = int(raw_port) if raw_port.isdigit() else 8080
 
+    raw_admins = os.environ.get("ADMIN_CHAT_IDS", "").strip()
+    if raw_admins:
+        parsed_admins = frozenset(
+            int(part.strip())
+            for part in raw_admins.split(",")
+            if part.strip().lstrip("-").isdigit()
+        )
+        admin_chat_ids = parsed_admins or DEFAULT_ADMIN_CHAT_IDS
+    else:
+        admin_chat_ids = DEFAULT_ADMIN_CHAT_IDS
+
     return Config(
         bot_token=os.environ.get("BOT_TOKEN", "").strip(),
         db_path=Path(os.environ.get("DB_PATH", str(data_dir / "bot.db"))),
@@ -95,4 +108,5 @@ def load_config(base_dir: Path | None = None) -> Config:
         checkenergy_url=os.environ.get("CHECKENERGY_URL", DEFAULT_CHECKENERGY_URL).strip(),
         web_port=web_port,
         webapp_url=webapp_url,
+        admin_chat_ids=admin_chat_ids,
     )

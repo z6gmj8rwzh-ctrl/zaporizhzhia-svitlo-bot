@@ -881,6 +881,131 @@ async def cmd_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     )
 
 
+def _is_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    config: Config | None = context.application.bot_data.get("config")
+    if not config or not config.admin_chat_ids:
+        return False
+    chat = update.effective_chat
+    user = update.effective_user
+    if not chat or chat.id not in config.admin_chat_ids:
+        return False
+    if user is not None and user.id not in config.admin_chat_ids:
+        return False
+    return True
+
+
+async def cmd_admin_scores(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Hidden admin command: inspect leaderboard with chat_ids and command cheatsheet."""
+    if not _is_admin(update, context) or not update.message:
+        return
+    storage: Storage = context.application.bot_data["storage"]
+    board = await _db(storage.get_game_leaderboard, 30)
+    lines = ["🛠 <b>Админ-панель рекордов ПВО</b>\n"]
+    if not board:
+        lines.append("<i>Таблица рекордов пуста.</i>")
+    else:
+        for idx, rec in enumerate(board, start=1):
+            name_safe = html.escape(rec.display_name)
+            score_fmt = f"{rec.best_score:,}".replace(",", " ")
+            lines.append(
+                f"{idx}. <b>{name_safe}</b> (<code>{rec.chat_id}</code>) — "
+                f"<b>{score_fmt}</b> · W{rec.best_wave} · {rec.best_kills} зб."
+            )
+    lines.append(
+        "\n<b>Команды:</b>\n"
+        "• <code>/setscore @ник 15000 6 80</code> — изменить очки [волна] [сбито]\n"
+        "• <code>/setscore 7947384146 15000</code> — по chat_id\n"
+        "• <code>/delscore @ник</code> — удалить игрока из топа\n"
+        "• <code>/resetlb confirm</code> — очистить весь рейтинг"
+    )
+    await update.message.reply_text("\n".join(lines), parse_mode=ParseMode.HTML)
+
+
+async def cmd_admin_setscore(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Hidden admin command: directly set a player's score, wave, and kills."""
+    if not _is_admin(update, context) or not update.message:
+        return
+    args = context.args or []
+    if len(args) < 2:
+        await update.message.reply_text(
+            "Использование: <code>/setscore &lt;@ник или chat_id&gt; &lt;очки&gt; [волна] [сбито]</code>\n"
+            "Пример: <code>/setscore @helmoftheoverIord 25000 8 110</code>",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+    identifier = args[0]
+    try:
+        score = int(args[1])
+        wave = int(args[2]) if len(args) >= 3 else None
+        kills = int(args[3]) if len(args) >= 4 else None
+    except ValueError:
+        await update.message.reply_text("❌ Очки, волна и сбито должны быть целыми числами.")
+        return
+
+    storage: Storage = context.application.bot_data["storage"]
+    result = await _db(storage.admin_set_game_score, identifier, score, wave, kills)
+    if result is None:
+        await update.message.reply_text(
+            f"❌ Игрок <code>{html.escape(identifier)}</code> не найден в базе. "
+            "Посмотри список через /scores или укажи его числовой <code>chat_id</code>.",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+    rec, rank = result
+    score_fmt = f"{rec.best_score:,}".replace(",", " ")
+    await update.message.reply_text(
+        f"✅ Рекорд обновлён!\n"
+        f"• Игрок: <b>{html.escape(rec.display_name)}</b> (<code>{rec.chat_id}</code>)\n"
+        f"• Счёт: <b>{score_fmt}</b> · Волна: <b>W{rec.best_wave}</b> · Сбито: <b>{rec.best_kills}</b>\n"
+        f"• Место в рейтинге: <b>#{rank}</b>",
+        parse_mode=ParseMode.HTML,
+    )
+
+
+async def cmd_admin_delscore(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Hidden admin command: remove a player from the game leaderboard."""
+    if not _is_admin(update, context) or not update.message:
+        return
+    args = context.args or []
+    if not args:
+        await update.message.reply_text(
+            "Использование: <code>/delscore &lt;@ник или chat_id&gt;</code>",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+    identifier = " ".join(args)
+    storage: Storage = context.application.bot_data["storage"]
+    deleted = await _db(storage.admin_delete_game_score, identifier)
+    if deleted is None:
+        await update.message.reply_text(
+            f"❌ Игрок <code>{html.escape(identifier)}</code> не найден в таблице рекордов.",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+    await update.message.reply_text(
+        f"🗑 Удалён из рейтинга: <b>{html.escape(deleted.display_name)}</b> "
+        f"(<code>{deleted.chat_id}</code>, было {deleted.best_score}).",
+        parse_mode=ParseMode.HTML,
+    )
+
+
+async def cmd_admin_resetlb(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Hidden admin command: wipe the entire game leaderboard (requires 'confirm')."""
+    if not _is_admin(update, context) or not update.message:
+        return
+    args = context.args or []
+    if not args or args[0].lower() != "confirm":
+        await update.message.reply_text(
+            "⚠️ Это полностью очистит всю таблицу рекордов.\n"
+            "Для подтверждения отправь: <code>/resetlb confirm</code>",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+    storage: Storage = context.application.bot_data["storage"]
+    removed = await _db(storage.admin_reset_leaderboard)
+    await update.message.reply_text(f"🧹 Таблица рекордов очищена (удалено записей: <b>{removed}</b>).", parse_mode=ParseMode.HTML)
+
+
 async def cmd_places(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_chat or not update.message:
         return
@@ -2327,6 +2452,10 @@ def build_application(config: Config) -> Application:
     app.add_handler(CommandHandler("all", cmd_all))
     app.add_handler(CommandHandler("stats", cmd_stats))
     app.add_handler(CommandHandler("game", cmd_game))
+    app.add_handler(CommandHandler("scores", cmd_admin_scores))
+    app.add_handler(CommandHandler("setscore", cmd_admin_setscore))
+    app.add_handler(CommandHandler("delscore", cmd_admin_delscore))
+    app.add_handler(CommandHandler("resetlb", cmd_admin_resetlb))
     app.add_handler(CommandHandler("places", cmd_places))
     app.add_handler(CommandHandler("settings", cmd_settings))
     app.add_handler(InlineQueryHandler(on_inline_query))
