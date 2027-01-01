@@ -34,7 +34,23 @@
   }
 
   body.in-menu .hud-top,
-  body.in-menu .hud-bottom { opacity: 0; pointer-events: none; }
+  body.in-menu .hud-bottom,
+  body.in-menu .env-badge { opacity: 0; pointer-events: none; }
+
+  .env-badge {
+    position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 42px); right: 10px;
+    pointer-events: none; z-index: 10; transition: opacity 0.22s;
+    display: inline-flex; align-items: center; gap: 5px;
+    background: rgba(9, 13, 19, 0.74);
+    border: 1px solid rgba(148, 163, 184, 0.22); border-right: 2px solid #7dd3fc;
+    border-radius: 2px; padding: 2px 7px;
+    font-family: var(--mono); font-size: 8.5px; font-weight: 800; letter-spacing: 0.7px;
+    text-transform: uppercase; color: #cbd5e1;
+  }
+  .env-dot { width: 5px; height: 5px; background: #7dd3fc; flex-shrink: 0; }
+  @media (max-width: 480px) {
+    .env-badge { top: calc(max(8px, env(safe-area-inset-top)) + 36px); right: 6px; font-size: 7.5px; padding: 2px 5px; }
+  }
 
   /* Top Tactical HUD */
   .hud-top {
@@ -618,6 +634,7 @@
 
 <!-- Ultra-compact Tactical Launch Alert Ticker -->
 <div class="alert-banner" id="alertBanner" aria-live="polite"></div>
+<div class="env-badge" id="envBadge"><span class="env-dot" id="envDot"></span><span id="envText">НІЧ · ЯСНО</span></div>
 
 <!-- Wave banner -->
 <div class="wave-toast" id="waveToast">
@@ -813,6 +830,8 @@
         ["БУРЧАК", "ПУСК КАБ (×{n}) З-ПІД БУРЧАКА"]
       ],
       secUnit: "с",
+      timeNames: { night: "НІЧ", dawn: "СВІТАНОК", day: "ДЕНЬ", dusk: "ЗАХІД" },
+      weatherNames: { clear: "ЯСНО", overcast: "ХМАРНО", fog: "ТУМАН", rain: "ДОЩ", storm: "ГРОЗА" },
       doubleKill: "DOUBLE KILL", tripleKill: "TRIPLE KILL", megaKill: "MEGA AIRBURST",
       plants: ["ПС-330", "ДніпроГЕС", "ТЕС"],
       legend: [
@@ -883,6 +902,8 @@
         ["БУРЧАК", "ПУСК КАБ (×{n}) ИЗ-ПОД БУРЧАКА"]
       ],
       secUnit: "с",
+      timeNames: { night: "НОЧЬ", dawn: "РАССВЕТ", day: "ДЕНЬ", dusk: "ЗАКАТ" },
+      weatherNames: { clear: "ЯСНО", overcast: "ПАСМУРНО", fog: "ТУМАН", rain: "ДОЖДЬ", storm: "ГРОЗА" },
       doubleKill: "DOUBLE KILL", tripleKill: "TRIPLE KILL", megaKill: "MEGA AIRBURST",
       plants: ["ПС-330", "ДнепроГЭС", "ТЭС"],
       legend: [
@@ -953,6 +974,8 @@
         ["BURCHAK", "KAB SALVO (×{n}) NEAR BURCHAK"]
       ],
       secUnit: "s",
+      timeNames: { night: "NIGHT", dawn: "DAWN", day: "DAY", dusk: "DUSK" },
+      weatherNames: { clear: "CLEAR", overcast: "OVERCAST", fog: "FOG", rain: "RAIN", storm: "STORM" },
       doubleKill: "DOUBLE KILL", tripleKill: "TRIPLE KILL", megaKill: "MEGA AIRBURST",
       plants: ["Sub-330", "DniproGES", "Thermal"],
       legend: [
@@ -1050,9 +1073,10 @@
   let satCurve = null;
   let whiteBuf = null;
   let pinkBuf = null;
-  // Continuous engine soundscapes (Shahed 2-stroke MD550 + Jet/Missile turbofan)
+  // Continuous engine & weather soundscapes (Shahed MD550 + Jet/Missile + Ambient Rain)
   let droneOsc = null, droneOsc2 = null, droneLfo = null, droneFilter1 = null, droneFilter2 = null, droneGain = null, dronePan = null;
   let jetSrc = null, jetFilter = null, jetWhine = null, jetWhineGain = null, jetGain = null, jetPan = null;
+  let rainSrc = null, rainFilter = null, rainGain = null;
 
   function makeDistortionCurve(amount = 28) {
     const n = 2048, curve = new Float32Array(n);
@@ -1213,6 +1237,20 @@
         jetGain.connect(dryBus);
       }
       jetSrc.start(); jetWhine.start();
+
+      // 3) Continuous realistic outdoor rain & wind soundscape bed
+      rainSrc = audioCtx.createBufferSource();
+      rainSrc.buffer = pinkBuf;
+      rainSrc.loop = true;
+      rainFilter = audioCtx.createBiquadFilter();
+      rainFilter.type = "bandpass"; rainFilter.frequency.value = 1180; rainFilter.Q.value = 0.65;
+      rainGain = audioCtx.createGain();
+      rainGain.gain.value = 0.0001;
+      rainSrc.connect(rainFilter);
+      rainFilter.connect(rainGain);
+      rainGain.connect(dryBus);
+      rainGain.connect(reverbSend);
+      rainSrc.start();
     }
     if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
     return audioCtx;
@@ -1313,7 +1351,13 @@
     if (!soundOn || state.mode !== "playing") {
       droneGain.gain.setTargetAtTime(0.0001, now, 0.07);
       jetGain.gain.setTargetAtTime(0.0001, now, 0.07);
+      if (rainGain) rainGain.gain.setTargetAtTime(0.0001, now, 0.14);
       return;
+    }
+    if (rainGain) {
+      const rVol = env.rainAmt > 0.03 ? (0.006 + env.rainAmt * 0.036) : 0.0001;
+      rainGain.gain.setTargetAtTime(rVol, now, 0.25);
+      if (rainFilter) rainFilter.frequency.setTargetAtTime(880 + env.rainAmt * 650, now, 0.25);
     }
     let propMax = 0, propCount = 0, propX = W * 0.5;
     let jetMax = 0, jetCount = 0, jetX = W * 0.5;
@@ -1546,7 +1590,215 @@
   const ctx = canvas.getContext("2d");
   let W = 400, H = 700, DPR = 1, groundY = 586, riverH = 26;
   let stars = [], farBuildings = [], buildings = [], clouds = [], raindrops = [];
-  let concretePat = null, cloudSprite = null, moonSprite = null;
+  let concretePat = null, cloudSprite = null, dayCloudSprite = null, sunsetCloudSprite = null, fogBankSprite = null, moonSprite = null;
+
+  // Dynamic Day/Night Cycle & Multi-Layer Weather Engine (clear / overcast / fog / rain / storm)
+  const env = {
+    dayPhase: 0.90,      // 0..1: 0=midnight, 0.28=dawn, 0.50=noon, 0.76=sunset
+    weather: "clear",
+    weatherTimer: 16,
+    fogAmt: 0, targetFog: 0,
+    rainAmt: 0, targetRain: 0,
+    overcastAmt: 0, targetOvercast: 0,
+    wind: 16, targetWind: 16,
+    boltTimer: 3.5,
+    bolts: [],
+    splashes: [],
+    fogBanks: []
+  };
+
+  function lerpNum(a, b, t) { return a + (b - a) * t; }
+  function lerpRGB(c1, c2, t) {
+    const k = Math.max(0, Math.min(1, t));
+    return [
+      Math.round(c1[0] + (c2[0] - c1[0]) * k),
+      Math.round(c1[1] + (c2[1] - c1[1]) * k),
+      Math.round(c1[2] + (c2[2] - c1[2]) * k)
+    ];
+  }
+  function rgbStr(c, a = 1) {
+    return a >= 0.999 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
+  }
+
+  function getEnvPalette() {
+    const ph = ((env.dayPhase % 1) + 1) % 1;
+    // Keyframes across 24h cycle: [phase, skyTop, skyMid, skyHor, waterTop, waterBot, farBld, bldFront, bldSideR, bldSideL, bldRoof]
+    const keys = [
+      { p: 0.00, top: [2, 5, 12],    mid: [7, 16, 34],   hor: [18, 34, 64],   wt: [11, 28, 54],  wb: [3, 7, 16],   fb: [11, 22, 42],  bf: [7, 14, 29],   sr: [14, 26, 46],  sl: [4, 8, 18],   rf: [19, 33, 56] },
+      { p: 0.21, top: [5, 11, 26],   mid: [18, 31, 56],  hor: [58, 52, 74],   wt: [22, 34, 60],  wb: [6, 11, 22],  fb: [18, 28, 48],  bf: [11, 18, 33],  sr: [24, 34, 54],  sl: [7, 11, 21],  rf: [30, 42, 64] },
+      { p: 0.29, top: [22, 46, 86],  mid: [94, 92, 116], hor: [232, 134, 84], wt: [88, 72, 82],  wb: [22, 26, 42], fb: [48, 48, 66],  bf: [24, 28, 42],  sr: [62, 52, 62],  sl: [16, 19, 30], rf: [76, 66, 76] },
+      { p: 0.42, top: [34, 78, 132], mid: [78, 128, 178],hor: [152, 188, 216],wt: [48, 92, 134], wb: [18, 42, 72], fb: [72, 98, 128], bf: [34, 50, 72],  sr: [58, 78, 102], sl: [22, 34, 52], rf: [82, 104, 128] },
+      { p: 0.62, top: [30, 70, 122], mid: [74, 120, 168],hor: [158, 184, 206],wt: [46, 86, 126], wb: [16, 38, 66], fb: [68, 90, 118], bf: [32, 46, 66],  sr: [54, 72, 96],  sl: [20, 32, 48], rf: [78, 98, 120] },
+      { p: 0.75, top: [24, 28, 62],  mid: [98, 52, 82],  hor: [234, 112, 56], wt: [84, 48, 62],  wb: [18, 16, 30], fb: [46, 34, 54],  bf: [22, 20, 34],  sr: [64, 42, 48],  sl: [14, 14, 24], rf: [74, 50, 56] },
+      { p: 0.85, top: [6, 11, 26],   mid: [20, 26, 52],  hor: [64, 46, 64],   wt: [22, 28, 50],  wb: [5, 10, 20],  fb: [18, 24, 42],  bf: [10, 16, 30],  sr: [22, 30, 48],  sl: [6, 10, 20],  rf: [28, 38, 58] },
+      { p: 1.00, top: [2, 5, 12],    mid: [7, 16, 34],   hor: [18, 34, 64],   wt: [11, 28, 54],  wb: [3, 7, 16],   fb: [11, 22, 42],  bf: [7, 14, 29],   sr: [14, 26, 46],  sl: [4, 8, 18],   rf: [19, 33, 56] }
+    ];
+    let k0 = keys[0], k1 = keys[keys.length - 1];
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (ph >= keys[i].p && ph <= keys[i + 1].p) { k0 = keys[i]; k1 = keys[i + 1]; break; }
+    }
+    const span = Math.max(0.001, k1.p - k0.p);
+    const t = (ph - k0.p) / span;
+    const smooth = t * t * (3 - 2 * t);
+    const dayLight = Math.max(0, Math.min(1, Math.sin((ph - 0.22) * Math.PI / 0.60)));
+    const dawnPeak = Math.exp(-Math.pow((ph - 0.29) / 0.065, 2));
+    const duskPeak = Math.exp(-Math.pow((ph - 0.75) / 0.065, 2));
+    const sunsetGlow = Math.max(dawnPeak, duskPeak);
+    const oc = Math.max(0, Math.min(1, env.overcastAmt));
+    const stormSlateTop = lerpRGB([10, 14, 22], [58, 68, 82], dayLight);
+    const stormSlateMid = lerpRGB([18, 24, 34], [84, 96, 110], dayLight);
+    const stormSlateHor = lerpRGB([28, 36, 48], [116, 128, 140], dayLight);
+    const top = lerpRGB(lerpRGB(k0.top, k1.top, smooth), stormSlateTop, oc * 0.78);
+    const mid = lerpRGB(lerpRGB(k0.mid, k1.mid, smooth), stormSlateMid, oc * 0.80);
+    const hor = lerpRGB(lerpRGB(k0.hor, k1.hor, smooth), stormSlateHor, oc * 0.76);
+    const wt = lerpRGB(lerpRGB(k0.wt, k1.wt, smooth), lerpRGB([14, 22, 34], [52, 66, 82], dayLight), oc * 0.65);
+    const wb = lerpRGB(lerpRGB(k0.wb, k1.wb, smooth), lerpRGB([6, 10, 16], [26, 36, 48], dayLight), oc * 0.65);
+    const fogRGB = lerpRGB(lerpRGB([44, 62, 88], [164, 182, 200], dayLight), [182, 132, 112], sunsetGlow * 0.45);
+    return {
+      ph, dayLight, nightAmt: 1 - dayLight, sunsetGlow, dawnPeak, duskPeak,
+      top, mid, hor, wt, wb, fogRGB,
+      fb: lerpRGB(k0.fb, k1.fb, smooth),
+      bf: lerpRGB(k0.bf, k1.bf, smooth),
+      sr: lerpRGB(k0.sr, k1.sr, smooth),
+      sl: lerpRGB(k0.sl, k1.sl, smooth),
+      rf: lerpRGB(k0.rf, k1.rf, smooth)
+    };
+  }
+
+  function setWeatherMode(mode) {
+    env.weather = mode;
+    if (mode === "clear") {
+      env.targetFog = 0; env.targetRain = 0; env.targetOvercast = 0; env.targetWind = 14;
+    } else if (mode === "overcast") {
+      env.targetFog = 0.14; env.targetRain = 0; env.targetOvercast = 0.62; env.targetWind = 34;
+    } else if (mode === "fog") {
+      env.targetFog = 0.86; env.targetRain = 0; env.targetOvercast = 0.45; env.targetWind = 12;
+    } else if (mode === "rain") {
+      env.targetFog = 0.28; env.targetRain = 0.68; env.targetOvercast = 0.78; env.targetWind = 48;
+    } else if (mode === "storm") {
+      env.targetFog = 0.42; env.targetRain = 1.0; env.targetOvercast = 0.96; env.targetWind = 82;
+    }
+    syncEnvBadge();
+  }
+
+  let lastEnvSig = "";
+  function syncEnvBadge() {
+    const ph = ((env.dayPhase % 1) + 1) % 1;
+    const tKey = (ph >= 0.23 && ph < 0.36) ? "dawn"
+      : ((ph >= 0.36 && ph < 0.68) ? "day"
+      : ((ph >= 0.68 && ph < 0.84) ? "dusk" : "night"));
+    const sig = `${tKey}:${env.weather}`;
+    if (sig === lastEnvSig) return;
+    lastEnvSig = sig;
+    $("envText").textContent = `${T.timeNames[tKey]} · ${T.weatherNames[env.weather]}`;
+    const dotCol = env.weather === "storm" ? "#f43f5e"
+      : (env.weather === "rain" ? "#38bdf8"
+      : (env.weather === "fog" ? "#cbd5e1"
+      : (tKey === "day" ? "#fde047" : (tKey === "dusk" || tKey === "dawn" ? "#fb923c" : "#818cf8"))));
+    $("envDot").style.background = dotCol;
+    $("envBadge").style.borderRightColor = dotCol;
+  }
+
+  function spawnLightningBolt() {
+    const startX = W * (0.14 + Math.random() * 0.72);
+    const pts = [{ x: startX, y: -10 }];
+    let cx = startX, cy = -10;
+    const targetY = groundY * (0.68 + Math.random() * 0.28);
+    const steps = 11;
+    const branches = [];
+    for (let i = 1; i <= steps; i++) {
+      cy = (i / steps) * targetY;
+      cx += (Math.random() - 0.5) * 44;
+      pts.push({ x: cx, y: cy });
+      if (i >= 3 && i <= 8 && Math.random() < 0.42) {
+        const bpts = [{ x: cx, y: cy }];
+        let bx = cx, by = cy;
+        const dir = Math.random() < 0.5 ? -1 : 1;
+        for (let j = 0; j < 4; j++) {
+          bx += dir * (12 + Math.random() * 18);
+          by += 18 + Math.random() * 20;
+          bpts.push({ x: bx, y: by });
+        }
+        branches.push(bpts);
+      }
+    }
+    env.bolts.push({ pts, branches, life: 0.34, maxLife: 0.34 });
+  }
+
+  function updateEnvironment(dt) {
+    // Advance full 24h cycle smoothly (~92s per cycle during combat, slow ambient drift on menu)
+    const rate = state.mode === "playing" ? (1 / 92) : 0.0022;
+    env.dayPhase = (env.dayPhase + dt * rate) % 1;
+
+    // Smooth weather transitions during combat
+    if (state.mode === "playing") {
+      env.weatherTimer -= dt;
+      if (env.weatherTimer <= 0) {
+        const pool = state.wave >= 3
+          ? ["clear", "fog", "rain", "storm", "overcast"]
+          : ["clear", "rain", "fog", "overcast"];
+        const choices = pool.filter((m) => m !== env.weather);
+        setWeatherMode(choices[Math.floor(Math.random() * choices.length)]);
+        env.weatherTimer = 18 + Math.random() * 10;
+      }
+    }
+
+    const wLerp = Math.min(1, dt * 0.55);
+    env.fogAmt += (env.targetFog - env.fogAmt) * wLerp;
+    env.rainAmt += (env.targetRain - env.rainAmt) * wLerp;
+    env.overcastAmt += (env.targetOvercast - env.overcastAmt) * wLerp;
+    env.wind += (env.targetWind - env.wind) * wLerp;
+    state.fogAlpha = env.fogAmt;
+
+    // Drift 3D multi-layer fog banks
+    for (const fb of env.fogBanks) {
+      fb.x += (fb.spd + env.wind * 0.32) * dt;
+      if (fb.x > W + fb.w * 0.6) fb.x = -fb.w * 0.9;
+    }
+
+    // Update 3D diagonal raindrops + Dnipro river rain splash ripples
+    if (env.rainAmt > 0.02) {
+      const windDx = -env.wind * 2.2;
+      for (const rd of raindrops) {
+        const sp = rd.spd * (0.72 + env.rainAmt * 0.48) * (0.55 + rd.depth * 0.65);
+        rd.x += windDx * (0.5 + rd.depth * 0.5) * dt;
+        rd.y += sp * dt;
+        if (rd.y > groundY + 4) {
+          if (rd.depth > 0.55 && Math.random() < env.rainAmt * 0.35 && env.splashes.length < 28) {
+            env.splashes.push({
+              x: Math.max(8, Math.min(W - 8, rd.x)),
+              y: groundY + 4 + Math.random() * Math.max(18, (H - groundY) * 0.62),
+              r: 1.5, maxR: 6 + Math.random() * 6, life: 0.34, maxLife: 0.34
+            });
+          }
+          rd.y = -18 - Math.random() * 35;
+          rd.x = Math.random() * (W + 180) - 40;
+        }
+      }
+    }
+    for (let i = env.splashes.length - 1; i >= 0; i--) {
+      const sp = env.splashes[i];
+      sp.life -= dt;
+      sp.r = sp.maxR * (1 - Math.max(0, sp.life / sp.maxLife));
+      if (sp.life <= 0) env.splashes.splice(i, 1);
+    }
+
+    // Thunderstorm forked lightning bolts & rolling thunder
+    if (state.mode === "playing" && env.weather === "storm" && env.rainAmt > 0.55) {
+      env.boltTimer -= dt;
+      if (env.boltTimer <= 0) {
+        env.boltTimer = 3.8 + Math.random() * 5.2;
+        state.lightningFlash = 0.54;
+        spawnLightningBolt();
+        sfx.thunder();
+      }
+    }
+    for (let i = env.bolts.length - 1; i >= 0; i--) {
+      env.bolts[i].life -= dt;
+      if (env.bolts[i].life <= 0) env.bolts.splice(i, 1);
+    }
+    syncEnvBadge();
+  }
 
   // 3D Parallax Camera & Zoom Punch Rig
   const cam = { x: 0, y: 0, tx: 0, ty: 0, zoom: 1, tZoom: 1, gyroX: 0, gyroY: 0 };
@@ -1616,20 +1868,39 @@
     }
     concretePat = ctx.createPattern(c, "repeat");
 
-    // 2. Soft volumetric night cloud sprite
-    const cl = document.createElement("canvas");
-    cl.width = 180; cl.height = 70;
-    const clx = cl.getContext("2d");
-    const blobs = [[55, 38, 36], [92, 30, 42], [128, 40, 32], [84, 46, 30]];
-    for (const [bx, by, br] of blobs) {
-      const g = clx.createRadialGradient(bx, by, 4, bx, by, br);
-      g.addColorStop(0, "rgba(30, 48, 82, 0.42)");
-      g.addColorStop(0.6, "rgba(18, 30, 56, 0.22)");
-      g.addColorStop(1, "rgba(10, 18, 36, 0)");
-      clx.fillStyle = g;
-      clx.beginPath(); clx.arc(bx, by, br, 0, Math.PI * 2); clx.fill();
+    // 2. Soft volumetric cloud sprites (Night Slate, Daylight Cumulus, Sunset/Dawn Coral) + 3D Fog Bank
+    const makeCloud = (c0, c1, c2) => {
+      const cv = document.createElement("canvas");
+      cv.width = 180; cv.height = 70;
+      const cx2 = cv.getContext("2d");
+      const blobs = [[55, 38, 36], [92, 30, 42], [128, 40, 32], [84, 46, 30]];
+      for (const [bx, by, br] of blobs) {
+        const g = cx2.createRadialGradient(bx, by, 4, bx, by, br);
+        g.addColorStop(0, c0); g.addColorStop(0.6, c1); g.addColorStop(1, c2);
+        cx2.fillStyle = g;
+        cx2.beginPath(); cx2.arc(bx, by, br, 0, Math.PI * 2); cx2.fill();
+      }
+      return cv;
+    };
+    cloudSprite = makeCloud("rgba(30, 48, 82, 0.44)", "rgba(18, 30, 56, 0.24)", "rgba(10, 18, 36, 0)");
+    dayCloudSprite = makeCloud("rgba(241, 245, 249, 0.62)", "rgba(203, 213, 225, 0.34)", "rgba(203, 213, 225, 0)");
+    sunsetCloudSprite = makeCloud("rgba(251, 146, 90, 0.48)", "rgba(180, 88, 108, 0.24)", "rgba(98, 42, 72, 0)");
+
+    const fg = document.createElement("canvas");
+    fg.width = 320; fg.height = 96;
+    const fgx = fg.getContext("2d");
+    for (const [fx, fy, rx, ry] of [[105, 52, 95, 32], [185, 48, 115, 38], [235, 56, 80, 28]]) {
+      const g = fgx.createRadialGradient(fx, fy, 8, fx, fy, rx);
+      g.addColorStop(0, "rgba(216, 228, 240, 0.34)");
+      g.addColorStop(0.55, "rgba(186, 204, 224, 0.16)");
+      g.addColorStop(1, "rgba(186, 204, 224, 0)");
+      fgx.save();
+      fgx.translate(fx, fy); fgx.scale(1, ry / rx); fgx.translate(-fx, -fy);
+      fgx.fillStyle = g;
+      fgx.beginPath(); fgx.arc(fx, fy, rx, 0, Math.PI * 2); fgx.fill();
+      fgx.restore();
     }
-    cloudSprite = cl;
+    fogBankSprite = fg;
 
     // 3. True transparent crescent moon sprite (zero dark cutout artifact over halo)
     const mn = document.createElement("canvas");
@@ -1667,8 +1938,27 @@
       });
     }
     raindrops = [];
-    for (let i = 0; i < 55; i++) {
-      raindrops.push({ x: Math.random() * W, y: Math.random() * groundY, len: 10 + Math.random() * 12, spd: 460 + Math.random() * 180 });
+    for (let i = 0; i < 115; i++) {
+      const depth = 0.35 + Math.random() * 0.65;
+      raindrops.push({
+        x: Math.random() * (W + 140) - 40,
+        y: Math.random() * groundY,
+        len: (9 + Math.random() * 14) * (0.55 + depth * 0.6),
+        spd: 420 + Math.random() * 210,
+        depth
+      });
+    }
+    env.fogBanks = [];
+    for (let i = 0; i < 9; i++) {
+      const isLow = i >= 4;
+      const depth = isLow ? (0.86 + Math.random() * 0.22) : (0.45 + Math.random() * 0.35);
+      const w = (260 + Math.random() * 220) * (0.75 + depth * 0.4);
+      const h = (68 + Math.random() * 44) * (isLow ? 0.95 : 1.15);
+      env.fogBanks.push({
+        x: Math.random() * (W + w) - w * 0.5,
+        y: isLow ? (groundY - h * 0.62 + (Math.random() - 0.35) * 32) : (groundY * (0.28 + Math.random() * 0.44)),
+        w, h, depth, spd: (5 + Math.random() * 9) * (0.6 + depth * 0.5)
+      });
     }
     // Far hazy background industrial skyline layer (3D atmospheric depth)
     farBuildings = [];
@@ -1850,6 +2140,17 @@
     else if (w === 5) sub = T.waveSubBallistic;
     else if (w > 5 && w % 2 === 1) sub = T.waveSubFog;
     else if (w > 4) sub = T.waveSubHard;
+    // Dynamic per-wave weather mood shifts!
+    if (w === 1) { setWeatherMode("clear"); env.weatherTimer = 7.5; }
+    else if (w === 2) { setWeatherMode(Math.random() < 0.55 ? "rain" : "fog"); env.weatherTimer = 18; }
+    else if (w === 3) { setWeatherMode(Math.random() < 0.55 ? "fog" : "overcast"); env.weatherTimer = 18; }
+    else if (w === 4) { setWeatherMode(Math.random() < 0.5 ? "clear" : "rain"); env.weatherTimer = 19; }
+    else if (w >= 5 && w % 2 === 1) { setWeatherMode("storm"); env.weatherTimer = 24; }
+    else {
+      const mPool = ["clear", "fog", "rain", "overcast", "storm"];
+      setWeatherMode(mPool[Math.floor(Math.random() * mPool.length)]);
+      env.weatherTimer = 20;
+    }
     showWaveBanner(T.waveFmt.replace("{w}", w), sub);
     updateHud();
   }
@@ -1929,6 +2230,12 @@
       su34Sorties: [], distantKabs: [], distantFlares: []
     });
     ambientSu34Cooldown = 4.5;
+    // Start each sortie at dramatic Golden Sunset -> Night -> Dawn -> Day cycle!
+    env.dayPhase = 0.72;
+    env.bolts = [];
+    env.splashes = [];
+    env.fogAmt = 0; env.rainAmt = 0; env.overcastAmt = 0;
+    setWeatherMode("clear");
     makePlantsAndTurrets();
     document.body.classList.remove("in-menu");
     $("startOverlay").classList.add("hidden");
@@ -2881,11 +3188,12 @@
     if (state.skyFlash > 0) state.skyFlash = Math.max(0, state.skyFlash - dt * 1.9);
     if (state.lightningFlash > 0) state.lightningFlash = Math.max(0, state.lightningFlash - dt * 2.6);
 
-    // Drift clouds & distant Su-34 sorties
+    // Drift clouds, update day/night cycle & dynamic weather, update Su-34 sorties
     for (const cl of clouds) {
-      cl.x += cl.spd * dt;
+      cl.x += (cl.spd + env.wind * 0.22) * dt;
       if (cl.x > W + 140) cl.x = -160;
     }
+    updateEnvironment(dt);
     updateSu34System(dt);
 
     // Hold-to-fire controlled burst (accelerated by Gepard cannon upgrades)
@@ -2912,22 +3220,7 @@
       updateHud();
     }
 
-    // Storm & radar fog on Wave 5+ odd waves
-    const isStormWave = state.wave >= 5 && state.wave % 2 === 1;
-    const targetFog = isStormWave ? (0.30 + 0.14 * Math.sin(state.time * 0.9)) : 0;
-    state.fogAlpha += (targetFog - state.fogAlpha) * Math.min(1, dt * 2);
-    if (isStormWave) {
-      for (const rd of raindrops) {
-        rd.x -= 65 * dt; rd.y += rd.spd * dt;
-        if (rd.y > groundY) { rd.y = -12; rd.x = Math.random() * (W + 80); }
-      }
-      state.lightningTimer -= dt;
-      if (state.lightningTimer <= 0) {
-        state.lightningFlash = 0.48;
-        state.lightningTimer = 4.5 + Math.random() * 5.5;
-        sfx.thunder();
-      }
-    }
+    // Smooth multi-weather cycle (clear/overcast/fog/rain/storm) handled by updateEnvironment(dt) above
 
     for (const tr of state.turrets) {
       tr.radarAng += dt * 3.8;
@@ -4800,45 +5093,83 @@
   function draw() {
     const shakeX = state.shake > 0.2 ? (Math.random() - 0.5) * state.shake : 0;
     const shakeY = state.shake > 0.2 ? (Math.random() - 0.5) * state.shake : 0;
+    const pal = getEnvPalette();
 
     // -----------------------------------------------------------------------
-    // LAYER 0: Deep nocturnal sky gradient & atmospheric horizon glow (full-bleed)
+    // LAYER 0: Dynamic 24h Sky Gradient & Atmospheric Horizon Glow (full-bleed)
     // -----------------------------------------------------------------------
     const sky = ctx.createLinearGradient(0, -40, 0, H + 40);
-    sky.addColorStop(0, "#02050c");
-    sky.addColorStop(0.48, "#071022");
-    sky.addColorStop(0.84, "#11203d");
-    sky.addColorStop(1, "#162a4d");
+    sky.addColorStop(0, rgbStr(pal.top));
+    sky.addColorStop(0.50, rgbStr(pal.mid));
+    sky.addColorStop(0.86, rgbStr(pal.hor));
+    sky.addColorStop(1, rgbStr(pal.hor));
     ctx.fillStyle = sky;
     ctx.fillRect(-50, -50, W + 100, H + 100);
 
-    // Subtle atmospheric horizon haze behind the city
+    // Dynamic atmospheric horizon band (golden-orange at dawn/dusk, blue mist at day, indigo at night)
     const hazY = groundY + cam.y * 0.35;
-    const haze = ctx.createLinearGradient(0, hazY - 120, 0, hazY + 12);
-    haze.addColorStop(0, "rgba(20, 38, 72, 0)");
-    haze.addColorStop(0.65, "rgba(26, 48, 86, 0.28)");
-    haze.addColorStop(1, "rgba(38, 66, 112, 0.36)");
+    const haze = ctx.createLinearGradient(0, hazY - 135, 0, hazY + 14);
+    haze.addColorStop(0, rgbStr(pal.hor, 0));
+    haze.addColorStop(0.65, rgbStr(pal.hor, 0.26 + pal.sunsetGlow * 0.24));
+    haze.addColorStop(1, rgbStr(pal.hor, 0.38 + pal.sunsetGlow * 0.28));
     ctx.fillStyle = haze;
-    ctx.fillRect(-50, hazY - 120, W + 100, 136);
+    ctx.fillRect(-50, hazY - 135, W + 100, 152);
 
     // -----------------------------------------------------------------------
-    // LAYER 1: Deep Sky — Crescent Moon & Twinkling Stars (0.16x 3D parallax)
+    // LAYER 1: Deep Sky — Stars, Arcing Crescent Moon & Rising/Setting Sun (0.16x parallax)
     // -----------------------------------------------------------------------
-    const mx = W * 0.84, my = Math.max(76, H * 0.14);
+    const sunProg = Math.max(0, Math.min(1, (pal.ph - 0.23) / 0.56));
+    const sunX = W * (0.10 + sunProg * 0.80);
+    const sunArc = Math.sin(sunProg * Math.PI);
+    const sunY = groundY - 26 - sunArc * (groundY * 0.72);
+    const sunVis = (pal.ph >= 0.22 && pal.ph <= 0.80) ? Math.min(1, sunArc * 2.4) * (1 - env.overcastAmt * 0.82) : 0;
+
+    const moonPhase = (pal.ph + 0.5) % 1;
+    const moonProg = Math.max(0, Math.min(1, (moonPhase - 0.22) / 0.56));
+    const mx = W * (0.16 + moonProg * 0.72);
+    const my = Math.max(66, groundY - 38 - Math.sin(moonProg * Math.PI) * (groundY * 0.68));
+    const moonVis = Math.max(0, (pal.nightAmt - 0.14) / 0.86) * (1 - env.overcastAmt * 0.75);
+
     ctx.save();
     ctx.translate(cam.x * 0.16 + shakeX * 0.2, cam.y * 0.16 + shakeY * 0.2);
-    const moonGlow = ctx.createRadialGradient(mx, my, 6, mx, my, 86);
-    moonGlow.addColorStop(0, "rgba(186, 230, 253, 0.26)");
-    moonGlow.addColorStop(0.5, "rgba(147, 197, 253, 0.08)");
-    moonGlow.addColorStop(1, "rgba(186, 230, 253, 0)");
-    ctx.fillStyle = moonGlow;
-    ctx.beginPath(); ctx.arc(mx, my, 86, 0, Math.PI * 2); ctx.fill();
-    if (moonSprite) ctx.drawImage(moonSprite, mx - 24, my - 24);
 
-    for (const st of stars) {
-      const a = 0.22 + 0.62 * (0.5 + 0.5 * Math.sin(state.time * st.spd + st.phase));
-      ctx.fillStyle = st.blue ? `rgba(147, 197, 253, ${a})` : `rgba(241, 245, 249, ${a})`;
-      ctx.fillRect(st.x, st.y, st.r, st.r);
+    // Rising/Setting/Noon Sun Disc & Atmospheric Solar Halo
+    if (sunVis > 0.02) {
+      const sunCol = pal.sunsetGlow > 0.35 ? [255, 198, 120] : [255, 250, 232];
+      const haloCol = pal.sunsetGlow > 0.35 ? [251, 146, 60] : [254, 240, 178];
+      const sg = ctx.createRadialGradient(sunX, sunY, 6, sunX, sunY, 125);
+      sg.addColorStop(0, rgbStr(sunCol, 0.82 * sunVis));
+      sg.addColorStop(0.22, rgbStr(haloCol, 0.42 * sunVis));
+      sg.addColorStop(0.55, rgbStr(haloCol, 0.12 * sunVis));
+      sg.addColorStop(1, rgbStr(haloCol, 0));
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.arc(sunX, sunY, 125, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = rgbStr(sunCol, Math.min(1, 0.96 * sunVis));
+      ctx.beginPath(); ctx.arc(sunX, sunY, 15 + pal.sunsetGlow * 4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Crescent Moon & Halo (visible at night/twilight)
+    if (moonVis > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = moonVis;
+      const moonGlow = ctx.createRadialGradient(mx, my, 6, mx, my, 86);
+      moonGlow.addColorStop(0, "rgba(186, 230, 253, 0.26)");
+      moonGlow.addColorStop(0.5, "rgba(147, 197, 253, 0.08)");
+      moonGlow.addColorStop(1, "rgba(186, 230, 253, 0)");
+      ctx.fillStyle = moonGlow;
+      ctx.beginPath(); ctx.arc(mx, my, 86, 0, Math.PI * 2); ctx.fill();
+      if (moonSprite) ctx.drawImage(moonSprite, mx - 24, my - 24);
+      ctx.restore();
+    }
+
+    // Twinkling Stars (fade cleanly into dawn/daylight and thick overcast!)
+    const starVis = Math.max(0, (pal.nightAmt - 0.22) / 0.78) * (1 - env.overcastAmt * 0.88);
+    if (starVis > 0.02) {
+      for (const st of stars) {
+        const a = (0.22 + 0.62 * (0.5 + 0.5 * Math.sin(state.time * st.spd + st.phase))) * starVis;
+        ctx.fillStyle = st.blue ? `rgba(147, 197, 253, ${a})` : `rgba(241, 245, 249, ${a})`;
+        ctx.fillRect(st.x, st.y, st.r, st.r);
+      }
     }
     ctx.restore();
 
@@ -4849,13 +5180,13 @@
     ctx.translate(cam.x * 0.42 + shakeX * 0.35, cam.y * 0.42 + shakeY * 0.35);
     const domeCx = W * 0.5;
     const domeR = Math.max(W * 0.64, groundY * 0.92);
-    // Perspective vertical range dome arcs
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.06)";
+    const radCol = pal.dayLight > 0.45 ? "15, 23, 42" : "56, 189, 248";
+    const radMul = pal.dayLight > 0.45 ? 1.35 : 1.0;
+    ctx.strokeStyle = `rgba(${radCol}, ${(0.06 * radMul).toFixed(3)})`;
     ctx.lineWidth = 1;
     for (const rFrac of [0.30, 0.55, 0.80]) {
       ctx.beginPath(); ctx.arc(domeCx, groundY, Math.min(W, groundY) * rFrac, Math.PI, 0); ctx.stroke();
     }
-    // 3D foreshortened horizontal altitude rings (elliptical perspective slices!)
     const ringLevels = [
       { y: groundY - 58, rx: W * 0.46, ry: 12, a: 0.09 },
       { y: groundY - 148, rx: W * 0.42, ry: 16, a: 0.068 },
@@ -4864,19 +5195,18 @@
     ];
     for (const rl of ringLevels) {
       if (rl.y < 18) continue;
-      ctx.strokeStyle = `rgba(56, 189, 248, ${rl.a})`;
+      ctx.strokeStyle = `rgba(${radCol}, ${(rl.a * radMul).toFixed(3)})`;
       ctx.beginPath();
       ctx.ellipse(domeCx - cam.x * 0.35, rl.y, rl.rx, rl.ry, 0, Math.PI, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = `rgba(56, 189, 248, ${rl.a * 0.55})`;
+      ctx.strokeStyle = `rgba(${radCol}, ${(rl.a * 0.55 * radMul).toFixed(3)})`;
       ctx.setLineDash([4, 6]);
       ctx.beginPath();
       ctx.ellipse(domeCx - cam.x * 0.35, rl.y, rl.rx, rl.ry, 0, 0, Math.PI);
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    // Converging perspective azimuth meridians
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.045)";
+    ctx.strokeStyle = `rgba(${radCol}, ${(0.045 * radMul).toFixed(3)})`;
     for (let m = -3; m <= 3; m++) {
       const ang = -Math.PI * 0.5 + m * 0.28;
       ctx.beginPath();
@@ -4884,20 +5214,19 @@
       ctx.lineTo(domeCx + Math.cos(ang) * domeR, groundY + Math.sin(ang) * domeR);
       ctx.stroke();
     }
-    // Volumetric 3D rotating radar sweep wedge + leading beam
     const sweepA = Math.PI + ((state.time * 0.48) % Math.PI);
     const sweepR = Math.max(W, groundY) * 0.96;
     const swCone = ctx.createLinearGradient(domeCx, groundY, domeCx + Math.cos(sweepA) * sweepR, groundY + Math.sin(sweepA) * sweepR);
-    swCone.addColorStop(0, "rgba(56, 189, 248, 0.09)");
-    swCone.addColorStop(0.6, "rgba(56, 189, 248, 0.03)");
-    swCone.addColorStop(1, "rgba(56, 189, 248, 0)");
+    swCone.addColorStop(0, `rgba(${radCol}, ${(0.09 * radMul).toFixed(3)})`);
+    swCone.addColorStop(0.6, `rgba(${radCol}, ${(0.03 * radMul).toFixed(3)})`);
+    swCone.addColorStop(1, `rgba(${radCol}, 0)`);
     ctx.fillStyle = swCone;
     ctx.beginPath();
     ctx.moveTo(domeCx, groundY);
     ctx.arc(domeCx, groundY, sweepR, sweepA - 0.16, sweepA);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = "rgba(125, 211, 252, 0.14)";
+    ctx.strokeStyle = `rgba(${radCol}, ${(0.14 * radMul).toFixed(3)})`;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(domeCx, groundY);
@@ -4911,16 +5240,58 @@
     drawSu34Layer(shakeX, shakeY);
 
     // -----------------------------------------------------------------------
-    // LAYER 2.5: Volumetric Drifting Clouds (per-cloud depth parallax + explosion under-lighting)
+    // LAYER 2.3: Forked 3D Thunderstorm Lightning Bolts behind Clouds & Horizon
+    // -----------------------------------------------------------------------
+    if (env.bolts.length) {
+      ctx.save();
+      ctx.translate(cam.x * 0.36 + shakeX * 0.3, cam.y * 0.36 + shakeY * 0.3);
+      for (const bl of env.bolts) {
+        const a = Math.max(0, bl.life / bl.maxLife);
+        const drawPath = (pts) => {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+          ctx.stroke();
+        };
+        ctx.strokeStyle = `rgba(125, 211, 252, ${a * 0.55})`; ctx.lineWidth = 6.5;
+        drawPath(bl.pts);
+        ctx.strokeStyle = `rgba(248, 250, 252, ${a * 0.96})`; ctx.lineWidth = 2.1;
+        drawPath(bl.pts);
+        for (const br of bl.branches) {
+          ctx.strokeStyle = `rgba(186, 230, 253, ${a * 0.62})`; ctx.lineWidth = 1.25;
+          drawPath(br);
+        }
+      }
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // LAYER 2.5: Volumetric Drifting Clouds (time-of-day lit + explosion under-glow)
     // -----------------------------------------------------------------------
     if (cloudSprite) {
+      const dayCloudA = pal.dayLight * (1 - env.overcastAmt * 0.65);
+      const sunCloudA = pal.sunsetGlow * (1 - env.overcastAmt * 0.6);
+      const darkCloudA = Math.min(1, pal.nightAmt + env.overcastAmt * 0.85);
       for (const cl of clouds) {
         const d = cl.depth || 0.35;
         const cx = cl.x + cam.x * d + shakeX * d;
         const cy = cl.y + cam.y * d + shakeY * d;
         const cw = 180 * cl.scale, ch = 70 * cl.scale;
-        ctx.drawImage(cloudSprite, cx, cy, cw, ch);
-        // Subtle warm under-glow when flak bursts near the cloud
+        if (darkCloudA > 0.05) {
+          ctx.save(); ctx.globalAlpha = darkCloudA;
+          ctx.drawImage(cloudSprite, cx, cy, cw, ch);
+          ctx.restore();
+        }
+        if (dayCloudSprite && dayCloudA > 0.05) {
+          ctx.save(); ctx.globalAlpha = dayCloudA * 0.88;
+          ctx.drawImage(dayCloudSprite, cx, cy, cw, ch);
+          ctx.restore();
+        }
+        if (sunsetCloudSprite && sunCloudA > 0.05) {
+          ctx.save(); ctx.globalAlpha = sunCloudA * 0.92;
+          ctx.drawImage(sunsetCloudSprite, cx, cy, cw, ch);
+          ctx.restore();
+        }
         for (const b of state.bursts) {
           const dist = Math.hypot((cx + cw * 0.5) - b.x, (cy + ch * 0.5) - b.y);
           if (dist < 175) {
@@ -4940,15 +5311,15 @@
     // -----------------------------------------------------------------------
     ctx.save();
     ctx.translate(cam.x * 0.42 + shakeX * 0.42, cam.y * 0.42 + shakeY * 0.42);
+    const farFill = rgbStr(pal.fb);
     for (const fb of farBuildings) {
-      ctx.fillStyle = "#0b162a";
+      ctx.fillStyle = farFill;
       ctx.fillRect(fb.x, groundY - fb.h, fb.w, fb.h + 18);
-      // Faint moonlit upper rim for atmospheric silhouette separation
-      ctx.fillStyle = "rgba(148, 163, 184, 0.08)";
+      ctx.fillStyle = pal.sunsetGlow > 0.3 ? "rgba(253, 186, 116, 0.16)" : "rgba(186, 206, 232, 0.11)";
       ctx.fillRect(fb.x, groundY - fb.h, fb.w, 1.5);
       if (fb.isCrane) {
         const crX = fb.x + fb.w * 0.5, crTop = groundY - fb.h - 24;
-        ctx.strokeStyle = "rgba(71, 85, 105, 0.45)";
+        ctx.strokeStyle = pal.dayLight > 0.5 ? "rgba(51, 65, 85, 0.55)" : "rgba(71, 85, 105, 0.45)";
         ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.moveTo(crX, groundY - fb.h); ctx.lineTo(crX, crTop);
@@ -4956,64 +5327,72 @@
         ctx.moveTo(crX, crTop); ctx.lineTo(crX + 22, crTop - 1);
         ctx.stroke();
         if (Math.sin(state.time * 3.4 + fb.blinkPhase) > 0.25) {
-          ctx.fillStyle = "rgba(248, 113, 113, 0.72)";
+          ctx.fillStyle = "rgba(248, 113, 113, 0.78)";
           ctx.beginPath(); ctx.arc(crX, crTop - 1, 1.4, 0, Math.PI * 2); ctx.fill();
         }
       }
     }
-    // Atmospheric mist veil separating far skyline from mid-ground 3D city
-    const mistG = ctx.createLinearGradient(0, groundY - 62, 0, groundY + 6);
-    mistG.addColorStop(0, "rgba(15, 29, 54, 0)");
-    mistG.addColorStop(1, "rgba(15, 29, 54, 0.52)");
+    // Dynamic atmospheric mist veil separating far skyline from mid-ground 3D city
+    const mistG = ctx.createLinearGradient(0, groundY - 76, 0, groundY + 8);
+    mistG.addColorStop(0, rgbStr(pal.fogRGB, 0));
+    mistG.addColorStop(1, rgbStr(pal.fogRGB, 0.34 + env.fogAmt * 0.52));
     ctx.fillStyle = mistG;
-    ctx.fillRect(-60, groundY - 62, W + 120, 72);
+    ctx.fillRect(-60, groundY - 76, W + 120, 88);
     ctx.restore();
 
     // -----------------------------------------------------------------------
-    // LAYER 3.5: Volumetric Anti-Air Searchlights (0.68x 3D parallax)
+    // LAYER 3.5: Volumetric Anti-Air Searchlights (power on at dusk/night, off in daylight!)
     // -----------------------------------------------------------------------
-    ctx.save();
-    ctx.translate(cam.x * 0.68 + shakeX * 0.65, cam.y * 0.68 + shakeY * 0.65);
-    for (let i = 0; i < 2; i++) {
-      const sx = i === 0 ? W * 0.24 : W * 0.76;
-      let sweep = -Math.PI / 2 + Math.sin(state.time * (0.68 + i * 0.21) + i * 2.1) * 0.62;
-      if (state.enemies.length > i) {
-        const targetE = state.enemies[i];
-        const angToE = Math.atan2(targetE.y - groundY, targetE.x - sx);
-        sweep = sweep * 0.45 + angToE * 0.55;
+    const beamVis = Math.max(0, (pal.nightAmt - 0.12) / 0.88);
+    if (beamVis > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = beamVis;
+      ctx.translate(cam.x * 0.68 + shakeX * 0.65, cam.y * 0.68 + shakeY * 0.65);
+      for (let i = 0; i < 2; i++) {
+        const sx = i === 0 ? W * 0.24 : W * 0.76;
+        let sweep = -Math.PI / 2 + Math.sin(state.time * (0.68 + i * 0.21) + i * 2.1) * 0.62;
+        if (state.enemies.length > i) {
+          const targetE = state.enemies[i];
+          const angToE = Math.atan2(targetE.y - groundY, targetE.x - sx);
+          sweep = sweep * 0.45 + angToE * 0.55;
+        }
+        const len = H * 0.96;
+        const g = ctx.createLinearGradient(sx, groundY, sx + Math.cos(sweep) * len, groundY + Math.sin(sweep) * len);
+        g.addColorStop(0, "rgba(186, 230, 253, 0.21)");
+        g.addColorStop(0.55, "rgba(186, 230, 253, 0.06)");
+        g.addColorStop(1, "rgba(186, 230, 253, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(sx, groundY);
+        ctx.lineTo(sx + Math.cos(sweep - 0.08) * len, groundY + Math.sin(sweep - 0.08) * len);
+        ctx.lineTo(sx + Math.cos(sweep + 0.08) * len, groundY + Math.sin(sweep + 0.08) * len);
+        ctx.closePath();
+        ctx.fill();
+        const cg = ctx.createLinearGradient(sx, groundY, sx + Math.cos(sweep) * len * 0.8, groundY + Math.sin(sweep) * len * 0.8);
+        cg.addColorStop(0, "rgba(224, 242, 254, 0.16)");
+        cg.addColorStop(1, "rgba(224, 242, 254, 0)");
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.moveTo(sx, groundY);
+        ctx.lineTo(sx + Math.cos(sweep - 0.025) * len * 0.8, groundY + Math.sin(sweep - 0.025) * len * 0.8);
+        ctx.lineTo(sx + Math.cos(sweep + 0.025) * len * 0.8, groundY + Math.sin(sweep + 0.025) * len * 0.8);
+        ctx.closePath();
+        ctx.fill();
       }
-      const len = H * 0.96;
-      const g = ctx.createLinearGradient(sx, groundY, sx + Math.cos(sweep) * len, groundY + Math.sin(sweep) * len);
-      g.addColorStop(0, "rgba(186, 230, 253, 0.21)");
-      g.addColorStop(0.55, "rgba(186, 230, 253, 0.06)");
-      g.addColorStop(1, "rgba(186, 230, 253, 0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(sx, groundY);
-      ctx.lineTo(sx + Math.cos(sweep - 0.08) * len, groundY + Math.sin(sweep - 0.08) * len);
-      ctx.lineTo(sx + Math.cos(sweep + 0.08) * len, groundY + Math.sin(sweep + 0.08) * len);
-      ctx.closePath();
-      ctx.fill();
-      // Narrow brighter core beam for 3D volumetric spotlight feel
-      const cg = ctx.createLinearGradient(sx, groundY, sx + Math.cos(sweep) * len * 0.8, groundY + Math.sin(sweep) * len * 0.8);
-      cg.addColorStop(0, "rgba(224, 242, 254, 0.16)");
-      cg.addColorStop(1, "rgba(224, 242, 254, 0)");
-      ctx.fillStyle = cg;
-      ctx.beginPath();
-      ctx.moveTo(sx, groundY);
-      ctx.lineTo(sx + Math.cos(sweep - 0.025) * len * 0.8, groundY + Math.sin(sweep - 0.025) * len * 0.8);
-      ctx.lineTo(sx + Math.cos(sweep + 0.025) * len * 0.8, groundY + Math.sin(sweep + 0.025) * len * 0.8);
-      ctx.closePath();
-      ctx.fill();
+      ctx.restore();
     }
-    ctx.restore();
 
     // -----------------------------------------------------------------------
-    // LAYER 3.8: Mid-Ground 3D Extruded Zaporizhzhia Skyline (0.76x parallax)
+    // LAYER 3.8: Mid-Ground 3D Extruded Zaporizhzhia Skyline (time-of-day lit!)
     // -----------------------------------------------------------------------
     ctx.save();
     ctx.translate(cam.x * 0.76 + shakeX * 0.74, cam.y * 0.76 + shakeY * 0.74);
     const cityVpX = W * 0.5 - cam.x * 2.5;
+    const roofCol = rgbStr(pal.rf);
+    const sideRCol = rgbStr(pal.sr);
+    const sideLCol = rgbStr(pal.sl);
+    const frontCol = rgbStr(pal.bf);
+    const winVis = Math.max(0, (pal.nightAmt - 0.16) / 0.84);
     for (const b of buildings) {
       const topY = groundY - b.h;
       const cx = b.x + b.w * 0.5;
@@ -5022,30 +5401,21 @@
       const zonePlant = state.plants[b.zone];
       const zoneLit = zonePlant && zonePlant.hp > 0;
 
-      // 3D Roof Slab receding upward toward horizon
-      ctx.fillStyle = "#132138";
+      ctx.fillStyle = roofCol;
       ctx.beginPath();
-      ctx.moveTo(b.x, topY);
-      ctx.lineTo(b.x + b.w, topY);
-      ctx.lineTo(b.x + b.w + sideW, topY - roofH);
-      ctx.lineTo(b.x + sideW, topY - roofH);
-      ctx.closePath();
+      ctx.moveTo(b.x, topY); ctx.lineTo(b.x + b.w, topY);
+      ctx.lineTo(b.x + b.w + sideW, topY - roofH); ctx.lineTo(b.x + sideW, topY - roofH); ctx.closePath();
       ctx.fill();
 
-      // 3D Extruded Side Wall (moon-facing right walls catch subtle slate sheen; left walls fall in deeper shadow)
       if (Math.abs(sideW) > 0.75) {
         const edgeX = sideW > 0 ? (b.x + b.w) : b.x;
-        ctx.fillStyle = sideW > 0 ? "#0e1a2e" : "#040812";
+        ctx.fillStyle = sideW > 0 ? sideRCol : sideLCol;
         ctx.beginPath();
-        ctx.moveTo(edgeX, topY);
-        ctx.lineTo(edgeX + sideW, topY - roofH);
-        ctx.lineTo(edgeX + sideW, groundY + 4);
-        ctx.lineTo(edgeX, groundY + 4);
-        ctx.closePath();
+        ctx.moveTo(edgeX, topY); ctx.lineTo(edgeX + sideW, topY - roofH);
+        ctx.lineTo(edgeX + sideW, groundY + 4); ctx.lineTo(edgeX, groundY + 4); ctx.closePath();
         ctx.fill();
-        // Faint perspective side-wall windows on taller blocks
-        if (zoneLit && Math.abs(sideW) > 4.2 && b.h > 36) {
-          ctx.fillStyle = sideW > 0 ? "rgba(253, 224, 71, 0.16)" : "rgba(147, 197, 253, 0.12)";
+        if (zoneLit && winVis > 0.06 && Math.abs(sideW) > 4.2 && b.h > 36) {
+          ctx.fillStyle = sideW > 0 ? `rgba(253, 224, 71, ${(0.16 * winVis).toFixed(3)})` : `rgba(147, 197, 253, ${(0.12 * winVis).toFixed(3)})`;
           const swx = edgeX + sideW * 0.45;
           for (let wy = 10; wy < b.h - 10; wy += 12) {
             ctx.fillRect(swx - 1, topY + wy - roofH * 0.45, Math.max(1.5, Math.abs(sideW) * 0.28), 2.8);
@@ -5053,29 +5423,40 @@
         }
       }
 
-      // Building Front Facade
-      ctx.fillStyle = "#070e1d";
+      ctx.fillStyle = frontCol;
       ctx.fillRect(b.x, topY, b.w, b.h + 4);
-      // Crisp 3D corner highlight along front roofline & moonlit corner
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+      ctx.strokeStyle = pal.sunsetGlow > 0.3 ? "rgba(253, 186, 116, 0.22)" : "rgba(186, 206, 232, 0.16)";
       ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      ctx.moveTo(b.x, topY); ctx.lineTo(b.x + b.w, topY);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(b.x, topY); ctx.lineTo(b.x + b.w, topY); ctx.stroke();
 
       if (b.hasAntenna) {
-        ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+        ctx.strokeStyle = pal.dayLight > 0.5 ? "#334155" : "#1e293b"; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(cx + sideW * 0.4, topY - roofH * 0.5); ctx.lineTo(cx + sideW * 0.4, topY - roofH * 0.5 - 10); ctx.stroke();
       }
-      if (zoneLit) {
+      if (zoneLit && winVis > 0.06) {
         for (const win of b.wins) {
           if (zonePlant.hp === 1 && (win.wx + win.wy) % 2 === 0) continue;
-          ctx.fillStyle = win.warm ? "rgba(253, 224, 71, 0.36)" : "rgba(147, 197, 253, 0.28)";
+          ctx.fillStyle = win.warm
+            ? `rgba(253, 224, 71, ${(0.36 * winVis).toFixed(3)})`
+            : `rgba(147, 197, 253, ${(0.28 * winVis).toFixed(3)})`;
           ctx.fillRect(b.x + win.wx, topY + win.wy, 2.8, 3.8);
         }
       }
     }
     ctx.restore();
+
+    // -----------------------------------------------------------------------
+    // LAYER 3.9: Mid-Depth Rolling 3D Fog Banks (drifting across the city!)
+    // -----------------------------------------------------------------------
+    if (fogBankSprite && env.fogAmt > 0.03) {
+      for (const fb of env.fogBanks) {
+        if (fb.depth >= 0.85) continue;
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.85, env.fogAmt * (0.55 + pal.dayLight * 0.35));
+        ctx.drawImage(fogBankSprite, fb.x + cam.x * fb.depth, fb.y + cam.y * fb.depth, fb.w, fb.h);
+        ctx.restore();
+      }
+    }
 
     // -----------------------------------------------------------------------
     // LAYER 4: Foreground World Space (1.0x camera + cam.zoom + shake — EXACT inverse of screenToWorld!)
@@ -5100,17 +5481,17 @@
       ctx.restore();
     }
 
-    // 3D Perspective Dnipro River Water Plane
+    // 3D Perspective Dnipro River Water Plane (adapts smoothly to day/sunset/night/storm!)
     const waterH = H - groundY + 60;
     const waterGrad = ctx.createLinearGradient(0, groundY, 0, H + 40);
-    waterGrad.addColorStop(0, "#0b1c36");
-    waterGrad.addColorStop(0.35, "#071124");
-    waterGrad.addColorStop(1, "#030710");
+    waterGrad.addColorStop(0, rgbStr(pal.wt));
+    waterGrad.addColorStop(0.45, rgbStr(lerpRGB(pal.wt, pal.wb, 0.55)));
+    waterGrad.addColorStop(1, rgbStr(pal.wb));
     ctx.fillStyle = waterGrad;
     ctx.fillRect(-60, groundY, W + 120, waterH);
 
     // 3D perspective quadratic horizontal wave perspective lines (dense near bank, wider near viewer)
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.055)";
+    ctx.strokeStyle = pal.dayLight > 0.45 ? "rgba(241, 245, 249, 0.09)" : "rgba(148, 163, 184, 0.055)";
     ctx.lineWidth = 1;
     for (let i = 1; i <= 7; i++) {
       const frac = (i / 7) * (i / 7);
@@ -5118,14 +5499,39 @@
       ctx.beginPath(); ctx.moveTo(-60, wy); ctx.lineTo(W + 60, wy); ctx.stroke();
     }
 
-    // Animated moon reflection stretching in 3D perspective across Dnipro
-    const moonRefX = mx - cam.x * 0.84;
-    for (let r = 0; r < 6; r++) {
-      const frac = (r + 1) / 6;
-      const wy = groundY + 6 + frac * frac * 48;
-      const mw = (18 + frac * 14) + Math.sin(state.time * 3.2 + r * 1.4) * 5;
-      ctx.fillStyle = `rgba(186, 230, 253, ${0.15 - r * 0.02})`;
-      ctx.fillRect(moonRefX - mw * 0.5, wy, mw, 1.5 + frac * 1.4);
+    // Animated Sun or Moon reflection column stretching in 3D perspective across Dnipro!
+    if (sunVis > 0.05) {
+      const sunRefX = sunX - cam.x * 0.84;
+      const sCol = pal.sunsetGlow > 0.3 ? "251, 166, 92" : "254, 249, 215";
+      for (let r = 0; r < 8; r++) {
+        const frac = (r + 1) / 8;
+        const wy = groundY + 5 + frac * frac * 54;
+        const sw = (28 + frac * 34) + Math.sin(state.time * 4.2 + r * 1.3) * 8;
+        ctx.fillStyle = `rgba(${sCol}, ${((0.34 - r * 0.036) * sunVis).toFixed(3)})`;
+        ctx.fillRect(sunRefX - sw * 0.5, wy, sw, 1.8 + frac * 1.8);
+      }
+    }
+    if (moonVis > 0.05) {
+      const moonRefX = mx - cam.x * 0.84;
+      for (let r = 0; r < 6; r++) {
+        const frac = (r + 1) / 6;
+        const wy = groundY + 6 + frac * frac * 48;
+        const mw = (18 + frac * 14) + Math.sin(state.time * 3.2 + r * 1.4) * 5;
+        ctx.fillStyle = `rgba(186, 230, 253, ${((0.15 - r * 0.02) * moonVis).toFixed(3)})`;
+        ctx.fillRect(moonRefX - mw * 0.5, wy, mw, 1.5 + frac * 1.4);
+      }
+    }
+
+    // Live raindrop splash ripple ellipses on the Dnipro River surface!
+    if (env.splashes.length) {
+      ctx.lineWidth = 0.9;
+      for (const sp of env.splashes) {
+        const sa = Math.max(0, sp.life / sp.maxLife) * (0.28 + pal.dayLight * 0.22);
+        ctx.strokeStyle = `rgba(224, 242, 254, ${sa.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(sp.x, sp.y, sp.r, sp.r * 0.3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
 
     // Living power plant perspective reflections on Dnipro
@@ -5294,17 +5700,57 @@
       }
     }
 
-    // Storm rain & radar fog on Wave 5+
-    if (state.fogAlpha > 0.01) {
-      const fg = ctx.createLinearGradient(0, -30, 0, groundY * 0.56);
-      fg.addColorStop(0, `rgba(7, 13, 27, ${state.fogAlpha})`);
-      fg.addColorStop(1, "rgba(7, 13, 27, 0)");
-      ctx.fillStyle = fg;
-      ctx.fillRect(-50, -30, W + 100, groundY * 0.56 + 30);
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.22)"; ctx.lineWidth = 1;
+    // Dynamic Multi-Layer 3D Fog, Low River Mist & Wind-Driven Diagonal Rain!
+    if (env.fogAmt > 0.03) {
+      // Upper-sky soft atmospheric fog shroud
+      const topFog = ctx.createLinearGradient(0, -30, 0, groundY * 0.65);
+      topFog.addColorStop(0, rgbStr(pal.fogRGB, env.fogAmt * 0.42));
+      topFog.addColorStop(1, rgbStr(pal.fogRGB, 0));
+      ctx.fillStyle = topFog;
+      ctx.fillRect(-50, -30, W + 100, groundY * 0.65 + 30);
+
+      // Foreground drifting river fog banks curling around power stations & Dnipro
+      if (fogBankSprite) {
+        for (const fb of env.fogBanks) {
+          if (fb.depth < 0.85) continue;
+          ctx.save();
+          ctx.globalAlpha = Math.min(0.75, env.fogAmt * (0.48 + pal.dayLight * 0.30));
+          ctx.drawImage(fogBankSprite, fb.x, fb.y, fb.w, fb.h);
+          ctx.restore();
+        }
+      }
+      // Subtle lower horizon mist cushion right over the river embankment
+      const lowFog = ctx.createLinearGradient(0, groundY - 46, 0, groundY + 26);
+      lowFog.addColorStop(0, rgbStr(pal.fogRGB, 0));
+      lowFog.addColorStop(0.65, rgbStr(pal.fogRGB, env.fogAmt * 0.28));
+      lowFog.addColorStop(1, rgbStr(pal.fogRGB, 0));
+      ctx.fillStyle = lowFog;
+      ctx.fillRect(-60, groundY - 46, W + 120, 74);
+    }
+    if (env.rainAmt > 0.02) {
+      const slant = -env.wind * 0.095;
+      // Far faint atmospheric rain curtain
+      ctx.strokeStyle = pal.dayLight > 0.45
+        ? `rgba(226, 232, 240, ${(env.rainAmt * 0.22).toFixed(3)})`
+        : `rgba(148, 163, 184, ${(env.rainAmt * 0.16).toFixed(3)})`;
+      ctx.lineWidth = 0.85;
       ctx.beginPath();
       for (const rd of raindrops) {
-        ctx.moveTo(rd.x, rd.y); ctx.lineTo(rd.x - 3, rd.y + rd.len);
+        if (rd.depth >= 0.68) continue;
+        ctx.moveTo(rd.x, rd.y);
+        ctx.lineTo(rd.x + slant * rd.len * 0.65, rd.y + rd.len * 0.85);
+      }
+      ctx.stroke();
+      // Sharp near foreground rain streaks
+      ctx.strokeStyle = pal.dayLight > 0.45
+        ? `rgba(241, 245, 249, ${(env.rainAmt * 0.36).toFixed(3)})`
+        : `rgba(186, 230, 253, ${(env.rainAmt * 0.28).toFixed(3)})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (const rd of raindrops) {
+        if (rd.depth < 0.68) continue;
+        ctx.moveTo(rd.x, rd.y);
+        ctx.lineTo(rd.x + slant * rd.len, rd.y + rd.len);
       }
       ctx.stroke();
     }
@@ -5670,12 +6116,13 @@
     if (state.mode === "playing") {
       update(dt);
     } else {
-      // Keep the night sky, clouds, distant Su-34 flybys, Gepard radars & steam alive behind the tactical menu!
+      // Keep the night sky, clouds, day/night drift, distant Su-34 flybys, Gepard radars & steam alive behind the tactical menu!
       state.time += dt * 0.72;
       for (const cl of clouds) {
         cl.x += cl.spd * dt * 0.55;
         if (cl.x > W + 140) cl.x = -160;
       }
+      updateEnvironment(dt);
       updateSu34System(dt);
       for (const tr of state.turrets) tr.radarAng += dt * 2.8;
       for (const pl of state.plants) {
