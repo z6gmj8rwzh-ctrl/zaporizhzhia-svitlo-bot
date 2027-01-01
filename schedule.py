@@ -921,3 +921,69 @@ def format_weekly_stats(
         lines.append(t(lang, "stats_accumulating_note", have=len(q_days), target=period_days))
 
     return "\n".join(lines)
+
+
+def inline_now_brief(
+    data: dict[str, Any],
+    now: datetime,
+    queue: str,
+    lang: str = DEFAULT_LANG,
+) -> str:
+    """Return a clean plain-text 1-line status preview for Telegram inline query results."""
+    local_now = now.astimezone(KYIV_TZ)
+    is_off, summary_html = _queue_current_summary(data, local_now, queue, lang)
+    summary = summary_html.replace("<b>", "").replace("</b>", "")
+    if is_off is True:
+        return f"{t(lang, 'inl_now_off_prefix')} · {summary}"
+    if is_off is False:
+        return f"{t(lang, 'inl_now_on_prefix')} · {summary}"
+    return summary
+
+
+def inline_day_brief(
+    data: dict[str, Any],
+    day_dt: datetime,
+    queue: str,
+    lang: str = DEFAULT_LANG,
+) -> str:
+    """Return a clean plain-text 1-line schedule preview for Telegram inline query results."""
+    local_day = day_dt.astimezone(KYIV_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+    day_ts = day_timestamp_for(local_day)
+    if data.get("availability", {}).get(day_ts) == "unpublished":
+        outlook = data.get("outlook")
+        if isinstance(outlook, dict) and str(outlook.get("date_iso") or "") == local_day.strftime("%Y-%m-%d"):
+            try:
+                pct = int(round(float(outlook["chance"]) * 100))
+                return t(lang, "inl_day_unpub_outlook_brief", pct=pct)
+            except (KeyError, TypeError, ValueError):
+                pass
+        return t(lang, "inl_day_unpub_brief")
+
+    slots = extract_day_slots(data, day_ts, queue)
+    if not slots:
+        return t(lang, "inl_day_unpub_brief")
+    intervals = merge_slots(slots, collapse_outage_types=True)
+    outages = [iv for iv in intervals if iv.state == "off"]
+    if not outages:
+        return t(lang, "inl_day_clear_brief")
+    total_min = sum(iv.duration_minutes for iv in outages)
+    ranges = ", ".join(_format_interval_range(iv.start, iv.end, local_day) for iv in outages)
+    return t(lang, "inl_day_outages_brief", ranges=ranges, total=format_hours_total(total_min, lang))
+
+
+def inline_all_brief(
+    data: dict[str, Any],
+    now: datetime,
+    lang: str = DEFAULT_LANG,
+) -> str:
+    """Return a compact plain-text count of ON vs OFF queues right now for inline preview."""
+    local_now = now.astimezone(KYIV_TZ)
+    on_count = 0
+    off_count = 0
+    for q in QUEUES:
+        is_off, _ = _queue_current_summary(data, local_now, q, lang)
+        if is_off is True:
+            off_count += 1
+        elif is_off is False:
+            on_count += 1
+    return t(lang, "inl_all_brief", on=on_count, off=off_count)

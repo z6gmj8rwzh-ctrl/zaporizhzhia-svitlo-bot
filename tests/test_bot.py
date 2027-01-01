@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock
 
 from bot import (
     _edit_text_safe,
+    _parse_inline_queue,
     _put_bounded,
     _send_alert_safe,
     _telegram_text_len,
@@ -19,6 +20,8 @@ from bot import (
     build_now_keyboard,
     build_schedule_keyboard,
     build_stats_keyboard,
+    on_callback,
+    on_inline_query,
 )
 from card_renderer import render_schedule_card_png, render_weekly_stats_card_png
 from channel_monitor import parse_channel_html
@@ -50,6 +53,9 @@ from schedule import (
     format_now_status,
     format_places_overview,
     format_weekly_stats,
+    inline_all_brief,
+    inline_day_brief,
+    inline_now_brief,
     normalize_queue,
 )
 from storage import DailyQueueStat, Storage
@@ -1349,6 +1355,114 @@ class DirectZoeParserTests(unittest.TestCase):
         uk_keys = set(STRINGS["uk"].keys())
         self.assertEqual(uk_keys, set(STRINGS["ru"].keys()))
         self.assertEqual(uk_keys, set(STRINGS["en"].keys()))
+
+    def test_inline_mode_queries_and_live_refresh_callbacks(self) -> None:
+        # Flexible queue query parser
+        self.assertEqual(_parse_inline_queue("4.2"), "GPV4.2")
+        self.assertEqual(_parse_inline_queue("4,2"), "GPV4.2")
+        self.assertEqual(_parse_inline_queue("4 2"), "GPV4.2")
+        self.assertEqual(_parse_inline_queue("42"), "GPV4.2")
+        self.assertEqual(_parse_inline_queue("черга 1.1"), "GPV1.1")
+        self.assertIsNone(_parse_inline_queue("9.9"))
+
+        now = datetime.now(KYIV_TZ)
+        today_dt = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        tomorrow_dt = today_dt + timedelta(days=1)
+        today_ts = str(int(today_dt.timestamp()))
+        tomorrow_ts = str(int(tomorrow_dt.timestamp()))
+        all_queues = {
+            q: _build_hours({"13": "no", "14": "no"} if q in ("GPV4.1", "GPV4.2") else {})
+            for q in ("GPV1.1", "GPV1.2", "GPV2.1", "GPV2.2", "GPV3.1", "GPV3.2", "GPV4.1", "GPV4.2", "GPV5.1", "GPV5.2", "GPV6.1", "GPV6.2")
+        }
+        sample_data = {
+            "fact": {"today": int(today_ts), "update": now.strftime("%d.%m.%Y %H:%M"), "data": {today_ts: all_queues}},
+            "availability": {tomorrow_ts: "unpublished"},
+            "outlook": {"date_iso": tomorrow_dt.date().isoformat(), "chance": 0.9, "samples": 80},
+        }
+
+        # Brief helpers produce clean plain text without HTML tags
+        b_now = inline_now_brief(sample_data, today_dt.replace(hour=10), "GPV4.1", lang="uk")
+        self.assertNotIn("<b>", b_now)
+        self.assertIn("Світло є", b_now)
+        b_today = inline_day_brief(sample_data, today_dt, "GPV4.1", lang="uk")
+        self.assertIn("12:00 – 14:00", b_today)
+        b_tom = inline_day_brief(sample_data, tomorrow_dt, "GPV4.1", lang="ru")
+        self.assertIn("~90%", b_tom)
+        b_all = inline_all_brief(sample_data, today_dt.replace(hour=13), lang="en")
+        self.assertIn("Power ON: 10", b_all)
+        self.assertIn("Power OFF: 2", b_all)
+
+        async def _run() -> None:
+            with tempfile.TemporaryDirectory() as tmp:
+                storage = Storage(Path(tmp) / "inl.db")
+                try:
+                    storage.set_queue(101, "GPV4.1")
+                    storage.set_lang(101, "ru")
+                    storage.add_place(101, "Друзья", "GPV4.2")
+                    storage.upsert_daily_stats(
+                        [(today_dt.date().isoformat(), "GPV4.1", 120, 0, int(now.timestamp()))],
+                        overwrite=True,
+                    )
+
+                    fake_fetcher = SimpleNamespace(
+                        data=sample_data,
+                        sync_pending_stats=lambda _s: 0,
+                    )
+                    fake_app = SimpleNamespace(
+                        bot_data={
+                            "storage": storage,
+                            "fetcher": fake_fetcher,
+                            "bot_username": "svitlovszaporishia_bot",
+                        }
+                    )
+                    ctx = SimpleNamespace(application=fake_app, bot=SimpleNamespace(username="svitlovszaporishia_bot"))
+
+                    # 1) Empty query -> sender's queue (now/today/tomorrow/stats) + all + saved place 'Друзья'
+                    ans1 = AsyncMock()
+                    upd1 = SimpleNamespace(inline_query=SimpleNamespace(query="", from_user=SimpleNamespace(id=101), answer=ans1))
+                    await on_inline_query(upd1, ctx)  # type: ignore[arg-type]
+                    ans1.assert_awaited_once()
+                    res1 = ans1.await_args.args[0]
+                    titles1 = [r.title for r in res1]
+                    self.assertTrue(any("4.1" in ti and "Сейчас" in ti for ti in titles1))
+                    self.assertTrue(any("Сегодня" in ti for ti in titles1))
+                    self.assertTrue(any("Завтра" in ti for ti in titles1))
+                    self.assertTrue(any("Статистика" in ti for ti in titles1))
+                    self.assertTrue(any("Все 12" in ti for ti in titles1))
+                    self.assertTrue(any("Друзья" in ti for ti in titles1))
+                    self.assertIsNone(ans1.await_args.kwargs["button"])
+
+                    # 2) Place-name search ('друз') -> targets saved place Друзья (4.2)
+                    ans2 = AsyncMock()
+                    upd2 = SimpleNamespace(inline_query=SimpleNamespace(query="друз", from_user=SimpleNamespace(id=101), answer=ans2))
+                    await on_inline_query(upd2, ctx)  # type: ignore[arg-type]
+                    res2 = ans2.await_args.args[0]
+                    self.assertIn("Друзья (4.2)", res2[0].title)
+
+                    # 3) Unknown user without queue -> gets 'all' + InlineQueryResultsButton to pick queue
+                    ans3 = AsyncMock()
+                    upd3 = SimpleNamespace(inline_query=SimpleNamespace(query="", from_user=SimpleNamespace(id=999), answer=ans3))
+                    await on_inline_query(upd3, ctx)  # type: ignore[arg-type]
+                    self.assertIsNotNone(ans3.await_args.kwargs["button"])
+
+                    # 4) Inline callback (query.message is None!) refreshes & toggles live in external chat
+                    edit_mock = AsyncMock()
+                    q_cb = SimpleNamespace(
+                        data="inl:today:GPV4.1:ru:on",
+                        message=None,
+                        inline_message_id="inline_msg_42",
+                        answer=AsyncMock(),
+                        edit_message_text=edit_mock,
+                    )
+                    await on_callback(SimpleNamespace(callback_query=q_cb, effective_user=SimpleNamespace(id=999)), ctx)  # type: ignore[arg-type]
+                    edit_mock.assert_awaited_once()
+                    edited_text = edit_mock.await_args.args[0]
+                    self.assertIn("4.1", edited_text)
+                    self.assertIn("Всего со светом", edited_text)
+                finally:
+                    storage.close()
+
+        asyncio.run(_run())
 
 
 if __name__ == "__main__":

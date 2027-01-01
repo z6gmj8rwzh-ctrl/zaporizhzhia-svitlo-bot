@@ -45,7 +45,8 @@ STRINGS: dict[str, dict[str, str]] = {
             "/queue — обрати або змінити чергу (1.1 – 6.2)\n"
             "/settings — час попередження, мова та інші опції\n\n"
             "• Дізнатися свою чергу за адресою: <a href='{zoe_url}'>zoe.com.ua/outage</a>\n"
-            "• Офіційний канал ЗОЕ: <a href='{zoe_tg}'>Telegram ЗОЕ</a>"
+            "• Офіційний канал ЗОЕ: <a href='{zoe_tg}'>Telegram ЗОЕ</a>\n"
+            "• Поділитися графіком у будь-якому чаті: введіть <code>@svitlovszaporishia_bot 4.1</code>"
         ),
         "fetch_error": "⚠️ Не вдалося завантажити дані графіка. Спробуйте трохи пізніше.",
         "min_short": "хв",
@@ -213,6 +214,22 @@ STRINGS: dict[str, dict[str, str]] = {
         "card_stats_city_avg": "Середнє по місту: {avg}",
         "card_stats_best_worst": "Мін: {least_q} ({least_v})  •  Макс: {most_q} ({most_v})",
         "card_stats_ranking_sub": "Менше годин без світла — вище в рейтингу",
+        "inl_now_title": "⚡ Зараз — черга {q}",
+        "inl_place_now_title": "📍 {name} ({q}) — зараз",
+        "inl_today_title": "📅 Сьогодні ({date}) — черга {q}",
+        "inl_tomorrow_title": "📆 Завтра ({date}) — черга {q}",
+        "inl_all_title": "⚡ Усі 12 черг Запоріжжя зараз",
+        "inl_stats_title": "📊 Статистика за 7 дн. — черга {q}",
+        "inl_stats_desc": "Підсумки тижня та місце черги серед 12 черг",
+        "inl_all_brief": "🟢 Зі світлом: {on} · 🔴 Без світла: {off}",
+        "inl_day_outages_brief": "🔴 {ranges} · Всього: {total}",
+        "inl_day_clear_brief": "🟢 Відключень за графіком немає",
+        "inl_day_unpub_brief": "⏳ Графік ще не опубліковано",
+        "inl_day_unpub_outlook_brief": "⏳ Ще не опубліковано · 🔮 Прогноз ~{pct}%",
+        "inl_now_on_prefix": "🟢 Світло є",
+        "inl_now_off_prefix": "🔴 Світла немає",
+        "inl_btn_open_bot": "🤖 Відкрити бота",
+        "inl_pick_queue_btn": "⚙️ Обрати свою чергу в боті",
     },
     "ru": {
         "btn_now": "⚡ Сейчас",
@@ -247,7 +264,8 @@ STRINGS: dict[str, dict[str, str]] = {
             "/queue — выбрать или сменить очередь (1.1 – 6.2)\n"
             "/settings — время предупреждения, язык и другие опции\n\n"
             "• Узнать свою очередь по адресу: <a href='{zoe_url}'>zoe.com.ua/outage</a>\n"
-            "• Официальный канал ЗОЕ: <a href='{zoe_tg}'>Telegram ЗОЕ</a>"
+            "• Официальный канал ЗОЕ: <a href='{zoe_tg}'>Telegram ЗОЕ</a>\n"
+            "• Поделиться графиком в любом чате: введите <code>@svitlovszaporishia_bot 4.1</code>"
         ),
         "fetch_error": "⚠️ Не удалось загрузить данные графика. Попробуйте чуть позже.",
         "min_short": "мин",
@@ -415,6 +433,22 @@ STRINGS: dict[str, dict[str, str]] = {
         "card_stats_city_avg": "Среднее по городу: {avg}",
         "card_stats_best_worst": "Мин: {least_q} ({least_v})  •  Макс: {most_q} ({most_v})",
         "card_stats_ranking_sub": "Меньше часов без света — выше в рейтинге",
+        "inl_now_title": "⚡ Сейчас — очередь {q}",
+        "inl_place_now_title": "📍 {name} ({q}) — сейчас",
+        "inl_today_title": "📅 Сегодня ({date}) — очередь {q}",
+        "inl_tomorrow_title": "📆 Завтра ({date}) — очередь {q}",
+        "inl_all_title": "⚡ Все 12 очередей Запорожья сейчас",
+        "inl_stats_title": "📊 Статистика за 7 дн. — очередь {q}",
+        "inl_stats_desc": "Итоги недели и место очереди среди 12 очередей",
+        "inl_all_brief": "🟢 Со светом: {on} · 🔴 Без света: {off}",
+        "inl_day_outages_brief": "🔴 {ranges} · Всего: {total}",
+        "inl_day_clear_brief": "🟢 Отключений по графику нет",
+        "inl_day_unpub_brief": "⏳ График ещё не опубликован",
+        "inl_day_unpub_outlook_brief": "⏳ Ещё не опубликован · 🔮 Прогноз ~{pct}%",
+        "inl_now_on_prefix": "🟢 Свет есть",
+        "inl_now_off_prefix": "🔴 Света нет",
+        "inl_btn_open_bot": "🤖 Открыть бота",
+        "inl_pick_queue_btn": "⚙️ Выбрать свою очередь в боте",
     },
     "en": {
         "btn_now": "⚡ Now",
@@ -449,7 +483,8 @@ STRINGS: dict[str, dict[str, str]] = {
             "/queue — choose or change queue (1.1 – 6.2)\n"
             "/settings — warning lead time, language & options\n\n"
             "• Check queue by address: <a href='{zoe_url}'>zoe.com.ua/outage</a>\n"
-            "• Official ZOE channel: <a href='{zoe_tg}'>ZOE Telegram</a>"
+            "• Official ZOE channel: <a href='{zoe_tg}'>ZOE Telegram</a>\n"
+            "• Share in any chat: type <code>@svitlovszaporishia_bot 4.1</code>"
         ),
         "fetch_error": "⚠️ Could not fetch schedule data. Please try again later.",
         "min_short": "min",
@@ -617,6 +652,22 @@ STRINGS: dict[str, dict[str, str]] = {
         "card_stats_city_avg": "City average: {avg}",
         "card_stats_best_worst": "Min: {least_q} ({least_v})  •  Max: {most_q} ({most_v})",
         "card_stats_ranking_sub": "Fewer outage hours ranks higher",
+        "inl_now_title": "⚡ Now — queue {q}",
+        "inl_place_now_title": "📍 {name} ({q}) — now",
+        "inl_today_title": "📅 Today ({date}) — queue {q}",
+        "inl_tomorrow_title": "📆 Tomorrow ({date}) — queue {q}",
+        "inl_all_title": "⚡ All 12 Zaporizhzhia queues now",
+        "inl_stats_title": "📊 7-Day Stats — queue {q}",
+        "inl_stats_desc": "Weekly outage summary and rank among 12 queues",
+        "inl_all_brief": "🟢 Power ON: {on} · 🔴 Power OFF: {off}",
+        "inl_day_outages_brief": "🔴 {ranges} · Total: {total}",
+        "inl_day_clear_brief": "🟢 No outages scheduled",
+        "inl_day_unpub_brief": "⏳ Schedule not published yet",
+        "inl_day_unpub_outlook_brief": "⏳ Not published yet · 🔮 Outlook ~{pct}%",
+        "inl_now_on_prefix": "🟢 Power ON",
+        "inl_now_off_prefix": "🔴 Power OFF",
+        "inl_btn_open_bot": "🤖 Open bot",
+        "inl_pick_queue_btn": "⚙️ Choose your queue in bot",
     },
 }
 

@@ -16,7 +16,10 @@ from telegram import (
     BotCommand,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    InlineQueryResultArticle,
+    InlineQueryResultsButton,
     InputMediaPhoto,
+    InputTextMessageContent,
     ReplyKeyboardMarkup,
     Update,
 )
@@ -27,6 +30,7 @@ from telegram.ext import (
     CallbackQueryHandler,
     CommandHandler,
     ContextTypes,
+    InlineQueryHandler,
     MessageHandler,
     filters,
 )
@@ -52,6 +56,9 @@ from schedule import (
     format_places_overview,
     format_queue,
     format_weekly_stats,
+    inline_all_brief,
+    inline_day_brief,
+    inline_now_brief,
     normalize_queue,
     schedule_signature,
 )
@@ -1052,16 +1059,345 @@ async def _answer_query_safe(query: Any) -> None:
         pass
 
 
+def build_inline_message_keyboard(
+    kind: str,
+    lang: str,
+    bot_username: str,
+    *,
+    queue: str | None = None,
+    mode: str = "off",
+    days: int = 7,
+    data: dict[str, Any] | None = None,
+    day_dt: datetime | None = None,
+) -> InlineKeyboardMarkup:
+    """Build live refresh + open-bot inline keyboard attached to shared inline messages."""
+    row: list[InlineKeyboardButton] = []
+    if kind == "now" and queue:
+        row.append(InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data=f"inl:now:{queue}:{lang}"))
+    elif kind == "today" and queue:
+        row.append(InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data=f"inl:today:{queue}:{lang}:{mode}"))
+        if data and day_dt and day_has_schedule_toggle(data, day_dt, queue):
+            next_mode = "off" if mode == "on" else "on"
+            toggle_lbl = t(lang, "btn_show_outages" if mode == "on" else "btn_show_light")
+            row.append(InlineKeyboardButton(toggle_lbl, callback_data=f"inl:today:{queue}:{lang}:{next_mode}"))
+    elif kind == "tomorrow" and queue:
+        row.append(InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data=f"inl:tomorrow:{queue}:{lang}:{mode}"))
+        if data and day_dt and day_has_schedule_toggle(data, day_dt, queue):
+            next_mode = "off" if mode == "on" else "on"
+            toggle_lbl = t(lang, "btn_show_outages" if mode == "on" else "btn_show_light")
+            row.append(InlineKeyboardButton(toggle_lbl, callback_data=f"inl:tomorrow:{queue}:{lang}:{next_mode}"))
+    elif kind == "all":
+        row.append(InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data=f"inl:all:{lang}"))
+    elif kind == "stats" and queue:
+        period = 30 if days >= 30 else 7
+        next_period = 30 if period == 7 else 7
+        row.append(InlineKeyboardButton(t(lang, "btn_now_refresh"), callback_data=f"inl:stats:{queue}:{lang}:{period}"))
+        row.append(
+            InlineKeyboardButton(
+                t(lang, "btn_stats_30d" if next_period == 30 else "btn_stats_7d"),
+                callback_data=f"inl:stats:{queue}:{lang}:{next_period}",
+            )
+        )
+
+    rows: list[list[InlineKeyboardButton]] = []
+    if row:
+        rows.append(row)
+    bot_url = f"https://t.me/{bot_username.lstrip('@')}"
+    rows.append([InlineKeyboardButton(t(lang, "inl_btn_open_bot"), url=bot_url)])
+    return InlineKeyboardMarkup(rows)
+
+
+def _parse_inline_queue(raw: str) -> str | None:
+    cleaned = raw.strip().lower().replace(",", ".").replace(" ", "")
+    cleaned = re.sub(r"^(?:черга|очередь|queue|ч|q)", "", cleaned)
+    if re.fullmatch(r"[1-6][12]", cleaned):
+        cleaned = f"{cleaned[0]}.{cleaned[1]}"
+    return normalize_queue(cleaned)
+
+
+async def on_inline_query(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    inline_q = update.inline_query
+    if not inline_q:
+        return
+
+    storage: Storage = context.application.bot_data["storage"]
+    fetcher: ScheduleFetcher = context.application.bot_data["fetcher"]
+    bot_username: str = str(
+        context.application.bot_data.get("bot_username")
+        or getattr(context.bot, "username", None)
+        or "svitlovszaporishia_bot"
+    )
+    tg_user = inline_q.from_user
+    user = await _db(storage.get_user, tg_user.id) if tg_user else None
+    lang = user.lang if user else DEFAULT_LANG
+    places = await _db(storage.list_places, tg_user.id) if (tg_user and user) else []
+
+    data = await _ensure_data(fetcher)
+    if not data:
+        await inline_q.answer([], cache_time=5, is_personal=True)
+        return
+
+    now_dt = datetime.now(KYIV_TZ)
+    tomorrow_dt = now_dt + timedelta(days=1)
+    raw_query = (inline_q.query or "").strip()
+    low_query = raw_query.lower()
+
+    target_queue: str | None = None
+    target_place: UserPlace | None = None
+    prefer_all = low_query in ("all", "всі", "усі", "все")
+    prefer_stats = low_query in ("stats", "stat", "стат", "статистика")
+
+    if raw_query and not prefer_all and not prefer_stats:
+        parsed_q = _parse_inline_queue(raw_query)
+        if parsed_q:
+            target_queue = parsed_q
+        else:
+            for p in places:
+                if low_query in p.name.lower():
+                    target_place = p
+                    target_queue = p.queue
+                    break
+            if not target_queue:
+                m_q = re.search(r"([1-6])[.,\s]([12])", raw_query)
+                if m_q:
+                    target_queue = normalize_queue(f"{m_q.group(1)}.{m_q.group(2)}")
+
+    if not target_queue and user and user.queue:
+        target_queue = user.queue
+        target_place = _find_matching_place(places, target_queue)
+
+    results: list[InlineQueryResultArticle] = []
+    seen_ids: set[str] = set()
+
+    def _add_article(
+        art_id: str,
+        title: str,
+        description: str,
+        text: str,
+        markup: InlineKeyboardMarkup,
+    ) -> None:
+        if art_id in seen_ids:
+            return
+        seen_ids.add(art_id)
+        results.append(
+            InlineQueryResultArticle(
+                id=art_id,
+                title=title,
+                description=description,
+                input_message_content=InputTextMessageContent(
+                    message_text=text,
+                    parse_mode=ParseMode.HTML,
+                    disable_web_page_preview=True,
+                ),
+                reply_markup=markup,
+            )
+        )
+
+    def _add_all_article() -> None:
+        all_msg = format_all_queues_status(
+            data,
+            now_dt,
+            user_queue=user.queue if user else None,
+            places=places,
+            lang=lang,
+        )
+        _add_article(
+            f"all:{lang}:{now_dt.strftime('%H%M')}",
+            t(lang, "inl_all_title"),
+            inline_all_brief(data, now_dt, lang=lang),
+            all_msg,
+            build_inline_message_keyboard("all", lang, bot_username),
+        )
+
+    async def _add_stats_article(q_code: str, p_name: str | None) -> None:
+        await asyncio.to_thread(fetcher.sync_pending_stats, storage)
+        start_iso = (now_dt.date() - timedelta(days=6)).isoformat()
+        end_iso = now_dt.date().isoformat()
+        stats_rows = await _db(storage.get_daily_stats, start_iso, end_iso)
+        if not stats_rows:
+            return
+        stats_msg = format_weekly_stats(
+            stats_rows,
+            q_code,
+            now_dt,
+            lang=lang,
+            place_name=p_name,
+            places=places,
+            view="summary",
+            days=7,
+        )
+        _add_article(
+            f"stats:{q_code}:{lang}",
+            t(lang, "inl_stats_title", q=format_queue(q_code)),
+            t(lang, "inl_stats_desc"),
+            stats_msg,
+            build_inline_message_keyboard("stats", lang, bot_username, queue=q_code, days=7),
+        )
+
+    if prefer_all:
+        _add_all_article()
+
+    if prefer_stats and target_queue:
+        await _add_stats_article(target_queue, target_place.name if target_place else None)
+
+    if target_queue:
+        q_lbl = format_queue(target_queue)
+        p_name = target_place.name if target_place else None
+        today_base = t(lang, "today_title")
+        tom_base = t(lang, "tomorrow_title")
+        today_full = f"{html.escape(p_name)} · {today_base}" if p_name else today_base
+        tom_full = f"{html.escape(p_name)} · {tom_base}" if p_name else tom_base
+
+        now_title = (
+            t(lang, "inl_place_now_title", name=p_name, q=q_lbl)
+            if p_name
+            else t(lang, "inl_now_title", q=q_lbl)
+        )
+        now_msg = format_now_status(data, now_dt, target_queue, lang=lang, place_name=p_name)
+        _add_article(
+            f"now:{target_queue}:{lang}",
+            now_title,
+            inline_now_brief(data, now_dt, target_queue, lang=lang),
+            now_msg,
+            build_inline_message_keyboard("now", lang, bot_username, queue=target_queue),
+        )
+
+        today_msg = format_day_schedule(data, now_dt, target_queue, today_full, lang=lang, mode="off")
+        _add_article(
+            f"today:{target_queue}:{lang}",
+            t(lang, "inl_today_title", date=now_dt.strftime("%d.%m"), q=q_lbl),
+            inline_day_brief(data, now_dt, target_queue, lang=lang),
+            today_msg,
+            build_inline_message_keyboard(
+                "today", lang, bot_username, queue=target_queue, mode="off", data=data, day_dt=now_dt
+            ),
+        )
+
+        tom_msg = format_day_schedule(data, tomorrow_dt, target_queue, tom_full, lang=lang, mode="off")
+        _add_article(
+            f"tomorrow:{target_queue}:{lang}",
+            t(lang, "inl_tomorrow_title", date=tomorrow_dt.strftime("%d.%m"), q=q_lbl),
+            inline_day_brief(data, tomorrow_dt, target_queue, lang=lang),
+            tom_msg,
+            build_inline_message_keyboard(
+                "tomorrow", lang, bot_username, queue=target_queue, mode="off", data=data, day_dt=tomorrow_dt
+            ),
+        )
+
+        if not prefer_stats:
+            await _add_stats_article(target_queue, p_name)
+
+    if not prefer_all:
+        _add_all_article()
+
+    # On empty query, also offer quick live status cards for user's other saved places
+    if not raw_query and places:
+        for p in places[:5]:
+            if target_place and p.id == target_place.id:
+                continue
+            p_msg = format_now_status(data, now_dt, p.queue, lang=lang, place_name=p.name)
+            _add_article(
+                f"place:{p.id}:{p.queue}:{lang}",
+                t(lang, "inl_place_now_title", name=p.name, q=format_queue(p.queue)),
+                inline_now_brief(data, now_dt, p.queue, lang=lang),
+                p_msg,
+                build_inline_message_keyboard("now", lang, bot_username, queue=p.queue),
+            )
+
+    button = (
+        InlineQueryResultsButton(text=t(lang, "inl_pick_queue_btn"), start_parameter="inline")
+        if not (user and user.queue)
+        else None
+    )
+    try:
+        await inline_q.answer(results[:15], cache_time=15, is_personal=True, button=button)
+    except TelegramError as exc:
+        logger.warning("Failed to answer inline query: %s", exc)
+
+
+async def _handle_inline_callback(
+    query: Any,
+    payload: str,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> None:
+    """Refresh or toggle a message shared via Telegram inline mode (uses inline_message_id)."""
+    _spawn_bg(context.application, _answer_query_safe(query), name="answer_inl_cb")
+    storage: Storage = context.application.bot_data["storage"]
+    fetcher: ScheduleFetcher = context.application.bot_data["fetcher"]
+    bot_username: str = str(
+        context.application.bot_data.get("bot_username")
+        or getattr(context.bot, "username", None)
+        or "svitlovszaporishia_bot"
+    )
+    data = await _ensure_data(fetcher)
+    if not data:
+        return
+
+    parts = payload.split(":")
+    if not parts:
+        return
+    kind = parts[0]
+    now_dt = datetime.now(KYIV_TZ)
+
+    if kind == "all":
+        lang = parts[1] if len(parts) >= 2 and parts[1] in SUPPORTED_LANGS else DEFAULT_LANG
+        msg = format_all_queues_status(data, now_dt, lang=lang)
+        markup = build_inline_message_keyboard("all", lang, bot_username)
+        await _edit_text_safe(query, msg, reply_markup=markup)
+        return
+
+    if len(parts) < 3:
+        return
+    normalized_q = normalize_queue(parts[1])
+    lang = parts[2] if parts[2] in SUPPORTED_LANGS else DEFAULT_LANG
+    if not normalized_q:
+        return
+
+    if kind == "now":
+        msg = format_now_status(data, now_dt, normalized_q, lang=lang)
+        markup = build_inline_message_keyboard("now", lang, bot_username, queue=normalized_q)
+        await _edit_text_safe(query, msg, reply_markup=markup)
+        return
+
+    if kind in ("today", "tomorrow"):
+        mode = parts[3] if len(parts) >= 4 and parts[3] in ("on", "off") else "off"
+        target_dt = now_dt if kind == "today" else now_dt + timedelta(days=1)
+        title = t(lang, "today_title" if kind == "today" else "tomorrow_title")
+        msg = format_day_schedule(data, target_dt, normalized_q, title, lang=lang, mode=mode)
+        markup = build_inline_message_keyboard(
+            kind, lang, bot_username, queue=normalized_q, mode=mode, data=data, day_dt=target_dt
+        )
+        await _edit_text_safe(query, msg, reply_markup=markup)
+        return
+
+    if kind == "stats":
+        period_days = 30 if (len(parts) >= 4 and parts[3] == "30") else 7
+        await asyncio.to_thread(fetcher.sync_pending_stats, storage)
+        start_iso = (now_dt.date() - timedelta(days=period_days - 1)).isoformat()
+        end_iso = now_dt.date().isoformat()
+        stats_rows = await _db(storage.get_daily_stats, start_iso, end_iso)
+        msg = format_weekly_stats(stats_rows, normalized_q, now_dt, lang=lang, view="summary", days=period_days)
+        markup = build_inline_message_keyboard("stats", lang, bot_username, queue=normalized_q, days=period_days)
+        await _edit_text_safe(query, msg, reply_markup=markup)
+
+
 async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    if not query or not query.data or not query.message:
+    if not query or not query.data:
+        return
+
+    action, _, payload = query.data.partition(":")
+    if action == "inl":
+        await _handle_inline_callback(query, payload, context)
+        return
+
+    if not query.message:
         return
 
     storage: Storage = context.application.bot_data["storage"]
     fetcher: ScheduleFetcher = context.application.bot_data["fetcher"]
     chat_id = query.message.chat.id
     username = _tg_username(update)
-    action, _, payload = query.data.partition(":")
 
     if action == "place" and payload == "add":
         user = await _db(storage.ensure_user, chat_id, username=username)
@@ -1776,6 +2112,12 @@ async def post_init(app: Application) -> None:
     fetcher: ScheduleFetcher = app.bot_data["fetcher"]
     storage: Storage = app.bot_data["storage"]
     await _register_bot_commands(app)
+    try:
+        me = await app.bot.get_me()
+        if me.username:
+            app.bot_data["bot_username"] = me.username
+    except TelegramError as exc:
+        logger.warning("Failed to fetch bot username: %s", exc)
     await fetcher.refresh()
     await asyncio.to_thread(fetcher.sync_pending_stats, storage)
     _spawn_bg(app, _prewarm_active_cards(app), name="prewarm_cards")
@@ -1841,6 +2183,7 @@ def build_application(config: Config) -> Application:
     app.add_handler(CommandHandler("stats", cmd_stats))
     app.add_handler(CommandHandler("places", cmd_places))
     app.add_handler(CommandHandler("settings", cmd_settings))
+    app.add_handler(InlineQueryHandler(on_inline_query))
     app.add_handler(CallbackQueryHandler(on_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text_button))
     app.add_error_handler(_on_error)
