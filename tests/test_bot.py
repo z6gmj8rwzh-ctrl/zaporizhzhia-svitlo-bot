@@ -1691,6 +1691,59 @@ class DirectZoeParserTests(unittest.TestCase):
 
                     await cmd_admin_resetlb(upd_adm, SimpleNamespace(application=app, args=["confirm"]))  # type: ignore[arg-type]
                     self.assertEqual(len(storage.get_game_leaderboard(10)), 0)
+
+                    # Admin /send text, voice relay, reply relay, /cancel, and non-admin block
+                    from bot import cmd_admin_cancel, cmd_admin_send, on_admin_media_relay
+
+                    storage.ensure_user(5954878430, username="@pradaprime")
+                    fake_bot = SimpleNamespace(send_message=AsyncMock(), copy_message=AsyncMock())
+
+                    # Non-admin cannot use /send
+                    upd_non_send = SimpleNamespace(
+                        effective_chat=SimpleNamespace(id=12345),
+                        effective_user=SimpleNamespace(id=12345),
+                        message=SimpleNamespace(text="/send 5954878430 hi", reply_text=AsyncMock(), reply_to_message=None),
+                    )
+                    await cmd_admin_send(upd_non_send, SimpleNamespace(application=app, bot=fake_bot, args=["5954878430", "hi"], user_data={}))  # type: ignore[arg-type]
+                    fake_bot.send_message.assert_not_awaited()
+
+                    # Admin /send @pradaprime <text> resolves chat_id and sends text
+                    adm_ud: dict = {}
+                    upd_send_txt = SimpleNamespace(
+                        effective_chat=SimpleNamespace(id=7947384146),
+                        effective_user=SimpleNamespace(id=7947384146),
+                        message=SimpleNamespace(text="/send @pradaprime Привет, Гордей!", reply_text=AsyncMock(), reply_to_message=None),
+                    )
+                    await cmd_admin_send(upd_send_txt, SimpleNamespace(application=app, bot=fake_bot, args=["@pradaprime", "Привет,", "Гордей!"], user_data=adm_ud))  # type: ignore[arg-type]
+                    fake_bot.send_message.assert_awaited_once_with(chat_id=5954878430, text="Привет, Гордей!")
+
+                    # Admin /send 5954878430 interactive mode -> voice message relayed via copy_message
+                    upd_wait = SimpleNamespace(
+                        effective_chat=SimpleNamespace(id=7947384146),
+                        effective_user=SimpleNamespace(id=7947384146),
+                        message=SimpleNamespace(text="/send 5954878430", reply_text=AsyncMock(), reply_to_message=None),
+                    )
+                    await cmd_admin_send(upd_wait, SimpleNamespace(application=app, bot=fake_bot, args=["5954878430"], user_data=adm_ud))  # type: ignore[arg-type]
+                    self.assertEqual(adm_ud.get("awaiting_send_target"), (5954878430, "@pradaprime"))
+
+                    upd_voice = SimpleNamespace(
+                        effective_chat=SimpleNamespace(id=7947384146),
+                        effective_user=SimpleNamespace(id=7947384146),
+                        message=SimpleNamespace(message_id=777, reply_text=AsyncMock()),
+                    )
+                    await on_admin_media_relay(upd_voice, SimpleNamespace(application=app, bot=fake_bot, user_data=adm_ud))  # type: ignore[arg-type]
+                    fake_bot.copy_message.assert_awaited_once_with(chat_id=5954878430, from_chat_id=7947384146, message_id=777)
+                    self.assertNotIn("awaiting_send_target", adm_ud)
+
+                    # Admin /cancel clears pending send mode
+                    adm_ud["awaiting_send_target"] = (5954878430, "@pradaprime")
+                    upd_cancel = SimpleNamespace(
+                        effective_chat=SimpleNamespace(id=7947384146),
+                        effective_user=SimpleNamespace(id=7947384146),
+                        message=SimpleNamespace(reply_text=AsyncMock()),
+                    )
+                    await cmd_admin_cancel(upd_cancel, SimpleNamespace(application=app, user_data=adm_ud))  # type: ignore[arg-type]
+                    self.assertNotIn("awaiting_send_target", adm_ud)
                 finally:
                     storage.close()
 

@@ -120,6 +120,7 @@ async def _db(fn: Any, *args: Any, **kwargs: Any) -> Any:
 
 def _clear_place_input(context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data.pop("awaiting_place_name", None)
+    context.user_data.pop("awaiting_send_target", None)
 
 
 async def _edit_text_safe(
@@ -917,7 +918,9 @@ async def cmd_admin_scores(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         "• <code>/setscore @ник 15000 6 80</code> — изменить очки [волна] [сбито]\n"
         "• <code>/setscore 7947384146 15000</code> — по chat_id\n"
         "• <code>/delscore @ник</code> — удалить игрока из топа\n"
-        "• <code>/resetlb confirm</code> — очистить весь рейтинг"
+        "• <code>/resetlb confirm</code> — очистить весь рейтинг\n"
+        "• <code>/send 5954878430 текст</code> — отправить текст от бота\n"
+        "• <code>/send 5954878430</code> — затем отправь голосовое/фото/кружок"
     )
     await update.message.reply_text("\n".join(lines), parse_mode=ParseMode.HTML)
 
@@ -1005,6 +1008,143 @@ async def cmd_admin_resetlb(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     storage: Storage = context.application.bot_data["storage"]
     removed = await _db(storage.admin_reset_leaderboard)
     await update.message.reply_text(f"🧹 Таблица рекордов очищена (удалено записей: <b>{removed}</b>).", parse_mode=ParseMode.HTML)
+
+
+async def _relay_copy_to_target(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    from_chat_id: int,
+    message_id: int,
+    target_id: int,
+    target_label: str,
+) -> None:
+    if not update.message:
+        return
+    try:
+        await context.bot.copy_message(
+            chat_id=target_id,
+            from_chat_id=from_chat_id,
+            message_id=message_id,
+        )
+        await update.message.reply_text(
+            f"✅ Отправлено пользователю <b>{html.escape(target_label)}</b> (<code>{target_id}</code>).",
+            parse_mode=ParseMode.HTML,
+        )
+    except Forbidden:
+        await update.message.reply_text(
+            f"❌ Не удалось отправить: пользователь <code>{target_id}</code> заблокировал бота или ещё не запускал его.",
+            parse_mode=ParseMode.HTML,
+        )
+    except TelegramError as exc:
+        await update.message.reply_text(
+            f"❌ Ошибка Telegram при отправке: <code>{html.escape(str(exc))}</code>",
+            parse_mode=ParseMode.HTML,
+        )
+
+
+async def cmd_admin_send(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Hidden admin command: send text or any media (voice, photo, video note, sticker) from the bot."""
+    if not _is_admin(update, context) or not update.message or not update.effective_chat:
+        return
+    args = context.args or []
+    if not args:
+        await update.message.reply_text(
+            "<b>Отправка от лица бота:</b>\n"
+            "• <code>/send 5954878430 Привет!</code> — отправить текст сразу\n"
+            "• <code>/send 5954878430</code> — потом отправь голосовое, кружок, фото или текст\n"
+            "• Или ответь (Reply) на голосовое/фото командой <code>/send 5954878430</code>\n"
+            "• Можно указывать <code>@username</code> вместо ID",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
+    storage: Storage = context.application.bot_data["storage"]
+    resolved = await _db(storage.resolve_user_target, args[0])
+    if resolved is None:
+        await update.message.reply_text(
+            f"❌ Пользователь <code>{html.escape(args[0])}</code> не найден в базе. Укажи числовой <code>chat_id</code>.",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+    target_id, target_label = resolved
+
+    # Case 1: Inline text provided after `/send <target> <text...>`
+    if len(args) >= 2:
+        raw_full = update.message.text or ""
+        parts = raw_full.split(None, 2)
+        body = parts[2] if len(parts) >= 3 else " ".join(args[1:])
+        context.user_data.pop("awaiting_send_target", None)
+        try:
+            await context.bot.send_message(chat_id=target_id, text=body)
+            await update.message.reply_text(
+                f"✅ Текст отправлен пользователю <b>{html.escape(target_label)}</b> (<code>{target_id}</code>).",
+                parse_mode=ParseMode.HTML,
+            )
+        except Forbidden:
+            await update.message.reply_text(
+                f"❌ Не удалось отправить: пользователь <code>{target_id}</code> заблокировал бота или ещё не запускал его.",
+                parse_mode=ParseMode.HTML,
+            )
+        except TelegramError as exc:
+            await update.message.reply_text(
+                f"❌ Ошибка Telegram: <code>{html.escape(str(exc))}</code>",
+                parse_mode=ParseMode.HTML,
+            )
+        return
+
+    # Case 2: Used as Reply to an existing voice / photo / video note / text message
+    replied = update.message.reply_to_message
+    if replied is not None:
+        context.user_data.pop("awaiting_send_target", None)
+        await _relay_copy_to_target(
+            update,
+            context,
+            from_chat_id=update.effective_chat.id,
+            message_id=replied.message_id,
+            target_id=target_id,
+            target_label=target_label,
+        )
+        return
+
+    # Case 3: Interactive wait mode — next voice/photo/video note/sticker/text will be relayed
+    context.user_data.pop("awaiting_place_name", None)
+    context.user_data["awaiting_send_target"] = (target_id, target_label)
+    await update.message.reply_text(
+        f"🎤 Готов отправить для <b>{html.escape(target_label)}</b> (<code>{target_id}</code>).\n"
+        "Отправь следующим сообщением <b>голосовое, кружок, фото, стикер или текст</b> — бот сразу перешлёт от своего имени.\n"
+        "Для отмены: /cancel",
+        parse_mode=ParseMode.HTML,
+    )
+
+
+async def cmd_admin_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Hidden admin command: cancel pending /send relay."""
+    if not _is_admin(update, context) or not update.message:
+        return
+    had = context.user_data.pop("awaiting_send_target", None)
+    context.user_data.pop("awaiting_place_name", None)
+    if had:
+        await update.message.reply_text("✖️ Отправка отменена.")
+    else:
+        await update.message.reply_text("Нет активной отправки.")
+
+
+async def on_admin_media_relay(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Relay admin voice/photo/video_note/sticker/audio/document when /send wait mode is active."""
+    if not _is_admin(update, context) or not update.message or not update.effective_chat:
+        return
+    pending = context.user_data.pop("awaiting_send_target", None)
+    if not pending:
+        return
+    target_id, target_label = pending
+    await _relay_copy_to_target(
+        update,
+        context,
+        from_chat_id=update.effective_chat.id,
+        message_id=update.message.message_id,
+        target_id=target_id,
+        target_label=target_label,
+    )
 
 
 async def cmd_places(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2156,6 +2296,16 @@ async def on_text_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     elif text in SETTINGS_BUTTON_LABELS:
         _clear_place_input(context)
         await cmd_settings(update, context)
+    elif _is_admin(update, context) and context.user_data.get("awaiting_send_target") and update.effective_chat:
+        target_id, target_label = context.user_data.pop("awaiting_send_target")
+        await _relay_copy_to_target(
+            update,
+            context,
+            from_chat_id=update.effective_chat.id,
+            message_id=update.message.message_id,
+            target_id=target_id,
+            target_label=target_label,
+        )
     elif context.user_data.pop("awaiting_place_name", False) and update.effective_chat:
         storage: Storage = context.application.bot_data["storage"]
         user = await _db(storage.ensure_user, update.effective_chat.id, username=_tg_username(update))
@@ -2461,11 +2611,14 @@ def build_application(config: Config) -> Application:
     app.add_handler(CommandHandler("setscore", cmd_admin_setscore))
     app.add_handler(CommandHandler("delscore", cmd_admin_delscore))
     app.add_handler(CommandHandler("resetlb", cmd_admin_resetlb))
+    app.add_handler(CommandHandler("send", cmd_admin_send))
+    app.add_handler(CommandHandler("cancel", cmd_admin_cancel))
     app.add_handler(CommandHandler("places", cmd_places))
     app.add_handler(CommandHandler("settings", cmd_settings))
     app.add_handler(InlineQueryHandler(on_inline_query))
     app.add_handler(CallbackQueryHandler(on_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text_button))
+    app.add_handler(MessageHandler(~filters.COMMAND & ~filters.TEXT, on_admin_media_relay))
     app.add_error_handler(_on_error)
     return app
 

@@ -875,3 +875,34 @@ class Storage:
         cnt = int(row["cnt"]) if row else 0
         self._execute("DELETE FROM game_scores")
         return cnt
+
+    def resolve_user_target(self, identifier: str) -> tuple[int, str] | None:
+        """Resolve a numeric chat_id or @username across users & game_scores tables."""
+        raw = (identifier or "").strip()
+        if not raw:
+            return None
+        if raw.lstrip("-").isdigit():
+            cid = int(raw)
+            urow = self._fetchone("SELECT username FROM users WHERE chat_id = ?", (cid,))
+            if urow and urow["username"]:
+                return cid, str(urow["username"]).strip()
+            grow = self._fetchone("SELECT display_name FROM game_scores WHERE chat_id = ?", (cid,))
+            if grow and grow["display_name"]:
+                return cid, str(grow["display_name"]).strip()
+            return cid, str(cid)
+
+        bare = raw.lstrip("@").lower()
+        with_at = f"@{bare}"
+        urow = self._fetchone(
+            "SELECT chat_id, username FROM users WHERE LOWER(username) = ? OR LOWER(username) = ? LIMIT 1",
+            (bare, with_at),
+        )
+        if urow:
+            return int(urow["chat_id"]), str(urow["username"] or with_at).strip()
+        grow = self._fetchone(
+            "SELECT chat_id, display_name FROM game_scores WHERE LOWER(display_name) = ? OR LOWER(display_name) = ? LIMIT 1",
+            (bare, with_at),
+        )
+        if grow:
+            return int(grow["chat_id"]), str(grow["display_name"] or with_at).strip()
+        return None
